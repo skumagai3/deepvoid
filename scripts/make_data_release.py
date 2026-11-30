@@ -4,6 +4,15 @@ Usage (on Colab, with Google Drive mounted):
 
     python scripts/make_data_release.py /content/drive/MyDrive/data /content/drive/MyDrive/deepvoid_release
 
+Version 1.1 replaces the Bolshoi files and keeps the TNG files of version 1.0:
+
+    python scripts/make_data_release.py /content/drive/MyDrive/data /content/drive/MyDrive/deepvoid_release_v1.1 \
+        --v1.1 /content/drive/MyDrive/deepvoid_release/MANIFEST.txt
+
+It writes the six Bolshoi 624^3 files and a MANIFEST.txt whose TNG lines are
+copied from the version 1.0 manifest (the TNG files on Zenodo are unchanged,
+so their checksums must stay the same). See :func:`main_v11`.
+
 Each .fvol grid (a 256-byte header followed by float32 values) is written as
 a compressed .npz holding
 
@@ -88,6 +97,95 @@ def convert(src: Path, dst: Path, box: float, field: str, spacing: float | None)
     return original
 
 
+# Version 1.1: the version 1.0 Bolshoi grids were 624^3 grids padded to 640^3 by
+# copying the first 16 cells onto the high end of each axis.
+BOLSHOI_N = 624
+BOLSHOI_V11 = [
+    ("Bolshoi/Bolshoi_halo_CIC_640_L=0.122.fvol", "bolshoi_dm_n624.npz", "density", 0.122),
+    ("Bolshoi/bolshoi_mask_tweb_th0.65_seff1_n624.npz", "bolshoi_tweb_n624.npz", "mask", None),
+    ("Bolshoi/Bolshoi_halo_CIC_640_L=3.0.fvol", "bolshoi_halos_L3_n624.npz", "density", 3.0),
+    ("Bolshoi/Bolshoi_halo_CIC_640_L=5.0.fvol", "bolshoi_halos_L5_n624.npz", "density", 5.0),
+    ("Bolshoi/Bolshoi_halo_CIC_640_L=7.0.fvol", "bolshoi_halos_L7_n624.npz", "density", 7.0),
+    ("Bolshoi/Bolshoi_halo_CIC_640_L=10.0.fvol", "bolshoi_halos_L10_n624.npz", "density", 10.0),
+]
+
+
+def unpad(values: np.ndarray, n: int) -> np.ndarray:
+    """The first n^3 cells of a grid padded by copying its first cells onto
+    the high end of each axis; raises if the extra cells are not such copies."""
+    pad = values.shape[0] - n
+    if values.shape != (n + pad,) * 3 or not 0 < pad <= n:
+        raise ValueError(f"expected a cube larger than {n}^3, got {values.shape}")
+    for axis in range(3):
+        head = np.take(values, np.arange(pad), axis=axis)
+        tail = np.take(values, np.arange(n, n + pad), axis=axis)
+        if not np.array_equal(head, tail):
+            raise ValueError(f"the last {pad} cells along axis {axis} are not copies of the first {pad}")
+    return np.ascontiguousarray(values[:n, :n, :n])
+
+
+def crop(src: Path, dst: Path, box: float, field: str, spacing: float | None, n: int) -> None:
+    """A padded .fvol grid written as its first n^3 cells, unchanged."""
+    raw = src.read_bytes()
+    head = raw[:256]
+    nx, ny, nz = (int(v) for v in np.frombuffer(head[12:24], dtype="<i4"))
+    values = np.frombuffer(raw, dtype="<f4", offset=256)
+    if values.size != nx * ny * nz:
+        raise ValueError(f"{src}: header says {nx}x{ny}x{nz}, file holds {values.size} values")
+    data = unpad(values.reshape(nx, ny, nz), n)
+    meta = {"field": field, "source_file": src.name, "source_sha256": sha256(raw),
+            "cropped_from": nx, "note": f"the first {n}^3 cells of the source grid, which is padded to {nx}^3"}
+    if spacing is not None:
+        meta["spacing"] = spacing
+    np.savez_compressed(dst, data=data, header=np.array(json.dumps({"box_size": box, "meta": meta})))
+    with np.load(dst) as f:
+        if not np.array_equal(f["data"], data):
+            raise RuntimeError(f"{dst}: written data differ from the source; stopping")
+
+
+def check_mask(path: Path, n: int, box: float) -> None:
+    """A class mask in the release format: n^3 uint8 values 0-3, the right box."""
+    with np.load(path) as f:
+        data, header = f["data"], json.loads(str(f["header"]))
+    if data.shape != (n,) * 3 or data.dtype != np.uint8 or data.max() > 3:
+        raise ValueError(f"{path}: expected {n}^3 uint8 classes 0-3, got {data.shape} {data.dtype}")
+    if abs(header["box_size"] - box) > 1e-6:
+        raise ValueError(f"{path}: box size {header['box_size']}, expected {box}")
+
+
+def main_v11(data_root: str, out: str, previous_manifest: str) -> None:
+    """Version 1.1: the Bolshoi grids at 624^3 and the full manifest."""
+    data_root, out = Path(data_root), Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    missing = [rel for rel, *_ in BOLSHOI_V11 if not (data_root / rel).exists()]
+    if missing:
+        raise FileNotFoundError("not found under " + str(data_root) + ": " + ", ".join(missing))
+    keep = [line for line in Path(previous_manifest).read_text().splitlines()
+            if line.strip() and not line.startswith("#") and line.split()[0].startswith("tng300-3")]
+    if len(keep) != 6:
+        raise ValueError(f"{previous_manifest}: expected 6 TNG lines, found {len(keep)}")
+    rows = []
+    for rel, name, field, spacing in BOLSHOI_V11:
+        src, dst = data_root / rel, out / name
+        if src.suffix == ".npz":
+            check_mask(src, BOLSHOI_N, BOLSHOI_BOX)
+            shutil.copyfile(src, dst)
+            note = "copied unchanged"
+        else:
+            crop(src, dst, BOLSHOI_BOX, field, spacing, BOLSHOI_N)
+            note = f"first {BOLSHOI_N}^3 cells; the padding checked"
+        size = dst.stat().st_size
+        rows.append((name, size, file_sha256(dst), rel))
+        print(f"{name}: {size / 1e6:.1f} MB, {note}", flush=True)
+    with open(out / "MANIFEST.txt", "w") as f:
+        f.write("# file  bytes  sha256  source\n")
+        for line in keep:
+            f.write(line + "\n")
+        for name, size, digest, rel in rows:
+            f.write(f"{name}  {size}  {digest}  {rel}\n")
+    print(f"done: {len(rows)} Bolshoi files and MANIFEST.txt (with the 6 unchanged TNG lines) in {out}")
+
+
 def main(data_root: str, out: str) -> None:
     data_root, out = Path(data_root), Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -115,4 +213,7 @@ def main(data_root: str, out: str) -> None:
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    if len(sys.argv) == 5 and sys.argv[3] == "--v1.1":
+        main_v11(sys.argv[1], sys.argv[2], sys.argv[4])
+    else:
+        main(*sys.argv[1:3])
