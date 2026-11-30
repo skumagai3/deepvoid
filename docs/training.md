@@ -29,6 +29,7 @@ as `config.yaml` in the run folder.
 | `data.smoothing` | null | Add a Gaussian-smoothed copy of each input as a second channel: `{sigma_spacing: 0.5}` (sigma as a fraction of the tracer spacing) or `{sigma_mpc: 5}`; `keep_raw: false` drops the raw channel |
 | `model.depth`, `model.base_filters` | 4, 16 | U-Net size |
 | `model.batch_norm`, `model.bn_momentum` | true, 0.99 | Batch normalization |
+| `model.norm` | batch | Normalization after each convolution when `model.batch_norm` is true: `batch`, or `instance` (each crop standardized on its own voxels; for small batches, U-Net only) |
 | `model.dropout` | 0 | Dropout at the bottom of the U-Net |
 | `model.conditioning` | null | Condition on tracer spacing (FiLM, feature-wise linear modulation), e.g. `{units: 32, noise: 0.1}`; see below |
 | `model.deep_supervision` | false | Extra training outputs at each coarser level; see below |

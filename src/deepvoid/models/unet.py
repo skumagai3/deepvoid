@@ -8,13 +8,33 @@ from keras import layers
 from .film import FiLM, SpacingEmbedding
 
 
+NORMS = ("batch", "instance")
+
+
+def _normalization(x, filters: int, norm: str, bn_momentum: float, name: tuple[str, int]):
+    """Batch normalization (``norm="batch"``) or instance normalization (``"instance"``).
+
+    Instance normalization standardizes each channel of each sample over that
+    sample's own voxels, then applies a learned scale and shift per channel
+    (Ulyanov et al. 2016). Unlike batch normalization it does not depend on the
+    other crops in the batch and keeps no running averages, so training and
+    prediction compute the same thing. It is group normalization with one
+    channel per group.
+    """
+    if norm == "batch":
+        return layers.BatchNormalization(momentum=bn_momentum, name=f"{name[0]}_bn{name[1]}")(x)
+    if norm == "instance":
+        return layers.GroupNormalization(groups=filters, name=f"{name[0]}_in{name[1]}")(x)
+    raise ValueError(f"norm must be one of {NORMS}, got {norm!r}")
+
+
 def _conv_block(x, filters: int, batch_norm: bool, bn_momentum: float, name: str,
-                embedding=None):
+                embedding=None, norm: str = "batch"):
     for i in (1, 2):
         x = layers.Conv3D(filters, 3, padding="same", use_bias=not batch_norm,
                           name=f"{name}_conv{i}")(x)
         if batch_norm:
-            x = layers.BatchNormalization(momentum=bn_momentum, name=f"{name}_bn{i}")(x)
+            x = _normalization(x, filters, norm, bn_momentum, name=(name, i))
         if embedding is not None:
             x = FiLM(filters, name=f"{name}_film{i}")([x, embedding])
         x = layers.Activation("relu", name=f"{name}_relu{i}")(x)
@@ -61,7 +81,7 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
            in_channels: int = 1, batch_norm: bool = True, bn_momentum: float = 0.99,
            dropout: float = 0.0, conditioning: dict | None = None,
            deep_supervision: bool = False, strip_pool: dict | None = None,
-           name: str = "unet3d") -> keras.Model:
+           norm: str = "batch", name: str = "unet3d") -> keras.Model:
     """Build a 3D U-Net.
 
     The input side length is left open, so a model trained on 64^3 crops can
@@ -86,6 +106,12 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
     and :func:`main_output` gives the model with the full-resolution output
     alone, which is what gets saved for prediction.
 
+    ``norm`` chooses the normalization after each convolution when
+    ``batch_norm`` is true: ``"batch"`` (the default) or ``"instance"``
+    (:func:`_normalization`). Instance normalization suits small batches,
+    where batch statistics come from only a few crops; layers are then named
+    ``..._in1``, ``..._in2`` instead of ``..._bn1``, ``..._bn2``.
+
     With ``strip_pool`` (e.g. ``{"axes": ["z"], "length": 5}``), a strip
     pooling block (:func:`_strip_context`) follows the bottleneck. ``length``
     counts bottleneck cells, each 2^(depth-1) grid cells wide.
@@ -97,7 +123,9 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
         spacing = keras.Input(shape=(None, None, None, 1), name="spacing")
         emb = SpacingEmbedding(**conditioning, name="spacing_embedding")(spacing)
         model_inputs = {"density": inputs, "spacing": spacing}
-    block = dict(batch_norm=batch_norm, bn_momentum=bn_momentum, embedding=emb)
+    if norm not in NORMS:
+        raise ValueError(f"norm must be one of {NORMS}, got {norm!r}")
+    block = dict(batch_norm=batch_norm, bn_momentum=bn_momentum, embedding=emb, norm=norm)
     x, skips = inputs, []
     for level in range(depth - 1):
         x = _conv_block(x, base_filters * 2 ** level, name=f"enc{level}", **block)

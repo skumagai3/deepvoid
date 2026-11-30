@@ -67,6 +67,7 @@ model:
   base_filters: 16                 # channels at full resolution; doubles at each level
   batch_norm: true                 # batch normalization after each convolution
   bn_momentum: 0.99                # how slowly its running averages move
+  norm: batch                      # batch, or instance: each crop normalized on its own (for small batches)
   dropout: 0.0                     # dropout at the bottom of the U
   # Tell the model the tracer spacing (feature-wise modulation, FiLM), e.g.
   # {units: 32, noise: 0.1}. Default null. In a model trained on spacings 3 to

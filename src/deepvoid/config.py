@@ -35,6 +35,7 @@ DEFAULTS: dict[str, Any] = {
         "base_filters": 16,
         "batch_norm": True,
         "bn_momentum": 0.99,
+        "norm": "batch",       # "batch" or "instance" (unet only), see models.unet._normalization
         "dropout": 0.0,
         "conditioning": None,
         "deep_supervision": False,
@@ -130,6 +131,8 @@ def check_arch(cfg: dict) -> None:
     for key in ("conditioning", "strip_pool"):
         if model[key] is not None:
             raise ValueError(f"model.{key} is not available with model.arch: unetr")
+    if model["norm"] != "batch":
+        raise ValueError("model.norm: instance is not available with model.arch: unetr")
     if model["deep_supervision"]:
         raise ValueError("model.deep_supervision is not available with model.arch: unetr")
     patch = model["vit"]["patch"]

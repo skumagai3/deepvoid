@@ -1223,3 +1223,40 @@ def test_packaged_bolshoi_is_624():
         assert cat.info(name)["crop"] == 624
     assert "crop" not in cat.info("bolshoi/n640-padded/dm")
     assert cat.info("bolshoi/mask")["box_size"] == 250.0
+
+
+# ---------------------------------------------------------------- normalization layer
+
+def test_unet_instance_norm_is_opt_in_and_per_crop():
+    pytest.importorskip("tensorflow")
+    import keras
+    import tensorflow as tf
+    from deepvoid.models import unet3d
+    tf.keras.utils.set_random_seed(0)
+    default = unet3d(depth=3, base_filters=4)
+    names = [layer.name for layer in default.layers]
+    assert "enc0_bn1" in names and not any(n.endswith(("_in1", "_in2")) for n in names)
+
+    model = unet3d(depth=3, base_filters=4, in_channels=2, norm="instance")
+    kinds = {type(layer).__name__ for layer in model.layers}
+    assert "GroupNormalization" in kinds and "BatchNormalization" not in kinds
+    assert model.get_layer("enc0_in1").groups == 4       # one channel per group
+
+    # Each crop is normalized on its own: changing the second crop of a batch
+    # leaves the first crop's output unchanged, in training mode too.
+    x = tf.random.normal((2, 16, 16, 16, 2))
+    y = tf.concat([x[:1], 5.0 * tf.random.normal((1, 16, 16, 16, 2)) + 3.0], axis=0)
+    np.testing.assert_allclose(model(x, training=True)[0], model(y, training=True)[0], atol=1e-5)
+    np.testing.assert_allclose(model(x, training=True), model(x, training=False), atol=1e-5)
+
+    with pytest.raises(ValueError, match="norm"):
+        unet3d(depth=3, base_filters=4, norm="layer")
+
+
+def test_config_norm_default_and_unetr_refusal():
+    from deepvoid.config import load_config
+    base = {"name": "t", "data": {"inputs": ["a"], "labels": "m"}}
+    assert load_config(base)["model"]["norm"] == "batch"
+    with pytest.raises(ValueError, match="norm"):
+        load_config({**base, "model": {"arch": "unetr", "norm": "instance"},
+                     "training": {"crop": 96, "val_crop": 64}, "evaluate": {"crop": 96}})
