@@ -19,7 +19,9 @@ class Normalizer:
     """log10(rho / rho_bar + floor), then standardized: x -> (x - mean) / std.
 
     Apply it to whole volumes, not crops: rho_bar is the mean of the array
-    passed in, which is the box mean only for a full box.
+    passed in, which is the box mean only for a full box. When only part of
+    the array is observed (a survey cut from a box, with empty space
+    outside), pass the observed region's mean as ``mean`` instead.
     """
 
     mean: float
@@ -27,8 +29,13 @@ class Normalizer:
     floor: float = FLOOR
 
     @staticmethod
-    def log_density(density: np.ndarray, floor: float = FLOOR) -> np.ndarray:
-        return np.log10(density / density.mean() + floor).astype(np.float32)
+    def log_density(density: np.ndarray, floor: float = FLOOR,
+                    mean: float | None = None) -> np.ndarray:
+        """log10(density / rho_bar + floor); rho_bar is ``mean`` if given, else the array mean."""
+        rho_bar = density.mean() if mean is None else mean
+        if not rho_bar > 0:
+            raise ValueError(f"mean density must be positive, got {rho_bar}")
+        return np.log10(density / rho_bar + floor).astype(np.float32)
 
     @classmethod
     def fit(cls, density: np.ndarray, region_mask: np.ndarray | None = None,
@@ -37,8 +44,9 @@ class Normalizer:
         sample = x if region_mask is None else x[region_mask]
         return cls(mean=float(sample.mean()), std=float(sample.std()), floor=floor)
 
-    def __call__(self, density: np.ndarray) -> np.ndarray:
-        return (self.log_density(density, self.floor) - self.mean) / self.std
+    def __call__(self, density: np.ndarray, mean: float | None = None) -> np.ndarray:
+        """Normalized input; ``mean`` overrides rho_bar (see the class docstring)."""
+        return (self.log_density(density, self.floor, mean) - self.mean) / self.std
 
     def to_dict(self) -> dict:
         return asdict(self)

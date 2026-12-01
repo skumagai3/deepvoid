@@ -101,8 +101,17 @@ class Pretrained:
         return sorted(float(s) for s in self.info["normalization"])
 
     def inputs(self, field: np.ndarray, box_size: float, spacing: float,
-               stats: str = "saved") -> np.ndarray:
-        """The normalized network input, shape (n, n, n, channels)."""
+               stats: str = "saved", mean: float | None = None) -> np.ndarray:
+        """The normalized network input, shape (n, n, n, channels).
+
+        The input is log10(field / rho_bar) scaled with the saved statistics.
+        rho_bar is the mean of ``field`` unless ``mean`` is given. Pass
+        ``mean`` when only part of the box is observed (a survey cut from a
+        box): rho_bar should then be the mean density inside the survey,
+        total weight / survey volume in cells, not the box average, which
+        counts the empty space outside as part of the sample. The smoothed
+        channel uses the same rho_bar (smoothing keeps the total).
+        """
         field = np.asarray(field)
         if field.ndim != 3 or len(set(field.shape)) != 1:
             raise ValueError(f"field must be a cube (n, n, n); got shape {field.shape}")
@@ -115,6 +124,8 @@ class Pretrained:
                 f"{want:.3f}; grid this box on {n}^3 cells instead")
         if stats not in ("saved", "refit"):
             raise ValueError("stats must be 'saved' or 'refit'")
+        if mean is not None and stats != "saved":
+            raise ValueError("mean is only supported with stats='saved'")
         if stats == "saved":
             lo, hi = self.spacings[0], self.spacings[-1]
             if not lo <= spacing <= hi:
@@ -135,20 +146,24 @@ class Pretrained:
         for name, data in channels.items():
             norm = (normalizer(norms[name]) if stats == "saved"
                     else Normalizer.fit(data, floor=self.info["floor"]))
-            parts.append(norm(data))
+            parts.append(norm(data) if mean is None else norm(data, mean))
         return np.stack(parts, axis=-1)
 
     def predict(self, field: np.ndarray, box_size: float, spacing: float,
                 stats: str = "saved", tta: str = "none",
-                batch_size: int | None = None, out_dtype=np.float32) -> np.ndarray:
+                batch_size: int | None = None, out_dtype=np.float32,
+                mean: float | None = None) -> np.ndarray:
         """Class scores (n, n, n, 4) for a periodic box; ``argmax(-1)`` gives classes.
+
+        ``mean``: the mean density rho_bar of the inputs, if not the mean of
+        ``field`` (see :meth:`inputs`).
 
         ``out_dtype=np.float16`` halves the memory of the scores (see
         :func:`deepvoid.predict.predict_volume`).
         """
         from .predict import predict_volume
         ev = self.info["evaluate"]
-        x = self.inputs(field, box_size, spacing, stats)
+        x = self.inputs(field, box_size, spacing, stats, mean)
         return predict_volume(self.model.predict_on_batch, x, crop=ev["crop"],
                               margin=ev["margin"], batch_size=batch_size or ev["batch_size"],
                               tta=tta, out_dtype=out_dtype)

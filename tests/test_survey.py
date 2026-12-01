@@ -126,3 +126,30 @@ def test_volume_limited_spec():
         VolumeLimitedSpec(scatter=-1)
     with pytest.raises(ValueError, match="repeated structure"):
         VolumeLimitedSpec(z_max=0.2).survey(400.0, PLANCK)
+
+
+def test_normalizer_and_pretrained_inputs_accept_a_mean_density():
+    from deepvoid.preprocess import FLOOR, Normalizer
+    from deepvoid.pretrained import Pretrained
+    x = rng.lognormal(0, 1, (8, 8, 8)).astype(np.float32)
+    norm = Normalizer(mean=0.1, std=2.0)
+    np.testing.assert_allclose(norm(x), (np.log10(x / x.mean() + FLOOR) - 0.1) / 2.0, rtol=1e-6)
+    np.testing.assert_allclose(norm(x, mean=3.0), (np.log10(x / 3.0 + FLOOR) - 0.1) / 2.0, rtol=1e-6)
+    with pytest.raises(ValueError):
+        norm(x, mean=0.0)
+    # a survey: tracers only in part of the box; with mean = inside mean, the inside
+    # values are what the full box gives with the same mean density
+    full = rng.lognormal(0, 1, (16, 16, 16)).astype(np.float32)
+    mask = np.zeros(full.shape, bool); mask[:8] = True
+    survey = np.where(mask, full, 0).astype(np.float32)
+    info = {"cell_size": 1.0, "smoothing": None, "floor": FLOOR,
+            "normalization": {"5": {"raw": {"mean": 0.0, "std": 1.0, "floor": FLOOR}}}}
+    model = Pretrained(folder=None, info=info)
+    inside_mean = survey.sum() / mask.sum()
+    a = model.inputs(survey, 16.0, 5.0, mean=inside_mean)[..., 0]
+    b = model.inputs(full, 16.0, 5.0, mean=inside_mean)[..., 0]
+    np.testing.assert_allclose(a[mask], b[mask], rtol=1e-6)
+    wrong = model.inputs(survey, 16.0, 5.0)[..., 0]           # box mean: inside looks denser
+    assert (wrong[mask] > a[mask]).all()
+    with pytest.raises(ValueError, match="stats='saved'"):
+        model.inputs(survey, 16.0, 5.0, stats="refit", mean=1.0)
