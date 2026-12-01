@@ -28,7 +28,8 @@ explains the whole problem from the physics up.
   with subhalos as tracers; and, without retraining, Bolshoi halos and SMDPL
   halos (`notebooks/research/16_smdpl_scoring.ipynb`).
 - **Not tested on:** other simulations or cosmologies, survey masks and
-  selection, or real galaxy surveys. In redshift space the trained model's
+  selection (a first survey-shaped test, `notebooks/research/24_survey.ipynb`,
+  is written but not yet run), or real galaxy surveys. In redshift space the trained model's
   scores drop sharply; training on redshift-space inputs is in progress. A
   model trained here should not be assumed to carry over to new data without
   checking.
