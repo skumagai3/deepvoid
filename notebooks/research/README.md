@@ -33,7 +33,7 @@ in `configs/research/`.
 | `21_grid_noise.ipynb` | Grid noise in the T-web basin merge tree: labels, basins and merge trees with the grid points moved by half a cell (TNG 512³ and 256³, SMDPL 512³); change in each merge's join height (Δ and peak/pass ratio) and in the void counts |
 | `22_void_boundaries.ipynb` | Where distance-basin voids meet each other: share of void surfaces that are cuts between voids, how far those cuts sit from structure (open-void cuts vs real walls), per Δ, for the truth and DeepVoid at λ = 3 and 10 |
 | `23_data_release.ipynb` | Files for version 1.1 of the Zenodo data release: the Bolshoi grids at their true 624³ (padding checked and removed), the recomputed T-web classes, and the manifest with the unchanged TNG checksums |
-| `24_survey.ipynb` | A volume-limited mock survey cut from SMDPL (observer at a box corner, one octant, z < 0.114, SDSS M_r < −20 density, λ = 5.46, real space, no holes): figures of the mock, and the real-space model scored inside the survey by distance from its edge, against the same tracers over the whole box |
+| `24_survey.ipynb` | A volume-limited mock survey cut from SMDPL (observer at a box corner, one octant, z < 0.114, SDSS M_r < −20 density, λ = 5.46, no holes), in real space or with radial redshift-space distortions (`RSD`): figures of the mock (fingers of God in redshift space), and the real-space model scored inside the survey by distance from its edge, against the same tracers over the whole box; in redshift space also the redshift-space model within 20° of the z axis |
 
 Planned:
 

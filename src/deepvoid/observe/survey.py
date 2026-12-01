@@ -18,9 +18,13 @@ What this module does (first version, real space only):
 - the **survey window** on a grid (inside / outside) and each inside point's
   distance to the survey boundary.
 
+- optional **redshift space** (off by default): tracers moved along their
+  own line of sight from the observer
+  (:func:`deepvoid.observe.rsd.to_redshift_space_radial`) before the survey
+  cut, so the cut is made on observed (redshift-space) distance.
+
 What it does not do yet: angular masks with holes, flux-limited selection,
-redshift-space distortions along the line of sight, fiber collisions,
-completeness, lightcones (evolution with redshift).
+fiber collisions, completeness, lightcones (evolution with redshift).
 
 The ranking property is whatever ``tracers.mass`` holds. For SMDPL that is
 the Rockstar virial mass; published SHAM mocks rank by V_peak, the peak
@@ -289,16 +293,26 @@ def top_ranked(tracers: Tracers, number_density: float, scatter: float = 0.0,
 
 def volume_limited(tracers: Tracers, survey: CornerSurvey, number_density: float,
                    scatter: float = 0.0, seed: int | None = None,
-                   lf: dict = SDSS_LF) -> Tracers:
+                   lf: dict = SDSS_LF, redshift_space: bool = False,
+                   cosmology: Cosmology | None = None) -> Tracers:
     """A volume-limited sample inside ``survey``: :func:`top_ranked` over the whole box, then cut to the survey.
 
     Selecting over the whole box first makes the density inside the survey
-    the target density. ``meta`` records the selection, density, scatter,
-    survey and counts.
+    the target density. With ``redshift_space``, the selected tracers are
+    moved along their line of sight from the survey's observer before the
+    cut, so the cut is on redshift-space distance (``cosmology`` or
+    ``tracers.meta['cosmology']`` needed); tracers beyond (r_max + box) / 2
+    move along the line of sight of their nearest image (see
+    :func:`deepvoid.observe.rsd.to_redshift_space_radial`). ``meta`` records the selection,
+    density, scatter, survey and counts.
     """
     if tracers.box_size != survey.box_size:
         raise ValueError("tracers and survey have different box sizes")
     box_sample = top_ranked(tracers, number_density, scatter, seed, lf)
+    if redshift_space:
+        from .rsd import to_redshift_space_radial
+        box_sample = to_redshift_space_radial(box_sample, survey.observer, cosmology,
+                                              octant_radius=0.5 * (survey.r_max + survey.box_size))
     inside = survey.contains(box_sample.pos)
     out = box_sample.subset(inside)
     out.meta.update({
@@ -333,6 +347,7 @@ class VolumeLimitedSpec:
     scatter: float = 0.0              # mag; 0.5 in Dong-Paez et al. 2022
     seed: int = 0
     observer: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    redshift_space: bool = False      # radial line of sight from the observer; cut on redshift-space distance
     notes: dict = field(default_factory=dict)
 
     def __post_init__(self):
@@ -352,4 +367,4 @@ class VolumeLimitedSpec:
     def as_dict(self) -> dict:
         return {"z_min": self.z_min, "z_max": self.z_max, "number_density": self.number_density,
                 "scatter": self.scatter, "seed": self.seed, "observer": list(self.observer),
-                "notes": self.notes}
+                "redshift_space": "radial" if self.redshift_space else False, "notes": self.notes}

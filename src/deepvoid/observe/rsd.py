@@ -1,10 +1,20 @@
-"""Redshift-space distortions in the plane-parallel (distant-observer) limit."""
+"""Redshift-space distortions.
+
+Two versions:
+
+- :func:`to_redshift_space`: the plane-parallel (distant-observer) limit,
+  every tracer moved along one box axis. For periodic boxes.
+- :func:`to_redshift_space_radial`: each tracer moved along its own line of
+  sight from an observer. For survey geometry (every survey-shaped analysis
+  in project doc 12 uses this).
+"""
 
 from __future__ import annotations
 
 import numpy as np
 
 from ..sources import Cosmology, Tracers
+from .survey import C_KM_S, comoving_distance, redshift_at_distance
 
 
 def to_redshift_space(tracers: Tracers, axis: int = 2,
@@ -33,6 +43,79 @@ def to_redshift_space(tracers: Tracers, axis: int = 2,
                   vel=tracers.vel, meta=dict(tracers.meta))
     out.meta["rsd"] = True
     out.meta["los_axis"] = axis
+    return out
+
+
+def _signed_comoving_distance(z: np.ndarray, cosmology: Cosmology) -> np.ndarray:
+    """Comoving distance, continued to z < 0 as -D(-z) (a blueshift nearer than the observer)."""
+    return np.sign(z) * comoving_distance(np.abs(z), cosmology)
+
+
+def to_redshift_space_radial(tracers: Tracers, observer=(0.0, 0.0, 0.0),
+                             cosmology: Cosmology | None = None,
+                             octant_radius: float | None = None) -> Tracers:
+    """Move each tracer along its own line of sight from ``observer``.
+
+    Positions are measured from the observer modulo the box (as
+    :meth:`deepvoid.observe.survey.CornerSurvey.relative`), so every tracer
+    is seen in the octant x, y, z >= 0 from the observer. For a tracer at
+    comoving distance r in direction r_hat with peculiar velocity v (km/s):
+
+        z_cos = z(r),   1 + z_obs = (1 + z_cos)(1 + v . r_hat / c),
+        s = D(z_obs) r_hat,
+
+    as in Lilow et al. 2024 (2MRS); D is the comoving distance of
+    :func:`~deepvoid.observe.survey.comoving_distance`. At low redshift the
+    shift s - r is (1 + z) v . r_hat / H(z), the same shift as
+    :func:`to_redshift_space` along the line of sight. The velocities are
+    used as they are: one snapshot, no evolution with redshift. A tracer
+    with z_obs < 0 (blueshifted, within a few h^-1 Mpc of the observer) is
+    placed at -D(-z_obs) r_hat, i.e. behind the observer; then wrapped into
+    the box, it lands far away from the observer's octant.
+
+    Which periodic image moves. A shift along r_hat never changes a
+    tracer's direction, so it cannot cross a plane through the observer;
+    only the image matters. In the octant frame a tracer just across one of
+    the planes x, y, z = 0 sits near the far face of the box (coordinate
+    ~box), more than one box side away; moved outward it would wrap through
+    the face and land next to the observer, inside the octant. With
+    ``octant_radius`` set, tracers farther than it in the octant frame are
+    moved along the line of sight of their nearest image instead (each
+    coordinate in [-box/2, box/2)), which is where the observer sees them.
+    For a corner survey of radius r_max, any value with
+    r_max + max|shift| < octant_radius < box - max|shift| is exact for the
+    survey; (r_max + box) / 2 leaves the most room on both sides. Without
+    it (default) every tracer uses its octant image.
+
+    Returns new tracers with positions wrapped into the box; ``meta``
+    records ``rsd = "radial"``, the observer and ``octant_radius``.
+    """
+    if tracers.vel is None:
+        raise ValueError("redshift-space distortions need tracer velocities")
+    cosmology = cosmology or tracers.meta.get("cosmology")
+    if cosmology is None:
+        raise ValueError("pass a cosmology or set tracers.meta['cosmology']")
+    observer = np.asarray(observer, dtype=float)
+    box = tracers.box_size
+    rel = (tracers.pos - observer) % box
+    if octant_radius is not None:
+        if not 0 < octant_radius <= box:
+            raise ValueError("octant_radius must be in (0, box_size]")
+        far = np.linalg.norm(rel, axis=1) > octant_radius
+        rel[far] = (rel[far] + box / 2) % box - box / 2       # nearest image
+    r = np.linalg.norm(rel, axis=1)
+    rhat = np.divide(rel, r[:, None], out=np.zeros_like(rel), where=r[:, None] > 0)
+    v_los = np.einsum("ij,ij->i", tracers.vel, rhat)
+    z_cos = redshift_at_distance(r, cosmology)
+    z_obs = (1 + z_cos) * (1 + v_los / C_KM_S) - 1
+    s = _signed_comoving_distance(z_obs, cosmology)
+    pos = (observer + s[:, None] * rhat) % tracers.box_size
+
+    out = Tracers(pos=pos, box_size=tracers.box_size, mass=tracers.mass,
+                  vel=tracers.vel, meta=dict(tracers.meta))
+    out.meta["rsd"] = "radial"
+    out.meta["observer"] = observer.tolist()
+    out.meta["octant_radius"] = octant_radius
     return out
 
 
