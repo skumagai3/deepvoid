@@ -23,18 +23,21 @@ order $(x, y, z)$ and lengths in $h^{-1}\,\mathrm{Mpc}$.
 | `tng300-3-dark_dm_n512.npz` | TNG300-3-Dark, dark-matter density from all particles; $512^3$ cells in a $205\,h^{-1}\,\mathrm{Mpc}$ box |
 | `tng300-3-dark_tweb_n512.npz` | T-web classes from that density (0 void, 1 wall, 2 filament, 3 halo): effective smoothing $1\,h^{-1}\,\mathrm{Mpc}$, eigenvalue threshold 0.65 |
 | `tng300-3-dark_subhalos_L{3,5,7,10}_n512.npz` | Mass density of the most massive subhalos, selected so that their mean separation is 3, 5, 7 or $10\,h^{-1}\,\mathrm{Mpc}$. The subhalos are from the TNG group catalogs, found by the Subfind algorithm |
-| `bolshoi_dm_n640.npz` | Bolshoi, dark-matter density from all $2048^3$ particles (mean separation $0.122\,h^{-1}\,\mathrm{Mpc}$); $640^3$ cells in a $250\,h^{-1}\,\mathrm{Mpc}$ box |
-| `bolshoi_tweb_n640.npz` | T-web classes from that density: effective smoothing $1\,h^{-1}\,\mathrm{Mpc}$, eigenvalue threshold 0.65 |
-| `bolshoi_halos_L{3,5,7,10}_n640.npz` | Bolshoi halos at mean separations of 3, 5, 7 or $10\,h^{-1}\,\mathrm{Mpc}$, found by the Bound Density Maxima (BDM) halo finder |
+| `bolshoi_dm_n624.npz` | Bolshoi, dark-matter density from all $2048^3$ particles (mean separation $0.122\,h^{-1}\,\mathrm{Mpc}$); $624^3$ cells of $0.401\,h^{-1}\,\mathrm{Mpc}$ in a $250\,h^{-1}\,\mathrm{Mpc}$ box |
+| `bolshoi_tweb_n624.npz` | T-web classes from that density: effective smoothing $1\,h^{-1}\,\mathrm{Mpc}$, eigenvalue threshold 0.65 |
+| `bolshoi_halos_L{3,5,7,10}_n624.npz` | Mass density (cloud-in-cell) of the most massive Bolshoi halos, host halos and subhalos together, selected so that their mean separation is 3, 5, 7 or $10\,h^{-1}\,\mathrm{Mpc}$. The halos are from the Bound Density Maxima (BDM) halo finder at redshift 0 (CosmoSim table `bolshoi.bdmv`, snapshot 416) |
 | `MANIFEST.txt` | Size and SHA-256 checksum of every file |
 
-**Correction (2026-11-25).** The three Bolshoi files are $624^3$ grids
-($0.401\,h^{-1}\,\mathrm{Mpc}$ cells, grid point $i$ at $i \times$ cell) padded
-to $640^3$ by copying the first 16 cells onto the high end of each axis. Use
-`data[:624, :624, :624]`; read as $640^3$ cells, positions are stretched by
-2.6%. `bolshoi_tweb_n640.npz` was computed on the padded grid; T-web labels
-recomputed on the $624^3$ grid differ on 1.7% of voxels.
-`deepvoid.data.fetch()` crops the files automatically.
+Grid point $i$ is at $i \times$ cell along each axis.
+
+**Changes in version 1.1.** In version 1.0 the Bolshoi files were
+$624^3$ grids padded to $640^3$ by copying the first 16 cells onto the high
+end of each axis, and the T-web classes were computed on the padded grid.
+Version 1.1 replaces them with the $624^3$ grids: the density and halo grids
+are the first $624^3$ cells of the version 1.0 grids, unchanged, and the
+T-web classes are recomputed on the $624^3$ density (they differ from the
+cropped version 1.0 classes on 1.7% of voxels). The TNG files are
+unchanged.
 
 **Format.** Each `.npz` opens with NumPy alone:
 
@@ -44,11 +47,12 @@ grid = np.load("tng300-3-dark_dm_n512.npz")["data"]
 ```
 
 `data` holds the values (uint8 for class masks, float32 otherwise);
-`header` is a JSON string with the box size and the file's provenance;
-`fvol_header` keeps the header of the file the grid was converted from.
-The conversion is lossless: each original file can be rebuilt byte for byte
-as `fvol_header` followed by `data` as float32, and its SHA-256 checksum is
-stored in `header` under `source_sha256`.
+`header` is a JSON string with the box size and the file's provenance,
+including the SHA-256 checksum of the file the grid came from
+(`source_sha256`). For the TNG files, `fvol_header` keeps the header of the
+original file, which can be rebuilt byte for byte as `fvol_header` followed
+by `data` as float32. The Bolshoi density and halo grids are crops of their
+original files: `data` equals the original's first $624^3$ cells exactly.
 
 **Cosmologies.** TNG300: $\Omega_m = 0.3089$, $\Omega_\Lambda = 0.6911$,
 $\Omega_b = 0.0486$, $\sigma_8 = 0.8159$, $n_s = 0.9667$, $h = 0.6774$.
@@ -69,17 +73,30 @@ paper and the introductory papers:
 
 The data come from https://www.tng-project.org.
 
-**Bolshoi.** Cite the simulation, the CosmoSim Bolshoi dataset and, for the
-halo grids, the halo finder:
+**Bolshoi.** Cite the simulation, the CosmoSim Bolshoi dataset, the
+database and, for the halo grids, the halo finder:
 
-- Klypin, A. A., Trujillo-Gomez, S., & Primack, J. 2011, ApJ, 740, 102
+- Klypin, A. A., Trujillo-Gomez, S., & Primack, J. R. 2011, ApJ, 740, 102
 - CosmoSim Bolshoi dataset, https://doi.org/10.17876/cosmosim/bolshoi
-- Klypin, A., & Holtzman, J. 1997, arXiv:astro-ph/9712217 (Bound Density
-  Maxima halo finder)
-- Riebe, K., et al. 2011, arXiv:1109.0003 (the MultiDark database)
+- Riebe, K., et al. 2013, Astronomische Nachrichten, 334, 691 (the
+  MultiDark database)
+- Klypin, A., Gottlöber, S., Kravtsov, A. V., & Khokhlov, A. M. 1999, ApJ,
+  516, 530 (the Bound Density Maxima halo finder)
 
-The CosmoSim database asks publications to include its acknowledgment
-paragraph, given at https://www.cosmosim.org/cms/credits/.
+CosmoSim asks publications that use its data to include this
+acknowledgment:
+
+> The CosmoSim database used in this paper is a service by the
+> Leibniz-Institute for Astrophysics Potsdam (AIP). The MultiDark database was
+> developed in cooperation with the Spanish MultiDark Consolider Project
+> CSD2009-00064. The authors gratefully acknowledge the Gauss Centre for
+> Supercomputing e.V. (www.gauss-centre.eu) and the Partnership for Advanced
+> Supercomputing in Europe (PRACE, www.prace-ri.eu) for funding the MultiDark
+> simulation project by providing computing time on the GCS Supercomputer
+> SuperMUC at Leibniz Supercomputing Centre (LRZ, www.lrz.de). The Bolshoi
+> simulations have been performed within the Bolshoi project of the University
+> of California High-Performance AstroComputing Center (UC-HiPACC) and were
+> run at the NASA Ames Research Center.
 
 **DeepVoid.** If these grids are useful to you, please also cite
 

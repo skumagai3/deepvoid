@@ -26,7 +26,7 @@ import yaml
 
 from .catalog import Catalog
 
-RECORD = "24233070"
+RECORD = "24702437"          # version 1.1
 DOI = "10.5281/zenodo.24233069"   # all versions
 URL = "https://zenodo.org/records/{record}/files/{file}?download=1"
 
@@ -38,12 +38,12 @@ FILES = {
     "tng300-3/subhalos/L5": "tng300-3-dark_subhalos_L5_n512.npz",
     "tng300-3/subhalos/L7": "tng300-3-dark_subhalos_L7_n512.npz",
     "tng300-3/subhalos/L10": "tng300-3-dark_subhalos_L10_n512.npz",
-    "bolshoi/dm": "bolshoi_dm_n640.npz",
-    "bolshoi/mask": "bolshoi_tweb_n640.npz",
-    "bolshoi/halos/L3": "bolshoi_halos_L3_n640.npz",
-    "bolshoi/halos/L5": "bolshoi_halos_L5_n640.npz",
-    "bolshoi/halos/L7": "bolshoi_halos_L7_n640.npz",
-    "bolshoi/halos/L10": "bolshoi_halos_L10_n640.npz",
+    "bolshoi/dm": "bolshoi_dm_n624.npz",
+    "bolshoi/mask": "bolshoi_tweb_n624.npz",
+    "bolshoi/halos/L3": "bolshoi_halos_L3_n624.npz",
+    "bolshoi/halos/L5": "bolshoi_halos_L5_n624.npz",
+    "bolshoi/halos/L7": "bolshoi_halos_L7_n624.npz",
+    "bolshoi/halos/L10": "bolshoi_halos_L10_n624.npz",
 }
 
 
@@ -115,13 +115,7 @@ def _write_catalog(folder: Path) -> None:
         if (folder / file).exists():
             entry = dict(packaged["datasets"][name])
             entry["file"] = file
-            if name.startswith("bolshoi/"):
-                # the record's Bolshoi grids are 624^3 grids padded to 640^3 (see catalog.yaml)
-                entry["crop"] = 624
-                if name == "bolshoi/mask":
-                    entry["note"] = ("labels computed on the padded 640^3 grid, cropped; the packaged "
-                                     "catalog's 624^3 labels differ on 1.7% of voxels")
-                    entry.pop("sigma_eff", None)
+            entry.pop("crop", None)              # the record's Bolshoi grids are already 624^3
             datasets[name] = entry
     text = ("# Grids downloaded from the DeepVoid data release, "
             f"https://doi.org/{DOI}. Paths are relative to this folder.\n"
