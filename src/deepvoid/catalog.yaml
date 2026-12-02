@@ -176,6 +176,15 @@ datasets:
   # Dark matter with a radial line of sight (notebook 25, section 5): all 625^3
   # TNG300-3-Dark particles moved along their lines of sight from the corner,
   # gridded by count (stored as mass). Same two views as the subhalos.
+  tng300-3/dm/cic:
+    # The same particles in real space, gridded as the radial grids (count-weighted
+    # CIC, grid point i at i x cell; notebook 25, section 5b). tng300-3/dm was made
+    # outside this repo by a method not recorded (correlation 0.975 on log(1 + rho)).
+    file: TNG/dm_cic_n512.npz
+    sim: tng300-3
+    field: density
+    tracer: dm
+    spacing: 0.33
   tng300-3/dm/rsd-radial:
     file: TNG/rsd/dm_rsd_radial.npz
     sim: tng300-3
