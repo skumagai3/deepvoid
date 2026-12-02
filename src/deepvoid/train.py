@@ -43,7 +43,7 @@ from .evaluate import (best_void_threshold, confusion_matrix, decide, scores,
                        void_reliability, void_threshold_curve)
 from .inputs import build as build_input
 from .inputs import align_line_of_sight, n_channels, shifted_labels
-from .geometry import distance_stats, line_of_sight_channels
+from .geometry import distance_stats, face_distance_masks, line_of_sight_channels
 from .losses import (DeepSupervisionLoss, DistillLoss, build_loss, deep_supervision_weights,
                      label_accuracy)
 from .models import build_model, copy_weights, is_conditioned, load_model, main_output
@@ -233,6 +233,7 @@ def evaluate_run(out: str | Path, catalog: Catalog | None = None, **overrides) -
     labels, masks, make_x, factor = _test_setup(out, cfg, catalog)
     los = _line_of_sight(cfg, out)
     extra = _extra_channels(los, factor)
+    subsets = _face_subsets(los, masks["test"])
     # Slice for the figure: the middle of the test slab, on the scoring grid.
     test = Region(**json.loads((out / "split.json").read_text())["test"])
     mid = (test.start + test.size // 2) * factor
@@ -250,7 +251,7 @@ def evaluate_run(out: str | Path, catalog: Catalog | None = None, **overrides) -
         y = shifted_labels(catalog, [name], [y])[0]
         spacing = _spacing(catalog, name) if is_conditioned(model) else None
         results[name], pred = _score(model, x, y, masks, cfg["evaluate"], spacing, factor,
-                                     keep=(axis, mid), extra=extra)
+                                     keep=(axis, mid), extra=extra, subsets=subsets)
         rows.append(dict(name=name, result=results[name], pred=pred,
                          input_label=("smoothed tracer field" if cfg["data"]["smoothing"]
                                       else "tracer field"),
@@ -370,7 +371,8 @@ def _figure(out, rows, suffix, box_size, where):
         print(f"could not draw the test figure: {err}")
 
 
-def _score(model, x, labels, masks, ev, spacing=None, factor=1, keep=None, extra=None):
+def _score(model, x, labels, masks, ev, spacing=None, factor=1, keep=None, extra=None,
+           subsets=None):
     """Test-slab scores, and the predicted slice ``keep = (axis, index)`` if given.
 
     The model's output per voxel is four class scores (softmax, summing to
@@ -382,7 +384,10 @@ def _score(model, x, labels, masks, ev, spacing=None, factor=1, keep=None, extra
     ``evaluate.void_threshold`` is set ("tune": chosen on the validation slab
     to maximize ``evaluate.void_objective``; or a number), the test slab is
     also scored with that void threshold, under ``"tuned"``. The returned
-    slice is always the argmax prediction.
+    slice is always the argmax prediction. ``subsets`` (name -> mask within
+    the test slab) adds scores on those subsets of test voxels from the same
+    prediction, under ``"subsets"``; the scores over all test voxels do not
+    depend on them.
     """
     if spacing is None:
         fn = model.predict_on_batch
@@ -396,6 +401,13 @@ def _score(model, x, labels, masks, ev, spacing=None, factor=1, keep=None, extra
     pred = upsample(decide(class_scores), factor)
     cm = confusion_matrix(labels, pred, mask=masks["test"])
     result = {**scores(cm), "confusion_matrix": cm.tolist()}
+    if subsets:
+        n_test = int(masks["test"].sum())
+        result["subsets"] = {}
+        for key, m in subsets.items():
+            sub = confusion_matrix(labels, pred, mask=m)
+            result["subsets"][key] = {**scores(sub), "confusion_matrix": sub.tolist(),
+                                      "share_of_test_voxels": float(m.sum()) / n_test}
 
     void_score = upsample(class_scores[..., 0], factor)
     rel = void_reliability(void_score, labels, masks["test"])
@@ -432,6 +444,9 @@ def _print_scores(name, result):
         line["tuned"] = {"threshold": t["void_threshold"],
                          **{k: round(t[k], 3) for k in keys}}
     print(name, line)
+    for key, sub in result.get("subsets", {}).items():
+        print(f"  {key}: mcc {sub['mcc']:.3f}, void_mcc {sub['void_mcc']:.3f}, "
+              f"{sub['share_of_test_voxels']:.0%} of test voxels")
 
 
 def run_seeds(config, seeds: list[int], catalog: Catalog | None = None) -> dict:
@@ -477,6 +492,25 @@ def _line_of_sight(cfg, out):
     if not cfg["data"]["line_of_sight"]:
         return None
     return json.loads((Path(out) / "normalization.json").read_text())["#line_of_sight"]
+
+
+# Distances (h^-1 Mpc, box units) bounding the subsets of test voxels scored by
+# their distance to the nearest glued face, for runs with a line of sight. 20 is
+# about the depth-5 model's 90% receptive-field radius (notebook 08).
+FACE_BANDS = (0, 10, 20)
+
+
+def _face_subsets(los, test_mask):
+    """Test-voxel subsets by distance to the nearest glued face, or None without a line of sight.
+
+    Every input of a line-of-sight run is a view with the observer at
+    ``los["observer"]`` in its own grid (a shifted view's labels are shifted
+    to match), so one set of masks serves all inputs.
+    """
+    if los is None:
+        return None
+    bands = face_distance_masks(los["n"], los["box_size"], FACE_BANDS, los["observer"])
+    return {f"glued_face_{k}": m & test_mask for k, m in bands.items()}
 
 
 def _extra_channels(los, factor=1):

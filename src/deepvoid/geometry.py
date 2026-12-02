@@ -20,6 +20,12 @@ positions. At the observer itself r_hat is 0.
 
 The TensorFlow version used for training crops is in ``pipeline.py``; this
 module is NumPy only.
+
+Glued faces: after a radial view of a periodic box, the planes through the
+observer (where positions relative to it wrap from the box size back to 0)
+join voxels whose redshift-space positions do not match. Training crops
+never cross them; ``face_distance_masks`` marks voxels by their distance to
+the nearest such plane, for scoring near and far from them.
 """
 
 from __future__ import annotations
@@ -78,3 +84,35 @@ def distance_stats(n: int, box_size: float, mask_slices=None, observer=(0.0, 0.0
         count += r.size
     mean = total / count
     return {"r_mean": mean, "r_std": float(np.sqrt(max(total2 / count - mean * mean, 0.0)))}
+
+
+def face_distance_masks(n: int, box_size: float, edges, observer=(0.0, 0.0, 0.0)) -> dict:
+    """Boolean (n, n, n) masks of grid points by distance to the nearest glued face.
+
+    The glued faces are the three planes through the observer, where the
+    position relative to it wraps (with the observer at a corner, the box
+    faces). ``edges`` are increasing distances in box units, starting at 0;
+    the last band is open, e.g. ``(0, 10, 20)`` gives the bands "0-10",
+    "10-20" and ">=20". A grid point at distance d is in [a, b) if a <= d < b.
+    """
+    edges = [float(e) for e in edges]
+    if not edges or edges[0] != 0 or any(b <= a for a, b in zip(edges, edges[1:])):
+        raise ValueError("edges must start at 0 and increase")
+    idx = np.arange(n)
+    per_axis = []
+    for a in range(3):
+        rel = relative_positions(idx, idx, idx, n, box_size, observer)[a]
+        per_axis.append(np.minimum(rel, box_size - rel))
+    shape = [(-1, 1, 1), (1, -1, 1), (1, 1, -1)]
+
+    def at_least(d):   # every axis at least d from its plane
+        m = np.ones((n, n, n), dtype=bool)
+        for a in range(3):
+            m &= (per_axis[a] >= d).reshape(shape[a])
+        return m
+
+    masks, bounds = {}, edges + [np.inf]
+    for lo, hi in zip(bounds, bounds[1:]):
+        name = f">={lo:g}" if np.isinf(hi) else f"{lo:g}-{hi:g}"
+        masks[name] = at_least(lo) & ~at_least(hi) if np.isfinite(hi) else at_least(lo)
+    return masks
