@@ -34,6 +34,7 @@ in `configs/research/`.
 | `22_void_boundaries.ipynb` | Where distance-basin voids meet each other: share of void surfaces that are cuts between voids, how far those cuts sit from structure (open-void cuts vs real walls), per Δ, for the truth and DeepVoid at λ = 3 and 10 |
 | `23_data_release.ipynb` | Files for version 1.1 of the Zenodo data release: the Bolshoi grids at their true 624³ (padding checked and removed), the recomputed T-web classes, and the manifest with the unchanged TNG checksums |
 | `24_survey.ipynb` | A volume-limited mock survey cut from SMDPL (observer at a box corner, one octant, z < 0.114, SDSS M_r < −20 density, λ = 5.46, no holes), in real space or with radial redshift-space distortions (`RSD`): figures of the mock (fingers of God in redshift space), and the real-space model scored inside the survey by distance from its edge, against the same tracers over the whole box; in redshift space also the redshift-space model within 20° of the z axis |
+| `25_radial_inputs.ipynb` | Builds the TNG training inputs with a radial line of sight (observer at the box corner, `observe.radial_view`; plus the box shifted half a side in y and z as a second view) at λ = 3, 5, 7, 10, and checks them: mass kept, real-space match with the training grids (and the label shift), radial shifts, real against redshift space with fingers of God, the line-of-sight channels. CPU |
 
 Planned:
 

@@ -1,0 +1,37 @@
+# The redshift-space run with a radial line of sight, for survey-shaped inputs
+# (notebook 24 showed that models trained with the line of sight along one box
+# axis lose to the real-space model on a corner-observer survey).
+#
+# Inputs (notebook 25): TNG subhalos seen in redshift space by an observer at
+# the box corner (observe.radial_view), and the same box shifted half a side
+# in y and z as a second view (its labels are shifted to match). Four
+# line-of-sight channels are appended to every crop (geometry.py): the unit
+# vector from the observer and the standardized distance. All 48 symmetries
+# are used; the unit vector turns with the crop. The smoothed channel is
+# normalized at the box faces, because the faces through the observer are
+# glued to faces far from it; training crops never cross the box faces.
+# Trained from scratch; otherwise as C_mixed_smooth2ch_depth5_rsd_yz.
+
+name: subhalo_C_mixed_smooth2ch_depth5_rsd_radial
+output: /content/drive/MyDrive/deepvoid_runs
+seed: 12
+
+data:
+  inputs: [tng300-3/subhalos/L3/rsd-radial, tng300-3/subhalos/L5/rsd-radial,
+           tng300-3/subhalos/L7/rsd-radial, tng300-3/subhalos/L10/rsd-radial,
+           tng300-3/subhalos/L3/rsd-radial-shift, tng300-3/subhalos/L5/rsd-radial-shift,
+           tng300-3/subhalos/L7/rsd-radial-shift, tng300-3/subhalos/L10/rsd-radial-shift]
+  labels: tng300-3/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  line_of_sight: {observer: [0, 0, 0]}
+
+model:
+  depth: 5
+
+training:
+  epochs: 60
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss: {name: scce, class_weights: auto}
+  early_stopping: {monitor: val_mcc, patience: 15, min_delta: 0.002}

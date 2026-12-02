@@ -168,6 +168,80 @@ datasets:
     rsd: true
     los_axis: 2
 
+  # Radial line of sight (notebook 25): seen in redshift space by an observer at
+  # the box corner (observe.radial_view), every subhalo moved along its own line
+  # of sight. The -shift views are the box shifted by half a side in y and z
+  # first (a second view of the same structure); their labels are shifted the
+  # same way when loaded (grid_shift_cells). Used with data.line_of_sight.
+  tng300-3/subhalos/L3/rsd-radial:
+    file: TNG/rsd/subhalos_L3_rsd_radial.npz
+    sim: tng300-3
+    field: density
+    tracer: subhalos
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+  tng300-3/subhalos/L3/rsd-radial-shift:
+    file: TNG/rsd/subhalos_L3_rsd_radial_shift.npz
+    sim: tng300-3
+    field: density
+    tracer: subhalos
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/subhalos/L5/rsd-radial:
+    file: TNG/rsd/subhalos_L5_rsd_radial.npz
+    sim: tng300-3
+    field: density
+    tracer: subhalos
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+  tng300-3/subhalos/L5/rsd-radial-shift:
+    file: TNG/rsd/subhalos_L5_rsd_radial_shift.npz
+    sim: tng300-3
+    field: density
+    tracer: subhalos
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/subhalos/L7/rsd-radial:
+    file: TNG/rsd/subhalos_L7_rsd_radial.npz
+    sim: tng300-3
+    field: density
+    tracer: subhalos
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+  tng300-3/subhalos/L7/rsd-radial-shift:
+    file: TNG/rsd/subhalos_L7_rsd_radial_shift.npz
+    sim: tng300-3
+    field: density
+    tracer: subhalos
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/subhalos/L10/rsd-radial:
+    file: TNG/rsd/subhalos_L10_rsd_radial.npz
+    sim: tng300-3
+    field: density
+    tracer: subhalos
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+  tng300-3/subhalos/L10/rsd-radial-shift:
+    file: TNG/rsd/subhalos_L10_rsd_radial_shift.npz
+    sim: tng300-3
+    field: density
+    tracer: subhalos
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid_shift_cells: [0, 256, 256]
+
   # The same with y as the line of sight (notebook 13). Training and scoring
   # swap y and z (inputs and labels) so the line of sight lies along z; y is
   # across the x split, so no tracer moves between slabs.
