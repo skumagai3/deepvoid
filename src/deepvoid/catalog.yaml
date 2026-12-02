@@ -173,6 +173,26 @@ datasets:
   # of sight. The -shift views are the box shifted by half a side in y and z
   # first (a second view of the same structure); their labels are shifted the
   # same way when loaded (grid_shift_cells). Used with data.line_of_sight.
+  # Dark matter with a radial line of sight (notebook 25, section 5): all 625^3
+  # TNG300-3-Dark particles moved along their lines of sight from the corner,
+  # gridded by count (stored as mass). Same two views as the subhalos.
+  tng300-3/dm/rsd-radial:
+    file: TNG/rsd/dm_rsd_radial.npz
+    sim: tng300-3
+    field: density
+    tracer: dm
+    spacing: 0.33
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+  tng300-3/dm/rsd-radial-shift:
+    file: TNG/rsd/dm_rsd_radial_shift.npz
+    sim: tng300-3
+    field: density
+    tracer: dm
+    spacing: 0.33
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid_shift_cells: [0, 256, 256]
   tng300-3/subhalos/L3/rsd-radial:
     file: TNG/rsd/subhalos_L3_rsd_radial.npz
     sim: tng300-3

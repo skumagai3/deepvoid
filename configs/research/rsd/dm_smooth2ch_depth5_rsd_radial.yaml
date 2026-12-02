@@ -1,0 +1,34 @@
+# Dark matter with a radial line of sight: does a radial model use its
+# line-of-sight channels when the distortions are strongest? The subhalo
+# radial model (C_mixed_smooth2ch_depth5_rsd_radial) ignored them (notebooks
+# 24 and 26). If this model ignores them too, the architecture is the
+# problem (next: line-of-sight conditioning in more blocks); if it uses them,
+# the sparse data was, and its weights can start curriculum or mixed training.
+#
+# Inputs (notebook 25, section 5): all TNG300-3-Dark particles seen in
+# redshift space by an observer at the box corner, and the box shifted half a
+# side in y and z as a second view. Line-of-sight channels, 48 symmetries with
+# the unit vector turned, smoothed channel normalized at the box faces, crops
+# never crossing the box faces, as the subhalo radial run. Otherwise the
+# settings of the real-space dark-matter model dm_smooth2ch_depth5 (its
+# reference). From scratch.
+
+name: dm_smooth2ch_depth5_rsd_radial
+output: /content/drive/MyDrive/deepvoid_runs
+seed: 12
+
+data:
+  inputs: [tng300-3/dm/rsd-radial, tng300-3/dm/rsd-radial-shift]
+  labels: tng300-3/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  line_of_sight: {observer: [0, 0, 0]}
+
+model:
+  depth: 5
+
+training:
+  epochs: 120
+  rotate: true
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss: {name: scce, class_weights: auto}
+  early_stopping: {monitor: val_mcc, patience: 15, min_delta: 0.002}
