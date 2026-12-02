@@ -281,7 +281,7 @@ datasets:
   # ---- Bolshoi, 624^3 (0.401 h^-1 Mpc cells) ----
   # The dissertation-era Bolshoi files are 624^3 grids padded to 640^3 by
   # copying the first 16 cells onto the high end of each axis (found
-  # 2026-11-25, notebook research/19: the last 16 slices equal the first 16
+  # 2026-11-25, notebook research/28 (then 19): the last 16 slices equal the first 16
   # exactly; read as 640^3, CosmoSim's halos do not line up with them, read
   # as 624^3 they do). `crop: 624` keeps the real grid. Grid point i sits at
   # i x cell. The padded 640^3 reading is kept below as bolshoi/n640-padded/.
@@ -297,7 +297,7 @@ datasets:
     sim: bolshoi
     field: mask
     threshold: 0.65
-    sigma_eff: 1.0           # from bolshoi/dm (624^3) with deepvoid.labels, notebook research/19
+    sigma_eff: 1.0           # from bolshoi/dm (624^3) with deepvoid.labels, notebook research/27
   bolshoi/mask-legacy:
     # Mask used in the dissertation, on the padded grid. Agrees with
     # bolshoi/n640-padded/mask on only 88% of voxels (MCC 0.77); built from

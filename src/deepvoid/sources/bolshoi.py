@@ -3,8 +3,8 @@
 250 h^-1 Mpc box, 2048^3 particles, WMAP5 cosmology. Pre-built grids (dark
 matter, T-web labels, BDM halos at fixed spacings) are listed in
 ``catalog.yaml``. Halo positions come from CosmoSim's BDM catalog
-``bolshoi.bdmv`` at z = 0 (snapshot 416); see notebook
-``research/19_bolshoi_halos`` (download).
+``bolshoi.bdmv`` at z = 0 (snapshot 416), downloaded by notebook
+``research/27_data``; alignment diagnostics in ``research/28_data_diagnostics``.
 """
 
 from __future__ import annotations

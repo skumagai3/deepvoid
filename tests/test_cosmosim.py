@@ -54,7 +54,7 @@ class FakeGridTap:
 
 def test_grid_chunks():
     assert cosmosim.grid_chunks(512) == [(a, min(a + 18, 511)) for a in range(0, 512, 19)]
-    assert len(cosmosim.grid_chunks(512)) == 27          # as notebook 15 had it
+    assert len(cosmosim.grid_chunks(512)) == 27          # as the SMDPL density download has always used
     assert cosmosim.grid_chunks(256) == [(0, 75), (76, 151), (152, 227), (228, 255)]
     with pytest.raises(ValueError):
         cosmosim.grid_chunks(4000)

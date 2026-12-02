@@ -3,8 +3,8 @@
 400 h^-1 Mpc box, 3840^3 particles, Planck cosmology. Halos come from the
 Rockstar catalog on CosmoSim (www.cosmosim.org); the dark-matter density at
 z = 0 from CosmoSim's ``smdpl.dens512_z0`` table (512^3 cells, values are
-rho / rho_bar). See notebooks ``research/15_smdpl`` (download) and
-``research/16_smdpl_scoring``.
+rho / rho_bar). Downloaded by notebook ``research/27_data`` (with
+``sources.cosmosim``); scored in ``research/16_smdpl_scoring``.
 """
 
 from __future__ import annotations
