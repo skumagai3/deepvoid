@@ -1,0 +1,159 @@
+"""Downloads from CosmoSim (https://www.cosmosim.org) through its TAP service.
+
+CosmoSim serves the MultiDark (SMDPL) and Bolshoi catalogs and density grids
+as database tables. A query returns at most 5,000,000 rows, so a grid is
+downloaded in chunks of whole x-slices and assembled here. Each chunk is
+saved as Parquet as soon as it arrives, so an interrupted download resumes
+where it stopped.
+
+The service needs an API token (CosmoSim user menu, "API Token"); pass it to
+:func:`connect`, never write it into code. ``pyvo`` is needed (``pip install
+pyvo``); it is imported only here.
+
+Used by notebook ``research/27_data``.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+from pathlib import Path
+
+import numpy as np
+
+TAP_URL = "https://www.cosmosim.org/tap"
+MAX_ROWS = 5_000_000          # the service's limit on rows per query
+
+
+def connect(token: str, url: str = TAP_URL):
+    """A TAP service with the token, and the PostgreSQL query language it lists.
+
+    Returns ``(tap, language)``. The language is the service's name for its
+    PostgreSQL dialect (e.g. ``"postgresql-9.6"``), used for every query.
+    """
+    import pyvo
+    import requests
+
+    if not token:
+        raise ValueError("no CosmoSim token given")
+    session = requests.Session()
+    session.headers["Authorization"] = f"Token {token}"
+    tap = pyvo.dal.TAPService(url, session=session)
+    langs = []
+    for lang in tap.get_tap_capability().languages:
+        versions = [v.content for v in lang.versions if v.content] if lang.versions else []
+        langs += [f"{lang.name}-{v}" for v in versions] or [lang.name]
+    language = next((x for x in langs if x.lower().startswith("postgres")), None)
+    if language is None:
+        raise RuntimeError(f"the service lists no PostgreSQL language: {langs}")
+    return tap, language
+
+
+def run_job(tap, query: str, language: str, queue: str = "1h", runid: str | None = None,
+            timeout: float = 3600.0, poll: float = 30.0):
+    """Run one asynchronous query and return its result as a DataFrame (lower-case columns).
+
+    The job is deleted from the user's CosmoSim space afterwards. ``queue``
+    is one of the service's queues ("1m", "1h", "2h", "5h"); "1m" times out
+    on large tables.
+    """
+    t0 = time.time()
+    job = tap.submit_job(query, language=language, queue=queue, runid=runid)
+    job.run()
+    while job.phase not in ("COMPLETED", "ERROR", "ABORTED"):
+        if time.time() - t0 > timeout:
+            raise TimeoutError(f"{runid or query[:60]}: still {job.phase} after {timeout:.0f} s")
+        time.sleep(poll)
+    if job.phase != "COMPLETED":
+        job.raise_if_error()
+        raise RuntimeError(f"{runid or query[:60]}: job ended as {job.phase}")
+    df = job.fetch_result().to_table().to_pandas()
+    df.columns = [c.lower() for c in df.columns]
+    try:
+        job.delete()
+    except Exception:                 # the result is safe; a leftover job only uses quota
+        pass
+    return df
+
+
+def grid_chunks(n: int, max_rows: int = MAX_ROWS) -> list[tuple[int, int]]:
+    """Inclusive x-index ranges (first, last) of whole slices with at most ``max_rows`` rows each."""
+    step = max_rows // (n * n)
+    if step < 1:
+        raise ValueError(f"one {n} x {n} slice has more than {max_rows} rows")
+    return [(a, min(a + step - 1, n - 1)) for a in range(0, n, step)]
+
+
+def fetch_grid(tap, language: str, table: str, n: int, out_dir: str | os.PathLike,
+               value: str = "dens", index_start: int = 0, queue: str = "1h",
+               max_rows: int = MAX_ROWS, log=print) -> list[Path]:
+    """Download a gridded table (columns ix, iy, iz and ``value``) in chunks of x-slices.
+
+    ``index_start`` is the table's first index (0 or 1). Chunks already in
+    ``out_dir`` are skipped. Each chunk is checked for its row count before
+    it is saved. Returns the chunk files; :func:`assemble_grid` reads them.
+    """
+    import pandas as pd
+
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for a, b in grid_chunks(n, max_rows):
+        path = out_dir / f"{table.replace('.', '_')}_ix{a:04d}_{b:04d}.parquet"
+        paths.append(path)
+        if path.exists():
+            continue
+        lo, hi = a + index_start, b + index_start
+        t0 = time.time()
+        df = run_job(tap, f"SELECT ix, iy, iz, {value} AS value FROM {table} WHERE ix BETWEEN {lo} AND {hi}",
+                     language, queue=queue, runid=path.stem)
+        expected = (b - a + 1) * n * n
+        if len(df) != expected:
+            raise RuntimeError(f"{path.name}: {len(df)} rows, expected {expected}")
+        df = df.astype({"ix": "int16", "iy": "int16", "iz": "int16", "value": "float32"})
+        pd.DataFrame(df).to_parquet(path, index=False)
+        log(f"{path.name}: {len(df):,} rows in {time.time() - t0:.0f} s")
+    return paths
+
+
+def assemble_grid(paths, n: int, index_start: int = 0) -> np.ndarray:
+    """One (n, n, n) float32 array from chunk files; every cell must appear exactly once."""
+    import pandas as pd
+
+    grid = np.zeros((n, n, n), dtype=np.float32)
+    seen = np.zeros((n, n, n), dtype=np.uint8)
+    for path in paths:
+        df = pd.read_parquet(path)
+        ix, iy, iz = (df[c].to_numpy().astype(np.int64) - index_start for c in ("ix", "iy", "iz"))
+        if min(ix.min(), iy.min(), iz.min()) < 0 or max(ix.max(), iy.max(), iz.max()) >= n:
+            raise ValueError(f"{Path(path).name}: indices outside 0..{n - 1} after subtracting {index_start}")
+        grid[ix, iy, iz] = df["value"].to_numpy()
+        np.add.at(seen, (ix, iy, iz), 1)
+    missing, repeated = int((seen == 0).sum()), int((seen > 1).sum())
+    if missing or repeated:
+        raise ValueError(f"{missing} cells missing, {repeated} repeated")
+    return grid
+
+
+def fetch_top_halos(tap, language: str, table: str, snapnum: int, n_keep: int,
+                    columns: str, path: str | os.PathLike, mass: str = "mvir",
+                    queue: str = "1h", log=print) -> Path:
+    """The ``n_keep`` most massive rows of a halo table at one snapshot, saved as Parquet.
+
+    Skipped if ``path`` exists. Positions, velocities and masses are stored
+    as float32. Fails if fewer than ``n_keep`` rows come back.
+    """
+    path = Path(path)
+    if path.exists():
+        return path
+    t0 = time.time()
+    df = run_job(tap, f"SELECT {columns} FROM {table} WHERE snapnum = {snapnum} "
+                      f"ORDER BY {mass} DESC LIMIT {n_keep}", language, queue=queue,
+                 runid=f"{table.replace('.', '_')}_top")
+    if len(df) != n_keep:
+        raise RuntimeError(f"{table}: {len(df)} rows, expected {n_keep}")
+    df = df.astype({c: "float32" for c in ("x", "y", "z", "vx", "vy", "vz", mass) if c in df.columns})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_parquet(path, index=False)
+    log(f"{path.name}: {len(df):,} rows in {time.time() - t0:.0f} s")
+    return path
