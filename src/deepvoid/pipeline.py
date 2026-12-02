@@ -73,13 +73,24 @@ class CropSampler(keras.utils.PyDataset):
         1 + classes): the label, then the teacher's scores, cut from the same
         place and turned the same way (see ``losses.DistillLoss``). The
         crops drawn are the same as without it.
+    line_of_sight:
+        For inputs seen by one observer with a radial line of sight
+        (``observe.radial_view``): ``{"n", "box_size", "observer", "r_mean",
+        "r_std"}``. Four channels are appended to every crop, computed from the
+        crop's place in the box (see ``geometry.py``): the unit vector from the
+        observer and the standardized distance. Under a rotation or flip the
+        unit vector's components are permuted and sign-flipped with the crop,
+        so it still points along the crop's own lines of sight. Every input
+        shares the observer (an input's own frame; a shifted view has its own
+        shifted labels).
     """
 
     def __init__(self, inputs: list[np.ndarray], labels: list[np.ndarray], region: Region,
                  crop: int = 96, batch_size: int = 8, steps_per_epoch: int = 200,
                  rotate: bool = True, seed: int = 0, spacings: list[float] | None = None,
                  curriculum: dict | None = None, label_copies: int = 1,
-                 soft: np.ndarray | None = None, **kwargs):
+                 soft: np.ndarray | None = None, line_of_sight: dict | None = None,
+                 **kwargs):
         super().__init__(**kwargs)
         if len(inputs) != len(labels):
             raise ValueError("need one label array per input array")
@@ -117,6 +128,16 @@ class CropSampler(keras.utils.PyDataset):
         self.crop, self.batch_size, self.steps = crop, batch_size, steps_per_epoch
         self.rotate, self.seed = rotate, seed
         self.offsets = tf.range(crop, dtype=tf.int32)
+        self.los = None
+        self.n_density = _with_channels(np.asarray(inputs[0][:1, :1, :1])).shape[-1]
+        if line_of_sight is not None:
+            los = dict(line_of_sight)
+            if int(los["n"]) != n:
+                raise ValueError(f"line_of_sight n ({los['n']}) differs from the input grid ({n})")
+            self.los = {"cell": float(los["box_size"]) / n, "box": float(los["box_size"]),
+                        "observer": tf.constant(np.asarray(los.get("observer", (0, 0, 0)),
+                                                           np.float32)),
+                        "r_mean": float(los["r_mean"]), "r_std": float(los["r_std"])}
         self.set_epoch(0)
 
     def __len__(self) -> int:
@@ -140,6 +161,10 @@ class CropSampler(keras.utils.PyDataset):
         u = tf.random.stateless_uniform([self.batch_size, 3], keys[1])
         origins = self.low + tf.cast(u * tf.cast(self.count, tf.float32), tf.int32)
         x = _gather_crops(self.x, v, origins, self.offsets)
+        if self.los is not None:
+            g = _line_of_sight(origins, self.offsets, self.los["cell"], self.los["box"],
+                               self.los["observer"], self.los["r_mean"], self.los["r_std"])
+            x = tf.concat([x, tf.cast(g, x.dtype)], axis=-1)
         y = _gather_crops(self.y, tf.gather(self.label_of, v), origins, self.offsets)
         if self.soft is not None:
             q = _gather_crops(self.soft, tf.zeros_like(v), origins, self.offsets)
@@ -151,6 +176,8 @@ class CropSampler(keras.utils.PyDataset):
                 p = tf.random.stateless_uniform([], keys[2], 0, 6, dtype=tf.int32)
             flips = tf.random.stateless_uniform([3], keys[3], 0, 2, dtype=tf.int32)
             x, y = _symmetry(x, p, flips), _symmetry(y, p, flips)
+            if self.los is not None:
+                x = _turn_vectors(x, p, flips, self.n_density)
             if self.soft is not None:
                 q = _symmetry(q, p, flips)
         x, y = tf.cast(x, tf.float32), tf.cast(y, tf.int32)
@@ -194,6 +221,42 @@ def _symmetry(batch, p, flips):
     batch = tf.transpose(batch, perm)
     axes = tf.boolean_mask(tf.constant([1, 2, 3]), tf.cast(flips, tf.bool))
     return tf.reverse(batch, axes)
+
+
+@tf.function(reduce_retracing=True)
+def _line_of_sight(origins, offsets, cell, box, observer, r_mean, r_std):
+    """(batch, c, c, c, 4): unit vector from the observer and standardized distance.
+
+    Same values as ``geometry.line_of_sight_channels`` (grid point i at
+    i * cell, positions modulo the box measured from the observer).
+    """
+    def coord(a):
+        idx = tf.cast(origins[:, a, None] + offsets, tf.float32) * cell
+        return tf.math.floormod(idx - observer[a], box)
+    x = coord(0)[:, :, None, None]
+    y = coord(1)[:, None, :, None]
+    z = coord(2)[:, None, None, :]
+    shape = tf.stack([tf.shape(origins)[0], tf.shape(offsets)[0], tf.shape(offsets)[0],
+                      tf.shape(offsets)[0]])
+    x, y, z = (tf.broadcast_to(a, shape) for a in (x, y, z))
+    r = tf.sqrt(x * x + y * y + z * z)
+    inv = tf.math.divide_no_nan(tf.ones_like(r), r)
+    return tf.stack([x * inv, y * inv, z * inv, (r - r_mean) / r_std], axis=-1)
+
+
+@tf.function(reduce_retracing=True)
+def _turn_vectors(batch, p, flips, first):
+    """Turn the unit-vector channels ``first:first + 3`` with the crop.
+
+    ``_symmetry`` moved old axis ``PERMUTATIONS[p][i]`` to axis i and then
+    reversed the axes in ``flips``; a vector's components follow: component
+    i becomes old component ``PERMUTATIONS[p][i]``, negated where axis i was
+    reversed.
+    """
+    before, vec, after = batch[..., :first], batch[..., first:first + 3], batch[..., first + 3:]
+    vec = tf.gather(vec, PERMUTATIONS[p], axis=-1)
+    sign = tf.cast(1 - 2 * flips, vec.dtype)
+    return tf.concat([before, vec * sign, after], axis=-1)
 
 
 def _with_channels(a: np.ndarray) -> np.ndarray:

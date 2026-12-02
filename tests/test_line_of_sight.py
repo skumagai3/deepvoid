@@ -1,0 +1,204 @@
+"""Line-of-sight channels: NumPy values, TensorFlow crop values, and how they turn with a crop."""
+
+import numpy as np
+import pytest
+
+from deepvoid.geometry import distance_stats, line_of_sight_channels, relative_positions
+
+
+def test_numpy_channels_and_stats():
+    n, box = 16, 100.0
+    g = line_of_sight_channels(np.arange(n), np.arange(n), np.arange(n), n, box, 0.0, 1.0)
+    assert g.shape == (n, n, n, 4)
+    norm = np.linalg.norm(g[..., :3], axis=-1)
+    np.testing.assert_allclose(norm[1:, 1:, 1:], 1.0, rtol=1e-6)
+    assert np.all(g[0, 0, 0, :3] == 0)                       # at the observer
+    r = g[..., 3]
+    np.testing.assert_allclose(r[3, 4, 0], np.hypot(3, 4) * box / n, rtol=1e-6)
+    st = distance_stats(n, box)
+    np.testing.assert_allclose(st["r_mean"], r.mean(), rtol=1e-6)
+    np.testing.assert_allclose(st["r_std"], r.std(), rtol=1e-5)
+    # a slab only, and an observer elsewhere (positions wrap into its octant)
+    st2 = distance_stats(n, box, (slice(0, 5), slice(None), slice(None)), chunk=2)
+    np.testing.assert_allclose(st2["r_mean"], r[:5].mean(), rtol=1e-6)
+    x, _, _ = relative_positions(np.array([0]), 0, 0, n, box, observer=(10.0, 0, 0))
+    assert x[0] == pytest.approx(90.0)
+    with pytest.raises(ValueError):
+        line_of_sight_channels([0], [0], [0], n, box, 0.0, 0.0)
+
+
+def test_sampler_channels_match_numpy_and_turn_with_the_crop():
+    tf = pytest.importorskip("tensorflow")
+    from deepvoid.pipeline import CropSampler
+    from deepvoid.split import Region
+    n, box, crop = 24, 120.0, 8
+    st = distance_stats(n, box)
+    los = {"n": n, "box_size": box, "observer": (0, 0, 0), **st}
+    x = np.zeros((n, n, n, 2), np.float32)
+    labels = np.zeros((n, n, n), np.uint8)
+    region = Region("train", 0, 0, n)
+    plain = CropSampler([x], [labels], region, crop=crop, batch_size=6, rotate=False,
+                        seed=3, line_of_sight=los)
+    xb, _ = plain[0]
+    xb = np.asarray(xb)
+    assert xb.shape == (6, crop, crop, crop, 6)
+    # find each crop's origin from its distance channel and compare with NumPy
+    full = line_of_sight_channels(np.arange(n), np.arange(n), np.arange(n), n, box,
+                                  st["r_mean"], st["r_std"])
+    for b in range(len(xb)):
+        # channels travel as float16 in the sampler (~3 significant digits)
+        hits = np.argwhere(np.all(np.isclose(full, xb[b, 0, 0, 0, 2:], atol=3e-3), axis=-1))
+        ok = False
+        for o in hits:
+            if np.all(o + crop <= n):
+                ref = full[o[0]:o[0] + crop, o[1]:o[1] + crop, o[2]:o[2] + crop]
+                if np.allclose(ref, xb[b, ..., 2:], atol=2e-3):
+                    ok = True
+                    break
+        assert ok, f"crop {b} does not match the NumPy channels"
+    # after any of the 48 symmetries, r_hat is still the direction in which r grows
+    turned = CropSampler([x], [labels], region, crop=crop, batch_size=8, rotate=True,
+                         seed=5, line_of_sight=los)
+    for idx in range(6):
+        xb, _ = turned[idx]
+        xb = np.asarray(xb, np.float64)
+        r = xb[..., 5] * st["r_std"] + st["r_mean"]
+        cell = box / n
+        grad = np.stack([np.gradient(r, cell, axis=a) for a in (1, 2, 3)], axis=-1)
+        gn = grad / np.linalg.norm(grad, axis=-1, keepdims=True)
+        inner = (slice(None), slice(1, -1), slice(1, -1), slice(1, -1))
+        far = r[inner] > 4 * cell
+        cos = np.sum(gn[inner] * xb[..., 2:5][inner], axis=-1)[far]
+        assert cos.min() > 0.99, f"batch {idx}: r_hat does not follow the turned crop"
+
+
+def test_sampler_refuses_wrong_grid():
+    pytest.importorskip("tensorflow")
+    from deepvoid.pipeline import CropSampler
+    from deepvoid.split import Region
+    x = np.zeros((16, 16, 16), np.float32)
+    with pytest.raises(ValueError, match="differs"):
+        CropSampler([x], [np.zeros((16, 16, 16), np.uint8)], Region("t", 0, 0, 16), crop=8,
+                    line_of_sight={"n": 32, "box_size": 1.0, "r_mean": 0.0, "r_std": 1.0})
+
+
+def test_predict_volume_appends_extra_channels():
+    from functools import partial
+    from deepvoid.predict import predict_volume
+    n, box = 16, 80.0
+    x = np.random.default_rng(0).random((n, n, n, 2)).astype(np.float32)
+    extra = partial(line_of_sight_channels, n=n, box_size=box, r_mean=0.0, r_std=1.0)
+    seen = []
+
+    def fn(b):            # class scores that copy the distance channel, to check placement
+        seen.append(b.shape[-1])
+        out = np.zeros(b.shape[:4] + (4,), np.float32)
+        out[..., 0] = b[..., 5]
+        return out
+    scores = predict_volume(fn, x, crop=8, margin=2, batch_size=3, extra_channels=extra)
+    assert set(seen) == {6}
+    full = line_of_sight_channels(np.arange(n), np.arange(n), np.arange(n), n, box, 0.0, 1.0)
+    np.testing.assert_allclose(scores[..., 0], full[..., 3], rtol=1e-5)
+    with pytest.raises(ValueError, match="test-time"):
+        predict_volume(fn, x, crop=8, margin=2, tta="flips", extra_channels=extra)
+
+
+def test_normalized_smoothing_and_shifted_labels():
+    from types import SimpleNamespace
+    from deepvoid.inputs import shifted_labels, smooth_field, smoothing_edges
+    ones = np.ones((12, 12, 12), np.float32)
+    np.testing.assert_allclose(smooth_field(ones, 2.0, "normalized"), 1.0, rtol=1e-5)
+    np.testing.assert_allclose(smooth_field(ones, 2.0, "wrap"), 1.0, rtol=1e-5)
+    f = np.zeros((12, 12, 12), np.float32)
+    f[0] = 1.0                                     # mass on one face only
+    assert smooth_field(f, 1.5, "wrap")[-1].max() > 0.05        # wraps to the far face
+    assert smooth_field(f, 1.5, "normalized")[-1].max() < 1e-6   # does not
+    assert smoothing_edges({"rsd": "radial"}) == "normalized"
+    assert smoothing_edges({"rsd": True}) == "wrap" and smoothing_edges({}) == "wrap"
+    with pytest.raises(ValueError):
+        smooth_field(f, 1.0, "reflect")
+    y = np.arange(4 ** 3).reshape(4, 4, 4)
+    infos = {"a": {}, "b": {"grid_shift_cells": [0, 2, 2]}, "c": {"grid_shift_cells": [0, 2, 2]}}
+    cat = SimpleNamespace(info=lambda n: infos[n])
+    out = shifted_labels(cat, ["a", "b", "c"], [y, y, y])
+    assert out[0] is y and out[1] is out[2]
+    np.testing.assert_array_equal(out[1], np.roll(y, (0, 2, 2), axis=(0, 1, 2)))
+
+
+def test_config_line_of_sight_rules():
+    from types import SimpleNamespace
+    from deepvoid.config import check_line_of_sight, load_config, los_swap
+    infos = {"r3": {"rsd": "radial", "observer": [0, 0, 0]},
+             "r3s": {"rsd": "radial", "observer": [0, 0, 0], "grid_shift_cells": [0, 8, 8]},
+             "bad": {"rsd": "radial", "grid_shift_cells": [8, 0, 0]},
+             "z3": {"rsd": True, "los_axis": 2}, "real": {}}
+    cat = SimpleNamespace(info=lambda n: infos[n])
+
+    def cfg(inputs, los=None, **training):
+        return load_config({"name": "t", "data": {"inputs": inputs, "labels": "m",
+                                                  "line_of_sight": los},
+                            "training": training})
+    check_line_of_sight(cfg(["r3", "r3s"], {}), cat)                      # all 48 symmetries
+    assert cfg(["r3"], {})["data"]["line_of_sight"]["observer"] == [0.0, 0.0, 0.0]
+    with pytest.raises(ValueError, match="set data.line_of_sight"):
+        check_line_of_sight(cfg(["r3"]), cat)
+    with pytest.raises(ValueError, match="every input"):
+        check_line_of_sight(cfg(["r3", "real"], {}), cat)
+    with pytest.raises(ValueError, match="observer"):
+        check_line_of_sight(cfg(["r3"], {"observer": [1, 0, 0]}), cat)
+    with pytest.raises(ValueError, match="split axis"):
+        check_line_of_sight(cfg(["bad"], {}), cat)
+    with pytest.raises(ValueError, match="rotate"):
+        check_line_of_sight(cfg(["z3"]), cat)                             # plane-parallel unchanged
+    assert los_swap(cfg(["r3"], {}), cat, "r3") is None
+    with pytest.raises(ValueError):
+        load_config({"name": "t", "data": {"inputs": ["r3"], "labels": "m",
+                                           "line_of_sight": {"distance": 3}}})
+
+
+def test_tiny_radial_run_end_to_end(tmp_path):
+    """Train one short epoch on radial views, score the test slab, predict with Pretrained."""
+    pytest.importorskip("tensorflow")
+    import json
+    import yaml
+    from deepvoid import Catalog
+    from deepvoid.io import save_volume
+    from deepvoid.pretrained import Pretrained
+    from deepvoid.train import run
+    from deepvoid.volume import Volume
+    n, box = 64, 128.0
+    rng = np.random.default_rng(1)
+    labels = rng.integers(0, 4, (n, n, n)).astype(np.uint8)
+    save_volume(Volume(labels, box, {}), tmp_path / "m.npz")
+    for name in ("a", "b"):
+        save_volume(Volume(rng.random((n, n, n)).astype(np.float32) + 0.1, box, {}),
+                    tmp_path / f"{name}.npz", dtype="float32")
+    spec = {"simulations": {"toy": {"box_size": box}},
+            "datasets": {"m": {"file": "m.npz", "sim": "toy", "field": "mask"},
+                         "t/L3/rad": {"file": "a.npz", "sim": "toy", "spacing": 3.0,
+                                      "rsd": "radial", "observer": [0, 0, 0]},
+                         "t/L3/rad-shift": {"file": "b.npz", "sim": "toy", "spacing": 3.0,
+                                            "rsd": "radial", "observer": [0, 0, 0],
+                                            "grid_shift_cells": [0, 32, 32]}}}
+    (tmp_path / "catalog.yaml").write_text(yaml.safe_dump(spec))
+    cfg = {"name": "toy_radial", "output": str(tmp_path / "runs"),
+           "catalog": str(tmp_path / "catalog.yaml"),
+           "data": {"inputs": ["t/L3/rad", "t/L3/rad-shift"], "labels": "m",
+                    "split": {"buffer": 2, "fractions": [0.5, 0.25, 0.25]}, "smoothing": {"sigma_spacing": 0.5},
+                    "line_of_sight": {"observer": [0, 0, 0]}},
+           "model": {"depth": 2, "base_filters": 4},
+           "training": {"crop": 16, "val_crop": 8, "batch_size": 2, "steps_per_epoch": 2,
+                        "val_batches": 1, "epochs": 1, "mixed_precision": False, "xla": False},
+           "evaluate": {"crop": 16, "margin": 4, "batch_size": 2}}
+    out = run(cfg)
+    norms = json.loads((out / "normalization.json").read_text())
+    los = norms["#line_of_sight"]
+    assert los["n"] == n and los["box_size"] == box and los["r_std"] > 0
+    scores = json.loads((out / "test_scores.json").read_text())
+    assert set(scores) == {"t/L3/rad", "t/L3/rad-shift"}
+    model = Pretrained.from_run(out, Catalog(tmp_path / "catalog.yaml"), inputs=["t/L3/rad"])
+    assert model.info["line_of_sight"]["observer"] == [0.0, 0.0, 0.0]
+    field = rng.random((n, n, n)).astype(np.float32) + 0.1
+    p = model.predict(field, box, 3.0, observer=(10.0, 0.0, 0.0))
+    assert p.shape == (n, n, n, 4)
+    np.testing.assert_allclose(p.sum(-1), 1.0, rtol=1e-3)

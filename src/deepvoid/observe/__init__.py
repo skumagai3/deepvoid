@@ -12,9 +12,9 @@ Labels are always computed from the true real-space matter field, so a model
 trained on these inputs learns to recover the underlying structure.
 """
 
-from .rsd import los_to_z, to_redshift_space, to_redshift_space_radial
+from .rsd import los_to_z, radial_view, to_redshift_space, to_redshift_space_radial
 from .survey import CornerSurvey, VolumeLimitedSpec, top_ranked, volume_limited
 from .tracers import select_by_spacing
 
-__all__ = ["CornerSurvey", "VolumeLimitedSpec", "los_to_z", "select_by_spacing",
+__all__ = ["CornerSurvey", "VolumeLimitedSpec", "los_to_z", "radial_view", "select_by_spacing",
            "to_redshift_space", "to_redshift_space_radial", "top_ranked", "volume_limited"]

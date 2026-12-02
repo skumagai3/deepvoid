@@ -42,7 +42,8 @@ from .config import (check_line_of_sight, check_unique_labels, input_label, load
 from .evaluate import (best_void_threshold, confusion_matrix, decide, scores,
                        void_reliability, void_threshold_curve)
 from .inputs import build as build_input
-from .inputs import align_line_of_sight, n_channels
+from .inputs import align_line_of_sight, n_channels, shifted_labels
+from .geometry import distance_stats, line_of_sight_channels
 from .losses import (DeepSupervisionLoss, DistillLoss, build_loss, deep_supervision_weights,
                      label_accuracy)
 from .models import build_model, copy_weights, is_conditioned, load_model, main_output
@@ -90,7 +91,9 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
     labels = catalog.load(cfg["data"]["labels"])
     regions = slab_split(labels.n, **cfg["data"]["split"])
     train_mask = regions["train"].mask(labels.n)
-    inputs = _normalized_inputs(cfg, catalog, train_mask, out, resuming)
+    inputs = _normalized_inputs(cfg, catalog, train_mask, out, resuming,
+                                regions["train"], labels)
+    los = _line_of_sight(cfg, out)
     (out / "split.json").write_text(json.dumps({k: vars(v) for k, v in regions.items()}))
 
     class_weights = tr["loss"]["class_weights"]
@@ -104,6 +107,8 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
     # Redshift-space inputs with the line of sight along x or y are turned so it
     # lies along z, and their labels with them (one swapped copy per axis).
     inputs, y = align_line_of_sight(cfg, catalog, names, inputs, labels.data)
+    # Views of a shifted box (observe.radial_view) are scored against shifted labels.
+    y = shifted_labels(catalog, names, y)
     n_outputs = cfg["model"]["depth"] if cfg["model"]["deep_supervision"] else 1
     soft = None
     if tr["distill"]:
@@ -114,7 +119,8 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
     train_data = CropSampler(inputs, y, regions["train"], crop=tr["crop"],
                              batch_size=tr["batch_size"], steps_per_epoch=tr["steps_per_epoch"],
                              rotate=tr["rotate"], seed=cfg["seed"], spacings=spacings,
-                             curriculum=tr["curriculum"], label_copies=n_outputs, soft=soft)
+                             curriculum=tr["curriculum"], label_copies=n_outputs, soft=soft,
+                             line_of_sight=los)
     del soft
     # Fixed validation crops, the same number for each input, scored per input.
     # They can be smaller than training crops: the validation slab is thinner
@@ -124,7 +130,8 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
         source = CropSampler([inputs[i]], [y[i]], regions["val"], crop=tr["val_crop"],
                              batch_size=tr["batch_size"], steps_per_epoch=tr["val_batches"],
                              rotate=False, seed=cfg["seed"] + 1,
-                             spacings=[spacings[i]] if conditioned else None)
+                             spacings=[spacings[i]] if conditioned else None,
+                             line_of_sight=los)
         val_batches[_label(name)] = [(_to_numpy(x), np.asarray(t, np.uint8))
                                      for x, t in (source[j] for j in range(len(source)))]
         del source
@@ -141,7 +148,8 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
         model = keras.models.load_model(out / "last.keras")
         optimizer = model.optimizer
     else:
-        model = build_model(cfg["model"], in_channels=n_channels(cfg["data"]["smoothing"]))
+        model = build_model(cfg["model"], in_channels=n_channels(cfg["data"]["smoothing"],
+                                                                 cfg["data"]["line_of_sight"]))
         if tr["init_from"]:
             _init_from(model, tr["init_from"], cfg["output"])
         optimizer = _optimizer(tr)
@@ -223,6 +231,8 @@ def evaluate_run(out: str | Path, catalog: Catalog | None = None, **overrides) -
     names = cfg["evaluate"]["inputs"] or cfg["data"]["inputs"]
     model = load_model(out / "best.keras")
     labels, masks, make_x, factor = _test_setup(out, cfg, catalog)
+    los = _line_of_sight(cfg, out)
+    extra = _extra_channels(los, factor)
     # Slice for the figure: the middle of the test slab, on the scoring grid.
     test = Region(**json.loads((out / "split.json").read_text())["test"])
     mid = (test.start + test.size // 2) * factor
@@ -237,9 +247,10 @@ def evaluate_run(out: str | Path, catalog: Catalog | None = None, **overrides) -
         y = labels
         if swap is not None:
             x, y = los_to_z(x, swap), los_to_z(labels, swap)
+        y = shifted_labels(catalog, [name], [y])[0]
         spacing = _spacing(catalog, name) if is_conditioned(model) else None
         results[name], pred = _score(model, x, y, masks, cfg["evaluate"], spacing, factor,
-                                     keep=(axis, mid))
+                                     keep=(axis, mid), extra=extra)
         rows.append(dict(name=name, result=results[name], pred=pred,
                          input_label=("smoothed tracer field" if cfg["data"]["smoothing"]
                                       else "tracer field"),
@@ -359,7 +370,7 @@ def _figure(out, rows, suffix, box_size, where):
         print(f"could not draw the test figure: {err}")
 
 
-def _score(model, x, labels, masks, ev, spacing=None, factor=1, keep=None):
+def _score(model, x, labels, masks, ev, spacing=None, factor=1, keep=None, extra=None):
     """Test-slab scores, and the predicted slice ``keep = (axis, index)`` if given.
 
     The model's output per voxel is four class scores (softmax, summing to
@@ -380,7 +391,8 @@ def _score(model, x, labels, masks, ev, spacing=None, factor=1, keep=None):
             s = np.full((len(b), 1, 1, 1, 1), spacing, np.float32)
             return model.predict_on_batch({"density": b, "spacing": s})
     class_scores = predict_volume(fn, x, crop=ev["crop"], margin=ev["margin"],
-                           batch_size=ev["batch_size"], tta=ev["tta"])
+                                  batch_size=ev["batch_size"], tta=ev["tta"],
+                                  extra_channels=extra)
     pred = upsample(decide(class_scores), factor)
     cm = confusion_matrix(labels, pred, mask=masks["test"])
     result = {**scores(cm), "confusion_matrix": cm.tolist()}
@@ -436,15 +448,48 @@ def run_seeds(config, seeds: list[int], catalog: Catalog | None = None) -> dict:
     return summary
 
 
-def _normalized_inputs(cfg, catalog, train_mask, out, resuming):
-    """One (n, n, n, channels) array per input; normalization saved to the run folder."""
+def _normalized_inputs(cfg, catalog, train_mask, out, resuming, train_region=None,
+                       labels=None):
+    """One (n, n, n, channels) array per input; normalization saved to the run folder.
+
+    With ``data.line_of_sight``, the mean and standard deviation of the
+    distance from the observer over the training slab are saved too (key
+    ``"#line_of_sight"``), and used unchanged wherever the model predicts.
+    """
     path = out / "normalization.json"
     norms = json.loads(path.read_text()) if resuming and path.exists() else {}
     arrays = [build_input(catalog, name, cfg["data"]["smoothing"], norms, train_mask,
                           cfg["data"]["normalization"])
               for name in cfg["data"]["inputs"]]
+    los = cfg["data"]["line_of_sight"]
+    if los and "#line_of_sight" not in norms:
+        r = train_region
+        sl = tuple(slice(r.start, r.stop) if a == r.axis else slice(None) for a in range(3))
+        stats = distance_stats(labels.n, labels.box_size, sl, los["observer"])
+        norms["#line_of_sight"] = {"observer": los["observer"], "n": labels.n,
+                                   "box_size": labels.box_size, **stats}
     path.write_text(json.dumps(norms, indent=2))
     return arrays
+
+
+def _line_of_sight(cfg, out):
+    """The sampler's line-of-sight settings from the run's saved normalization, or None."""
+    if not cfg["data"]["line_of_sight"]:
+        return None
+    return json.loads((Path(out) / "normalization.json").read_text())["#line_of_sight"]
+
+
+def _extra_channels(los, factor=1):
+    """``predict_volume``'s extra-channel function for the run's observer, or None."""
+    if los is None:
+        return None
+    if factor != 1:
+        raise ValueError("evaluate.labels on a finer grid is not supported with line_of_sight")
+
+    def extra(i, j, k):
+        return line_of_sight_channels(i, j, k, los["n"], los["box_size"], los["r_mean"],
+                                      los["r_std"], los["observer"])
+    return extra
 
 
 def _spacing(catalog, name):

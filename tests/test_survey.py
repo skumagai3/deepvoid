@@ -233,3 +233,20 @@ def test_radial_rsd_far_face_tracers_do_not_wrap_next_to_the_observer():
     inner = _tracers([[100.0, 50.0, 20.0]], [[300.0, -200.0, 100.0]], box=box)
     np.testing.assert_allclose(to_redshift_space_radial(inner, octant_radius=366.3).pos,
                                to_redshift_space_radial(inner).pos)
+
+
+def test_radial_view_shift_and_corner_observer():
+    from deepvoid.observe import radial_view, to_redshift_space_radial
+    box, n = 100.0, 50
+    pos = rng.uniform(0, box, size=(300, 3))
+    vel = rng.normal(0, 300, size=(300, 3))
+    t = _tracers(pos, vel, box=box)
+    plain = radial_view(t)
+    np.testing.assert_allclose(plain.pos, to_redshift_space_radial(t).pos)
+    assert plain.meta["grid_shift_cells"] == [0, 0, 0]
+    shifted = radial_view(t, (0, 25, 25), n=n)
+    moved = _tracers((pos + np.array([0, 50.0, 50.0])) % box, vel, box=box)
+    np.testing.assert_allclose(shifted.pos, to_redshift_space_radial(moved).pos)
+    assert shifted.meta["grid_shift_cells"] == [0, 25, 25]
+    with pytest.raises(ValueError, match="grid size"):
+        radial_view(t, (0, 1, 0))

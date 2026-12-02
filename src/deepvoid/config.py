@@ -28,6 +28,9 @@ DEFAULTS: dict[str, Any] = {
         "smoothing": None,
         "normalization": "log_standard",
         "subcubes": None,
+        # Inputs seen in redshift space from one observer (catalog rsd: radial):
+        # {observer: [x, y, z]} adds four line-of-sight channels, see geometry.py.
+        "line_of_sight": None,
     },
     "model": {
         "arch": "unet",        # "unet" or "unetr" (vision transformer encoder, see models.unetr)
@@ -90,7 +93,25 @@ def load_config(source: str | Path | dict) -> dict[str, Any]:
     check_strip_pool(cfg["model"]["strip_pool"])
     check_arch(cfg)
     check_distill(cfg)
+    check_line_of_sight_setting(cfg)
     return cfg
+
+
+def check_line_of_sight_setting(cfg: dict) -> None:
+    """Validate ``data.line_of_sight``: None, or {observer: [x, y, z]} (default the corner)."""
+    los = cfg["data"]["line_of_sight"]
+    if los is None:
+        return
+    if not isinstance(los, dict) or set(los) - {"observer"}:
+        raise ValueError("data.line_of_sight must be null or {observer: [x, y, z]}")
+    obs = los.setdefault("observer", [0.0, 0.0, 0.0])
+    if len(obs) != 3:
+        raise ValueError("data.line_of_sight.observer needs three coordinates (h^-1 Mpc)")
+    los["observer"] = [float(o) for o in obs]
+    if cfg["data"]["subcubes"] is not None:
+        raise ValueError("data.line_of_sight does not work with data.subcubes")
+    if cfg["training"]["distill"]:
+        raise ValueError("data.line_of_sight does not work with training.distill")
 
 
 def check_distill(cfg: dict) -> None:
@@ -189,7 +210,31 @@ def check_line_of_sight(cfg: dict, catalog) -> None:
     along x or y is turned so it lies along z (see :func:`los_swap`), which
     the split must allow.
     """
-    rsd = [n for n in cfg["data"]["inputs"] if catalog.info(n).get("rsd")]
+    names = cfg["data"]["inputs"]
+    radial = [n for n in names if catalog.info(n).get("rsd") == "radial"]
+    los = cfg["data"]["line_of_sight"]
+    if radial or los:
+        # One observer, a radial line of sight given as input channels: all 48
+        # symmetries are allowed, since the channels are turned with the crop.
+        if not los:
+            raise ValueError(f"{radial} are seen by one observer (rsd: radial); "
+                             "set data.line_of_sight")
+        if len(radial) != len(names):
+            raise ValueError("with data.line_of_sight every input must be rsd: radial; "
+                             f"these are not: {sorted(set(names) - set(radial))}")
+        split = cfg["data"]["split"]["axis"]
+        for name in radial:
+            info = catalog.info(name)
+            obs = [float(o) for o in info.get("observer", (0.0, 0.0, 0.0))]
+            if obs != los["observer"]:
+                raise ValueError(f"{name} was made for observer {obs}, not "
+                                 f"{los['observer']}")
+            shift = info.get("grid_shift_cells", (0, 0, 0))
+            if shift[split]:
+                raise ValueError(f"{name} is shifted along the split axis: the slabs would "
+                                 "not line up with its labels")
+        return
+    rsd = [n for n in names if catalog.info(n).get("rsd")]
     if not rsd:
         return
     if cfg["training"]["rotate"] is True:
@@ -210,7 +255,7 @@ def los_swap(cfg: dict, catalog, name: str) -> int | None:
     split axis (the slabs would no longer line up).
     """
     info = catalog.info(name)
-    if not info.get("rsd"):
+    if not info.get("rsd") or info.get("rsd") == "radial":
         return None
     los = info.get("los_axis", 2)
     split = cfg["data"]["split"]["axis"]

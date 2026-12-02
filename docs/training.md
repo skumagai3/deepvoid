@@ -27,6 +27,7 @@ as `config.yaml` in the run folder.
 | `data.labels` | required | Mask dataset from the catalog |
 | `data.split` | 0.7/0.15/0.15, buffer 16, axis 0 | Train, validation and test slabs |
 | `data.smoothing` | null | Add a Gaussian-smoothed copy of each input as a second channel: `{sigma_spacing: 0.5}` (sigma as a fraction of the tracer spacing) or `{sigma_mpc: 5}`; `keep_raw: false` drops the raw channel |
+| `data.line_of_sight` | null | `{observer: [x, y, z]}` for inputs seen in redshift space from one observer (`rsd: radial`): adds four line-of-sight channels; see "Radial line of sight" below |
 | `model.depth`, `model.base_filters` | 4, 16 | U-Net size |
 | `model.batch_norm`, `model.bn_momentum` | true, 0.99 | Batch normalization |
 | `model.dropout` | 0 | Dropout at the bottom of the U-Net |
@@ -255,6 +256,24 @@ is refused, because tracers would move between the training, validation
 and test slabs; so is a swap that would move the split axis. With the
 default split, z and y lines of sight together give 32 of the 48
 orientations, each paired with the distortions it would really show.
+
+**Radial line of sight (one observer).** In a survey the line of sight is
+the direction from the observer, so it changes across the volume. Inputs
+marked `rsd: radial` in the catalog are made with `observe.radial_view`:
+an observer at the box corner, every tracer moved along its own line of
+sight (optionally after shifting the box by `grid_shift_cells`, which gives
+the same structure a second view; its labels are shifted to match). Such
+runs set `data.line_of_sight: {observer: [0, 0, 0]}`, and every input must
+be radial. Four channels are appended to every crop and prediction tile
+(`geometry.py`): the unit vector from the observer and the distance,
+standardized with its mean and standard deviation over the training slab
+(saved in `normalization.json` as `#line_of_sight` and never refit). All 48
+symmetries are used: the unit vector's components are permuted and
+sign-flipped with the crop. The smoothed channel is normalized at the box
+faces instead of wrapped, because the faces through the observer are glued
+to faces far from it; training crops never cross the box faces. Test-time
+augmentation is refused for these runs. `Pretrained.predict(...,
+observer=...)` places the observer in any box.
 
 Planned, not yet implemented: weighting the loss by distance to the
 void boundary.

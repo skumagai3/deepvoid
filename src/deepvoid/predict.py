@@ -53,7 +53,9 @@ def with_tta(predict_fn: Callable[[np.ndarray], np.ndarray], kind: str = "flips"
 def predict_volume(predict_fn: Callable[[np.ndarray], np.ndarray], x: np.ndarray,
                    n_classes: int = 4, crop: int = 128, margin: int = 16,
                    batch_size: int = 4, tta: str = "none",
-                   out_dtype=np.float32) -> np.ndarray:
+                   out_dtype=np.float32,
+                   extra_channels: Callable[[np.ndarray, np.ndarray, np.ndarray], np.ndarray]
+                   | None = None) -> np.ndarray:
     """Class scores (softmax outputs) for every voxel of a periodic box.
 
     Parameters
@@ -67,6 +69,14 @@ def predict_volume(predict_fn: Callable[[np.ndarray], np.ndarray], x: np.ndarray
     tta:
         ``"none"``, ``"flips"`` or ``"full"``; see the module docstring.
 
+    extra_channels:
+        Optional ``f(i, j, k) -> (len(i), len(j), len(k), c)``, called with a
+        tile's (wrapped) grid indices; its channels are appended to the
+        tile's input. Used for the line-of-sight channels
+        (``geometry.line_of_sight_channels``), so nothing box-sized is stored.
+        Test-time augmentation is refused with it: flipping a crop would also
+        have to turn the line-of-sight vectors.
+
     out_dtype:
         Type of the returned scores. ``np.float16`` halves the memory (17 GB
         becomes 8.6 GB for a 1024^3 box with 4 classes); scores then carry
@@ -76,6 +86,9 @@ def predict_volume(predict_fn: Callable[[np.ndarray], np.ndarray], x: np.ndarray
     last axis.
     """
     if tta != "none":
+        if extra_channels is not None:
+            raise ValueError("test-time augmentation does not turn line-of-sight channels; "
+                             "use tta='none' with extra_channels")
         predict_fn = with_tta(predict_fn, tta)
     if x.ndim == 3:
         x = x[..., None]
@@ -92,8 +105,14 @@ def predict_volume(predict_fn: Callable[[np.ndarray], np.ndarray], x: np.ndarray
 
     for b in range(0, len(tiles), batch_size):
         batch_tiles = tiles[b:b + batch_size]
-        batch = np.stack([x[np.ix_(window(i), window(j), window(k))]
-                          for i, j, k in batch_tiles])
+        tiles_in = []
+        for i, j, k in batch_tiles:
+            wi, wj, wk = window(i), window(j), window(k)
+            t = x[np.ix_(wi, wj, wk)]
+            if extra_channels is not None:
+                t = np.concatenate([t.astype(np.float32), extra_channels(wi, wj, wk)], axis=-1)
+            tiles_in.append(t)
+        batch = np.stack(tiles_in)
         probs = np.asarray(predict_fn(batch.astype(np.float32)))
         keep = probs[:, margin:crop - margin, margin:crop - margin, margin:crop - margin]
         for (i, j, k), p in zip(batch_tiles, keep):

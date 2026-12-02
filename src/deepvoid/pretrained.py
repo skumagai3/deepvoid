@@ -33,6 +33,16 @@ to ``spacing`` are used, and spacings outside the trained range are refused.
 This is how the model was tested. ``stats="refit"`` instead fits the
 statistics on the box being predicted; it works at any spacing but has not
 been tested the same way.
+
+Line of sight
+-------------
+A model trained on inputs seen in redshift space by one observer
+(``line_of_sight`` in ``model.json``) also takes four line-of-sight channels
+(``geometry.py``): pass the observer's position in the predicted box
+(``observer=``, default the box corner). The distance channel is
+standardized with the training statistics, never refit, so a value means
+the same distance in every box. Its smoothed channel is normalized at the
+box faces, as in training.
 """
 from __future__ import annotations
 
@@ -137,9 +147,10 @@ class Pretrained:
         channels = {"raw": field.astype(np.float32)}
         smoothing = self.info["smoothing"]
         if smoothing:
+            from .inputs import smooth_field
             sigma = smoothing["sigma_spacing"] * spacing / cell
-            channels["smooth"] = ndimage.gaussian_filter(channels["raw"], sigma,
-                                                         mode="wrap", truncate=4.0)
+            edges = "normalized" if self.info.get("line_of_sight") else "wrap"
+            channels["smooth"] = smooth_field(channels["raw"], sigma, edges)
             if not smoothing.get("keep_raw", True):
                 del channels["raw"]
         parts = []
@@ -152,7 +163,7 @@ class Pretrained:
     def predict(self, field: np.ndarray, box_size: float, spacing: float,
                 stats: str = "saved", tta: str = "none",
                 batch_size: int | None = None, out_dtype=np.float32,
-                mean: float | None = None) -> np.ndarray:
+                mean: float | None = None, observer=None) -> np.ndarray:
         """Class scores (n, n, n, 4) for a periodic box; ``argmax(-1)`` gives classes.
 
         ``mean``: the mean density rho_bar of the inputs, if not the mean of
@@ -160,13 +171,29 @@ class Pretrained:
 
         ``out_dtype=np.float16`` halves the memory of the scores (see
         :func:`deepvoid.predict.predict_volume`).
+
+        ``observer``: for a model with line-of-sight channels, the observer's
+        position in this box (h^-1 Mpc); default the one it was trained with
+        (the box corner). Refused for models without them.
         """
         from .predict import predict_volume
         ev = self.info["evaluate"]
         x = self.inputs(field, box_size, spacing, stats, mean)
+        los = self.info.get("line_of_sight")
+        extra = None
+        if los:
+            from .geometry import line_of_sight_channels
+            obs = los["observer"] if observer is None else [float(o) for o in observer]
+            n = x.shape[0]
+
+            def extra(i, j, k):
+                return line_of_sight_channels(i, j, k, n, box_size, los["r_mean"],
+                                              los["r_std"], obs)
+        elif observer is not None:
+            raise ValueError("this model has no line-of-sight channels; observer= does not apply")
         return predict_volume(self.model.predict_on_batch, x, crop=ev["crop"],
                               margin=ev["margin"], batch_size=batch_size or ev["batch_size"],
-                              tta=tta, out_dtype=out_dtype)
+                              tta=tta, out_dtype=out_dtype, extra_channels=extra)
 
 
 def describe_run(run, inputs: list[str] | None = None) -> dict:
@@ -203,6 +230,9 @@ def describe_run(run, inputs: list[str] | None = None) -> dict:
     if len(cell_sizes) != 1:
         raise ValueError(f"inputs have different cell sizes: {sorted(cell_sizes)}")
     floors = {v["floor"] for e in normalization.values() for v in e.values()}
+    los = saved.get("#line_of_sight")
+    if los is not None:
+        los = {k: los[k] for k in ("observer", "r_mean", "r_std")}
     return {
         "name": run.name,
         "inputs": names,
@@ -214,6 +244,7 @@ def describe_run(run, inputs: list[str] | None = None) -> dict:
         "evaluate": {k: cfg["evaluate"][k] for k in ("crop", "margin", "batch_size")},
         "classes": ["void", "wall", "filament", "halo"],
         "seed": cfg["seed"],
+        "line_of_sight": los,
     }
 
 

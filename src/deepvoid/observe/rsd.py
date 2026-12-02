@@ -119,6 +119,38 @@ def to_redshift_space_radial(tracers: Tracers, observer=(0.0, 0.0, 0.0),
     return out
 
 
+def radial_view(tracers: Tracers, shift_cells=(0, 0, 0), n: int | None = None,
+                cosmology: Cosmology | None = None) -> Tracers:
+    """A periodic box as seen in redshift space by an observer at its corner.
+
+    The tracers are first moved by ``shift_cells`` (cells of an ``n``^3 grid;
+    the box wraps), then every tracer is shifted along its own line of sight
+    from the corner (0, 0, 0) by :func:`to_redshift_space_radial`, using its
+    image in the octant x, y, z >= 0 (distances up to sqrt(3) box sides).
+
+    Shifting the box gives the same structure a second view: each structure
+    sits at a new distance and angle from the observer, which no rotation or
+    flip of the unshifted view produces. The observer stays at the corner,
+    so the faces where the redshift-space box is not periodic (the three
+    planes through the observer, glued to the opposite faces) stay at the
+    box faces, which training crops never cross. Labels must be shifted by
+    the same cells to match (``np.roll`` along y and z for a y-z shift).
+    """
+    shift_cells = tuple(int(c) for c in shift_cells)
+    if any(shift_cells):
+        if n is None:
+            raise ValueError("a shift in cells needs the grid size n")
+        cell = tracers.box_size / n
+        moved = Tracers(pos=(tracers.pos + np.asarray(shift_cells) * cell) % tracers.box_size,
+                        box_size=tracers.box_size, mass=tracers.mass, vel=tracers.vel,
+                        meta=dict(tracers.meta))
+    else:
+        moved = tracers
+    out = to_redshift_space_radial(moved, (0.0, 0.0, 0.0), cosmology)
+    out.meta["grid_shift_cells"] = list(shift_cells)
+    return out
+
+
 def los_to_z(array: np.ndarray, los_axis: int) -> np.ndarray:
     """The array with its line of sight moved to axis 2 (z), by swapping two axes.
 

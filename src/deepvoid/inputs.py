@@ -17,6 +17,15 @@ statistics from the training slab only. Smoothing is applied to the whole
 periodic box, so near a slab edge it mixes in tracers from the next slab.
 Only inputs mix this way, never labels, and at test time the network sees
 the whole box anyway.
+
+Inputs seen in redshift space by an observer at the box corner
+(``rsd: radial`` in the catalog, ``observe.radial_view``) are not periodic:
+the faces through the observer are glued to the opposite faces, which lie
+far from it. Their smoothed channel is "normalized": the field is smoothed
+with zeros beyond the box faces and divided by the smoothed all-ones box,
+so near a face the average uses only the tracers on the near side, with the
+right weight, instead of wrapping in the far side or reading the outside as
+empty.
 """
 
 from __future__ import annotations
@@ -26,6 +35,7 @@ from scipy import ndimage
 
 from .catalog import Catalog
 from .config import los_swap
+from .geometry import N_CHANNELS as LOS_CHANNELS
 from .observe import los_to_z
 from .preprocess import MinMax, Normalizer, normalizer
 
@@ -43,6 +53,33 @@ def smoothing_cells(smoothing: dict, spacing: float | None, cell_size: float) ->
     return sigma / cell_size
 
 
+def smooth_field(data: np.ndarray, sigma_cells: float, edges: str = "wrap") -> np.ndarray:
+    """Gaussian smoothing (truncated at 4 sigma), periodic or normalized at the box faces.
+
+    ``edges="wrap"``: the box is periodic. ``edges="normalized"``: zeros
+    beyond the faces, divided by the same smoothing of an all-ones box (the
+    product of three 1-D profiles, so it costs no extra box).
+    """
+    data = np.asarray(data, np.float32)
+    if edges == "wrap":
+        return ndimage.gaussian_filter(data, sigma_cells, mode="wrap", truncate=4.0)
+    if edges != "normalized":
+        raise ValueError("edges must be 'wrap' or 'normalized'")
+    out = ndimage.gaussian_filter(data, sigma_cells, mode="constant", cval=0.0, truncate=4.0)
+    for axis, size in enumerate(data.shape):
+        w = ndimage.gaussian_filter1d(np.ones(size, np.float64), sigma_cells, mode="constant",
+                                      cval=0.0, truncate=4.0).astype(np.float32)
+        shape = [1, 1, 1]
+        shape[axis] = size
+        out /= w.reshape(shape)
+    return out
+
+
+def smoothing_edges(meta: dict) -> str:
+    """'normalized' for inputs seen by a corner observer in redshift space, else 'wrap'."""
+    return "normalized" if meta.get("rsd") == "radial" else "wrap"
+
+
 def channels(catalog: Catalog, name: str, smoothing: dict | None) -> dict[str, np.ndarray]:
     """The un-normalized channels for one input, keyed by channel name."""
     vol = catalog.load(name)
@@ -52,8 +89,7 @@ def channels(catalog: Catalog, name: str, smoothing: dict | None) -> dict[str, n
         if unknown:
             raise KeyError(f"unknown data.smoothing settings {sorted(unknown)}")
         sigma = smoothing_cells(smoothing, vol.meta.get("spacing"), vol.cell_size)
-        out[f"{name}#smooth"] = ndimage.gaussian_filter(
-            vol.data.astype(np.float32), sigma, mode="wrap", truncate=4.0)
+        out[f"{name}#smooth"] = smooth_field(vol.data, sigma, smoothing_edges(vol.meta))
         if not smoothing.get("keep_raw", True):
             del out[name]
     return out
@@ -81,10 +117,29 @@ def build(catalog: Catalog, name: str, smoothing: dict | None, norms: dict,
     return np.stack(parts, axis=-1)
 
 
-def n_channels(smoothing: dict | None) -> int:
-    if not smoothing:
-        return 1
-    return 2 if smoothing.get("keep_raw", True) else 1
+def n_channels(smoothing: dict | None, line_of_sight: dict | None = None) -> int:
+    """Input channels: density (raw and/or smoothed) plus 4 line-of-sight channels if set."""
+    density = 1 if not smoothing else (2 if smoothing.get("keep_raw", True) else 1)
+    return density + (LOS_CHANNELS if line_of_sight else 0)
+
+
+def shifted_labels(catalog: Catalog, names, labels_list):
+    """Labels rolled by each input's ``grid_shift_cells`` (catalog), one copy per shift.
+
+    A view built from a shifted box (``observe.radial_view``) is scored
+    against labels shifted the same way.
+    """
+    cache, out = {}, []
+    for name, y in zip(names, labels_list):
+        shift = tuple(int(c) for c in catalog.info(name).get("grid_shift_cells", (0, 0, 0)))
+        if not any(shift):
+            out.append(y)
+            continue
+        key = (shift, id(y))
+        if key not in cache:
+            cache[key] = np.roll(y, shift, axis=(0, 1, 2))
+        out.append(cache[key])
+    return out
 
 
 def align_line_of_sight(cfg, catalog, names, inputs, labels):

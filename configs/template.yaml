@@ -55,6 +55,10 @@ data:
   normalization: log_standard
 
   subcubes: null                   # only for reproducing the first paper's data protocol
+  # Inputs seen in redshift space from one observer (catalog `rsd: radial`, made
+  # with observe.radial_view): {observer: [0, 0, 0]} adds four line-of-sight
+  # channels (unit vector from the observer, standardized distance). See geometry.py.
+  line_of_sight: null
 
 # -------------------------------------------------------------------- model
 model:
