@@ -46,11 +46,12 @@ def relative_positions(i, j, k, n: int, box_size: float, observer=(0.0, 0.0, 0.0
 
 
 def line_of_sight_channels(i, j, k, n: int, box_size: float, r_mean: float, r_std: float,
-                           observer=(0.0, 0.0, 0.0)) -> np.ndarray:
-    """The four channels on the grid points (i x j x k), shape (len(i), len(j), len(k), 4).
+                           observer=(0.0, 0.0, 0.0), distance: bool = True) -> np.ndarray:
+    """The channels on the grid points (i x j x k), shape (len(i), len(j), len(k), 4).
 
     ``i``, ``j``, ``k`` are 1-D index arrays (for example a tile's wrapped
-    indices); the output is their outer product, float32.
+    indices); the output is their outer product, float32. With
+    ``distance=False`` only the three unit-vector channels (last axis 3).
     """
     if not r_std > 0:
         raise ValueError("r_std must be positive")
@@ -60,8 +61,8 @@ def line_of_sight_channels(i, j, k, n: int, box_size: float, r_mean: float, r_st
     x, y, z = np.broadcast_arrays(x, y, z)
     r = np.sqrt(x * x + y * y + z * z)
     inv = np.divide(1.0, r, out=np.zeros_like(r), where=r > 0)
-    out = np.stack([x * inv, y * inv, z * inv, (r - r_mean) / r_std], axis=-1)
-    return out.astype(np.float32)
+    parts = [x * inv, y * inv, z * inv] + ([(r - r_mean) / r_std] if distance else [])
+    return np.stack(parts, axis=-1).astype(np.float32)
 
 
 def distance_stats(n: int, box_size: float, mask_slices=None, observer=(0.0, 0.0, 0.0),

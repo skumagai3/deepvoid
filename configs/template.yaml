@@ -58,7 +58,8 @@ data:
   # Inputs seen in redshift space from one observer (catalog `rsd: radial`, made
   # with observe.radial_view): {observer: [0, 0, 0]} adds four line-of-sight
   # channels (unit vector from the observer, standardized distance). See geometry.py.
-  # {observer: [0, 0, 0], channels: false} trains on the same inputs without them.
+  # {observer: [0, 0, 0], channels: false} trains on the same inputs without them;
+  # distance: false keeps the three unit-vector channels and drops the distance.
   line_of_sight: null
 
 # -------------------------------------------------------------------- model

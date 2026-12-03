@@ -1,0 +1,29 @@
+# Dark-matter radial run with line-of-sight conditioning in every block, given
+# the direction from the observer only (data.line_of_sight.distance: false):
+# three unit-vector channels, no distance channel. In notebook 26 the
+# cond_all model used the direction (wrong direction: MCC 0.720 -> 0.608 on the
+# validation slab) but setting its distance channel to 0 raised MCC to 0.734,
+# and the slabs lie at increasing distance from the observer (train, val,
+# test along x), so the distance input may extrapolate. Otherwise identical to
+# dm_smooth2ch_depth5_rsd_radial_cond_all. From scratch.
+
+name: dm_smooth2ch_depth5_rsd_radial_cond_all_nodist
+output: /content/drive/MyDrive/deepvoid_runs
+seed: 12
+
+data:
+  inputs: [tng300-3/dm/rsd-radial, tng300-3/dm/rsd-radial-shift]
+  labels: tng300-3/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+
+model:
+  depth: 5
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  epochs: 120
+  rotate: true
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss: {name: scce, class_weights: auto}
+  early_stopping: {monitor: val_mcc, patience: 15, min_delta: 0.002}

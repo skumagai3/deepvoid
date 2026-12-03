@@ -104,19 +104,26 @@ def load_config(source: str | Path | dict) -> dict[str, Any]:
 
 
 def check_line_of_sight_setting(cfg: dict) -> None:
-    """Validate ``data.line_of_sight``: None, or {observer: [x, y, z], channels: bool}.
+    """Validate ``data.line_of_sight``: None, or {observer: [x, y, z], channels: bool, distance: bool}.
 
     ``observer`` defaults to the corner. ``channels`` (default true) adds the
-    four line-of-sight input channels; false trains on the same radial inputs
-    without them, everything else unchanged.
+    line-of-sight input channels; false trains on the same radial inputs
+    without them, everything else unchanged. ``distance`` (default true)
+    includes the standardized distance from the observer as the fourth
+    channel; false gives the three unit-vector channels only.
     """
     los = cfg["data"]["line_of_sight"]
     if los is None:
         return
-    if not isinstance(los, dict) or set(los) - {"observer", "channels"}:
-        raise ValueError("data.line_of_sight must be null or {observer: [x, y, z], channels: bool}")
+    if not isinstance(los, dict) or set(los) - {"observer", "channels", "distance"}:
+        raise ValueError("data.line_of_sight must be null or "
+                         "{observer: [x, y, z], channels: bool, distance: bool}")
     if not isinstance(los.setdefault("channels", True), bool):
         raise ValueError("data.line_of_sight.channels must be true or false")
+    if not isinstance(los.setdefault("distance", True), bool):
+        raise ValueError("data.line_of_sight.distance must be true or false")
+    if not los["channels"] and not los["distance"]:
+        raise ValueError("data.line_of_sight.distance: false needs channels: true")
     obs = los.setdefault("observer", [0.0, 0.0, 0.0])
     if len(obs) != 3:
         raise ValueError("data.line_of_sight.observer needs three coordinates (h^-1 Mpc)")
@@ -128,9 +135,16 @@ def check_line_of_sight_setting(cfg: dict) -> None:
 
 
 def los_channels(cfg: dict) -> bool:
-    """Whether the run's inputs carry the four line-of-sight channels."""
+    """Whether the run's inputs carry line-of-sight channels."""
     los = cfg["data"]["line_of_sight"]
     return bool(los) and los.get("channels", True)
+
+
+def n_los_channels(line_of_sight: dict | None) -> int:
+    """Line-of-sight channels for a ``data.line_of_sight`` setting (or a run's saved one): 0, 3 or 4."""
+    if not line_of_sight or not line_of_sight.get("channels", True):
+        return 0
+    return 4 if line_of_sight.get("distance", True) else 3
 
 
 def check_los_conditioning(cfg: dict) -> None:

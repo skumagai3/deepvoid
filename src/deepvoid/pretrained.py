@@ -38,7 +38,7 @@ Line of sight
 -------------
 A model trained on inputs seen in redshift space by one observer
 (``line_of_sight`` in ``model.json``) also takes four line-of-sight channels
-(``geometry.py``): pass the observer's position in the predicted box
+(three if trained without the distance; ``geometry.py``): pass the observer's position in the predicted box
 (``observer=``, default the box corner). The distance channel is
 standardized with the training statistics, never refit, so a value means
 the same distance in every box. Its smoothed channel is normalized at the
@@ -189,7 +189,7 @@ class Pretrained:
 
             def extra(i, j, k):
                 return line_of_sight_channels(i, j, k, n, box_size, los["r_mean"],
-                                              los["r_std"], obs)
+                                              los["r_std"], obs, los.get("distance", True))
         elif observer is not None:
             raise ValueError("this model has no line-of-sight channels; observer= does not apply")
         return predict_volume(self.model.predict_on_batch, x, crop=ev["crop"],
@@ -234,7 +234,8 @@ def describe_run(run, inputs: list[str] | None = None) -> dict:
     los = saved.get("#line_of_sight")
     radial = bool(cfg["data"].get("line_of_sight"))
     if los is not None and los.get("channels", True):
-        los = {k: los[k] for k in ("observer", "r_mean", "r_std")}
+        los = {**{k: los[k] for k in ("observer", "r_mean", "r_std")},
+               "distance": los.get("distance", True)}
     else:
         los = None                      # no line-of-sight channels (or no radial inputs)
     return {

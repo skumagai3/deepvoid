@@ -25,6 +25,30 @@ def test_numpy_channels_and_stats():
     assert x[0] == pytest.approx(90.0)
     with pytest.raises(ValueError):
         line_of_sight_channels([0], [0], [0], n, box, 0.0, 0.0)
+    # without the distance: the same unit vectors, three channels
+    g3 = line_of_sight_channels(np.arange(n), np.arange(n), np.arange(n), n, box, 0.0, 1.0,
+                                distance=False)
+    assert g3.shape == (n, n, n, 3)
+    np.testing.assert_array_equal(g3, g[..., :3])
+
+
+def test_sampler_without_distance_gives_the_unit_vectors_only():
+    pytest.importorskip("tensorflow")
+    from deepvoid.pipeline import CropSampler
+    from deepvoid.split import Region
+    n, box, crop = 24, 120.0, 8
+    los = {"n": n, "box_size": box, "observer": (0, 0, 0), **distance_stats(n, box)}
+    x = np.zeros((n, n, n, 2), np.float32)
+    labels = np.zeros((n, n, n), np.uint8)
+    region = Region("train", 0, 0, n)
+    for rotate in (False, True):
+        four = CropSampler([x], [labels], region, crop=crop, batch_size=4, rotate=rotate,
+                           seed=3, line_of_sight=los)
+        three = CropSampler([x], [labels], region, crop=crop, batch_size=4, rotate=rotate,
+                            seed=3, line_of_sight={**los, "distance": False})
+        a, b = np.asarray(four[0][0]), np.asarray(three[0][0])
+        assert a.shape[-1] == 6 and b.shape[-1] == 5
+        np.testing.assert_array_equal(a[..., :5], b)      # same crops, same turns
 
 
 def test_sampler_channels_match_numpy_and_turn_with_the_crop():
@@ -156,13 +180,15 @@ def test_config_line_of_sight_rules():
                                            "line_of_sight": {"distance": 3}}})
 
 
-@pytest.mark.parametrize("variant", ["channels", "no channels", "conditioned"])
+@pytest.mark.parametrize("variant", ["channels", "no channels", "conditioned",
+                                     "conditioned, no distance"])
 def test_tiny_radial_run_end_to_end(tmp_path, variant):
     """Train one short epoch on radial views, score the test slab, predict with Pretrained.
 
     Variants: line-of-sight channels at the input; no channels (the
     no-line-of-sight baseline, ``channels: false``); channels plus
-    line-of-sight conditioning in every block.
+    line-of-sight conditioning in every block; the same with the unit
+    vectors only (``distance: false``).
     """
     pytest.importorskip("tensorflow")
     import json
@@ -191,9 +217,11 @@ def test_tiny_radial_run_end_to_end(tmp_path, variant):
            "catalog": str(tmp_path / "catalog.yaml"),
            "data": {"inputs": ["t/L3/rad", "t/L3/rad-shift"], "labels": "m",
                     "split": {"buffer": 2, "fractions": [0.5, 0.25, 0.25]}, "smoothing": {"sigma_spacing": 0.5},
-                    "line_of_sight": {"observer": [0, 0, 0], "channels": variant != "no channels"}},
+                    "line_of_sight": {"observer": [0, 0, 0], "channels": variant != "no channels",
+                                      "distance": variant != "conditioned, no distance"}},
            "model": {"depth": 2, "base_filters": 4,
-                     "los_conditioning": {"blocks": "all", "units": 4} if variant == "conditioned" else None},
+                     "los_conditioning": ({"blocks": "all", "units": 4} if variant.startswith("conditioned")
+                                          else None)},
            "training": {"crop": 16, "val_crop": 8, "batch_size": 2, "steps_per_epoch": 2,
                         "val_batches": 1, "epochs": 1, "mixed_precision": False, "xla": False},
            "evaluate": {"crop": 16, "margin": 4, "batch_size": 2}}
@@ -220,8 +248,11 @@ def test_tiny_radial_run_end_to_end(tmp_path, variant):
         p = model.predict(field, box, 3.0)
     else:
         assert model.info["line_of_sight"]["observer"] == [0.0, 0.0, 0.0]
-        assert model.model.input_shape[-1] == 6
-        if variant == "conditioned":
+        with_distance = variant != "conditioned, no distance"
+        assert model.info["line_of_sight"]["distance"] is with_distance
+        assert los["distance"] is with_distance
+        assert model.model.input_shape[-1] == (6 if with_distance else 5)
+        if variant.startswith("conditioned"):
             assert {"los_embedding", "enc0_film1", "bottom_film2", "dec0_film2"} <= {
                 l.name for l in model.model.layers}
         p = model.predict(field, box, 3.0, observer=(10.0, 0.0, 0.0))
@@ -267,9 +298,11 @@ def test_config_los_conditioning_and_channels_rules():
         return load_config({"name": "t", "data": {"inputs": ["r"], "labels": "m", "line_of_sight": los},
                             "model": {"depth": 5, **(model or {})}})
     c = cfg({"channels": False})
-    assert c["data"]["line_of_sight"] == {"channels": False, "observer": [0.0, 0.0, 0.0]}
+    assert c["data"]["line_of_sight"] == {"channels": False, "distance": True,
+                                          "observer": [0.0, 0.0, 0.0]}
     assert n_channels({"sigma_spacing": 0.5}, c["data"]["line_of_sight"]) == 2
     assert n_channels({"sigma_spacing": 0.5}, cfg({})["data"]["line_of_sight"]) == 6
+    assert n_channels({"sigma_spacing": 0.5}, cfg({"distance": False})["data"]["line_of_sight"]) == 5
     c = cfg({}, {"los_conditioning": {"blocks": "all"}})["model"]["los_conditioning"]
     assert c["blocks"] == ["enc0", "enc1", "enc2", "enc3", "bottom", "dec0", "dec1", "dec2", "dec3"]
     assert c["units"] == 32
@@ -281,7 +314,9 @@ def test_config_los_conditioning_and_channels_rules():
                               ({}, {"los_conditioning": {"blocks": "all"}, "conditioning": {"units": 8}},
                                "cannot be combined"),
                               ({}, {"los_conditioning": {"blocks": "all"}, "arch": "unetr"}, "unetr"),
-                              ({"channels": "no"}, None, "true or false")]:
+                              ({"channels": "no"}, None, "true or false"),
+                              ({"distance": "no"}, None, "true or false"),
+                              ({"channels": False, "distance": False}, None, "needs channels")]:
         with pytest.raises(ValueError, match=match):
             cfg(los, model)
 

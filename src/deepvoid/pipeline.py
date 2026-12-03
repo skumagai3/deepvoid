@@ -76,9 +76,10 @@ class CropSampler(keras.utils.PyDataset):
     line_of_sight:
         For inputs seen by one observer with a radial line of sight
         (``observe.radial_view``): ``{"n", "box_size", "observer", "r_mean",
-        "r_std"}``. Four channels are appended to every crop, computed from the
-        crop's place in the box (see ``geometry.py``): the unit vector from the
-        observer and the standardized distance. Under a rotation or flip the
+        "r_std", "distance"}``. Four channels are appended to every crop, computed
+        from the crop's place in the box (see ``geometry.py``): the unit vector
+        from the observer and the standardized distance (three, without the
+        distance, with ``"distance": False``). Under a rotation or flip the
         unit vector's components are permuted and sign-flipped with the crop,
         so it still points along the crop's own lines of sight. Every input
         shares the observer (an input's own frame; a shifted view has its own
@@ -137,7 +138,8 @@ class CropSampler(keras.utils.PyDataset):
             self.los = {"cell": float(los["box_size"]) / n, "box": float(los["box_size"]),
                         "observer": tf.constant(np.asarray(los.get("observer", (0, 0, 0)),
                                                            np.float32)),
-                        "r_mean": float(los["r_mean"]), "r_std": float(los["r_std"])}
+                        "r_mean": float(los["r_mean"]), "r_std": float(los["r_std"]),
+                        "distance": bool(los.get("distance", True))}
         self.set_epoch(0)
 
     def __len__(self) -> int:
@@ -164,6 +166,8 @@ class CropSampler(keras.utils.PyDataset):
         if self.los is not None:
             g = _line_of_sight(origins, self.offsets, self.los["cell"], self.los["box"],
                                self.los["observer"], self.los["r_mean"], self.los["r_std"])
+            if not self.los["distance"]:
+                g = g[..., :3]
             x = tf.concat([x, tf.cast(g, x.dtype)], axis=-1)
         y = _gather_crops(self.y, tf.gather(self.label_of, v), origins, self.offsets)
         if self.soft is not None:

@@ -34,8 +34,7 @@ import numpy as np
 from scipy import ndimage
 
 from .catalog import Catalog
-from .config import los_swap
-from .geometry import N_CHANNELS as LOS_CHANNELS
+from .config import los_swap, n_los_channels
 from .observe import los_to_z
 from .preprocess import MinMax, Normalizer, normalizer
 
@@ -118,14 +117,13 @@ def build(catalog: Catalog, name: str, smoothing: dict | None, norms: dict,
 
 
 def n_channels(smoothing: dict | None, line_of_sight: dict | None = None) -> int:
-    """Input channels: density (raw and/or smoothed) plus 4 line-of-sight channels if set.
+    """Input channels: density (raw and/or smoothed) plus the line-of-sight channels if set.
 
-    ``line_of_sight`` is the config's ``data.line_of_sight``; with
-    ``channels: false`` it adds none.
+    ``line_of_sight`` is the config's ``data.line_of_sight``: 4 channels,
+    3 with ``distance: false``, none with ``channels: false``.
     """
     density = 1 if not smoothing else (2 if smoothing.get("keep_raw", True) else 1)
-    with_los = bool(line_of_sight) and line_of_sight.get("channels", True)
-    return density + (LOS_CHANNELS if with_los else 0)
+    return density + n_los_channels(line_of_sight)
 
 
 def shifted_labels(catalog: Catalog, names, labels_list):

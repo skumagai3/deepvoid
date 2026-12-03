@@ -27,7 +27,7 @@ as `config.yaml` in the run folder.
 | `data.labels` | required | Mask dataset from the catalog |
 | `data.split` | 0.7/0.15/0.15, buffer 16, axis 0 | Train, validation and test slabs |
 | `data.smoothing` | null | Add a Gaussian-smoothed copy of each input as a second channel: `{sigma_spacing: 0.5}` (sigma as a fraction of the tracer spacing) or `{sigma_mpc: 5}`; `keep_raw: false` drops the raw channel |
-| `data.line_of_sight` | null | `{observer: [x, y, z]}` for inputs seen in redshift space from one observer (`rsd: radial`): adds four line-of-sight channels; `channels: false` keeps the same inputs without them; see "Radial line of sight" below |
+| `data.line_of_sight` | null | `{observer: [x, y, z]}` for inputs seen in redshift space from one observer (`rsd: radial`): adds four line-of-sight channels; `channels: false` keeps the same inputs without them; `distance: false` keeps the three unit-vector channels only; see "Radial line of sight" below |
 | `model.depth`, `model.base_filters` | 4, 16 | U-Net size |
 | `model.batch_norm`, `model.bn_momentum` | true, 0.99 | Batch normalization |
 | `model.dropout` | 0 | Dropout at the bottom of the U-Net |
@@ -279,7 +279,10 @@ observer=...)` places the observer in any box.
 `data.line_of_sight: {observer: [0, 0, 0], channels: false}` trains on the
 same radial inputs, split, crops and symmetries without the four channels:
 the no-line-of-sight baseline. The test slab is still scored by distance to
-the glued faces.
+the glued faces. `distance: false` keeps the three unit-vector channels and
+drops the distance channel (the training slab, validation slab and test slab
+lie at increasing distance from a corner observer, so a model reading the
+distance extrapolates on the later slabs).
 
 **Line-of-sight conditioning.** Input channels alone were ignored by the
 trained radial models (notebook 26). With `model.los_conditioning: {blocks:

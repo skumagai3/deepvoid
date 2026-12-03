@@ -38,7 +38,7 @@ import numpy as np
 from .callbacks import EMA, RunState, Validation, read_log
 from .catalog import Catalog
 from .config import (check_line_of_sight, check_unique_labels, input_label, load_config,
-                     los_swap, save_config)
+                     los_swap, n_los_channels, save_config)
 from .evaluate import (best_void_threshold, confusion_matrix, decide, scores,
                        void_reliability, void_threshold_curve)
 from .inputs import build as build_input
@@ -149,7 +149,8 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
         optimizer = model.optimizer
     else:
         model = build_model(cfg["model"], in_channels=n_channels(cfg["data"]["smoothing"],
-                                                                 cfg["data"]["line_of_sight"]))
+                                                                 cfg["data"]["line_of_sight"]),
+                            n_los=n_los_channels(cfg["data"]["line_of_sight"]))
         if tr["init_from"]:
             _init_from(model, tr["init_from"], cfg["output"])
         optimizer = _optimizer(tr)
@@ -485,7 +486,8 @@ def _normalized_inputs(cfg, catalog, train_mask, out, resuming, train_region=Non
         stats = distance_stats(labels.n, labels.box_size, sl, los["observer"])
         norms["#line_of_sight"] = {"observer": los["observer"], "n": labels.n,
                                    "box_size": labels.box_size, **stats,
-                                   "channels": los.get("channels", True)}
+                                   "channels": los.get("channels", True),
+                                   "distance": los.get("distance", True)}
     path.write_text(json.dumps(norms, indent=2))
     return arrays
 
@@ -531,7 +533,7 @@ def _extra_channels(los, factor=1):
 
     def extra(i, j, k):
         return line_of_sight_channels(i, j, k, los["n"], los["box_size"], los["r_mean"],
-                                      los["r_std"], los["observer"])
+                                      los["r_std"], los["observer"], los.get("distance", True))
     return extra
 
 
