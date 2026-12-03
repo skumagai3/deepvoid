@@ -1,0 +1,27 @@
+# Dark-matter radial run with line-of-sight conditioning in every block
+# (model.los_conditioning, models.unet): the four line-of-sight channels set a
+# per-voxel scale and shift of the features after every normalization, as
+# SPADE (Park et al. 2019) conditions on a layout map; the channels also stay
+# in the input. Otherwise identical to dm_smooth2ch_depth5_rsd_radial, which
+# ignored its input-only channels (notebook 26). From scratch.
+
+name: dm_smooth2ch_depth5_rsd_radial_cond_all
+output: /content/drive/MyDrive/deepvoid_runs
+seed: 12
+
+data:
+  inputs: [tng300-3/dm/rsd-radial, tng300-3/dm/rsd-radial-shift]
+  labels: tng300-3/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  line_of_sight: {observer: [0, 0, 0]}
+
+model:
+  depth: 5
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  epochs: 120
+  rotate: true
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss: {name: scce, class_weights: auto}
+  early_stopping: {monitor: val_mcc, patience: 15, min_delta: 0.002}

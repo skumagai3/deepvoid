@@ -156,8 +156,14 @@ def test_config_line_of_sight_rules():
                                            "line_of_sight": {"distance": 3}}})
 
 
-def test_tiny_radial_run_end_to_end(tmp_path):
-    """Train one short epoch on radial views, score the test slab, predict with Pretrained."""
+@pytest.mark.parametrize("variant", ["channels", "no channels", "conditioned"])
+def test_tiny_radial_run_end_to_end(tmp_path, variant):
+    """Train one short epoch on radial views, score the test slab, predict with Pretrained.
+
+    Variants: line-of-sight channels at the input; no channels (the
+    no-line-of-sight baseline, ``channels: false``); channels plus
+    line-of-sight conditioning in every block.
+    """
     pytest.importorskip("tensorflow")
     import json
     import yaml
@@ -185,8 +191,9 @@ def test_tiny_radial_run_end_to_end(tmp_path):
            "catalog": str(tmp_path / "catalog.yaml"),
            "data": {"inputs": ["t/L3/rad", "t/L3/rad-shift"], "labels": "m",
                     "split": {"buffer": 2, "fractions": [0.5, 0.25, 0.25]}, "smoothing": {"sigma_spacing": 0.5},
-                    "line_of_sight": {"observer": [0, 0, 0]}},
-           "model": {"depth": 2, "base_filters": 4},
+                    "line_of_sight": {"observer": [0, 0, 0], "channels": variant != "no channels"}},
+           "model": {"depth": 2, "base_filters": 4,
+                     "los_conditioning": {"blocks": "all", "units": 4} if variant == "conditioned" else None},
            "training": {"crop": 16, "val_crop": 8, "batch_size": 2, "steps_per_epoch": 2,
                         "val_batches": 1, "epochs": 1, "mixed_precision": False, "xla": False},
            "evaluate": {"crop": 16, "margin": 4, "batch_size": 2}}
@@ -204,9 +211,20 @@ def test_tiny_radial_run_end_to_end(tmp_path):
         np.testing.assert_array_equal(total, np.array(result["confusion_matrix"]))
         assert abs(sum(v["share_of_test_voxels"] for v in subsets.values()) - 1) < 1e-9
     model = Pretrained.from_run(out, Catalog(tmp_path / "catalog.yaml"), inputs=["t/L3/rad"])
-    assert model.info["line_of_sight"]["observer"] == [0.0, 0.0, 0.0]
+    assert model.info["smoothing_edges"] == "normalized"
     field = rng.random((n, n, n)).astype(np.float32) + 0.1
-    p = model.predict(field, box, 3.0, observer=(10.0, 0.0, 0.0))
+    if variant == "no channels":
+        assert model.info["line_of_sight"] is None and model.model.input_shape[-1] == 2
+        with pytest.raises(ValueError, match="no line-of-sight channels"):
+            model.predict(field, box, 3.0, observer=(10.0, 0.0, 0.0))
+        p = model.predict(field, box, 3.0)
+    else:
+        assert model.info["line_of_sight"]["observer"] == [0.0, 0.0, 0.0]
+        assert model.model.input_shape[-1] == 6
+        if variant == "conditioned":
+            assert {"los_embedding", "enc0_film1", "bottom_film2", "dec0_film2"} <= {
+                l.name for l in model.model.layers}
+        p = model.predict(field, box, 3.0, observer=(10.0, 0.0, 0.0))
     assert p.shape == (n, n, n, 4)
     np.testing.assert_allclose(p.sum(-1), 1.0, rtol=1e-3)
 
@@ -239,3 +257,57 @@ def test_face_distance_masks():
     import pytest as _pytest
     with _pytest.raises(ValueError):
         face_distance_masks(n, box, (1, 3))
+
+
+def test_config_los_conditioning_and_channels_rules():
+    from deepvoid.config import load_config
+    from deepvoid.inputs import n_channels
+
+    def cfg(los=None, model=None):
+        return load_config({"name": "t", "data": {"inputs": ["r"], "labels": "m", "line_of_sight": los},
+                            "model": {"depth": 5, **(model or {})}})
+    c = cfg({"channels": False})
+    assert c["data"]["line_of_sight"] == {"channels": False, "observer": [0.0, 0.0, 0.0]}
+    assert n_channels({"sigma_spacing": 0.5}, c["data"]["line_of_sight"]) == 2
+    assert n_channels({"sigma_spacing": 0.5}, cfg({})["data"]["line_of_sight"]) == 6
+    c = cfg({}, {"los_conditioning": {"blocks": "all"}})["model"]["los_conditioning"]
+    assert c["blocks"] == ["enc0", "enc1", "enc2", "enc3", "bottom", "dec0", "dec1", "dec2", "dec3"]
+    assert c["units"] == 32
+    assert cfg({}, {"los_conditioning": {"blocks": ["enc0", "bottom"], "units": 8}})
+    for los, model, match in [({"channels": False}, {"los_conditioning": {"blocks": "all"}}, "with channels"),
+                              (None, {"los_conditioning": {"blocks": "all"}}, "with channels"),
+                              ({}, {"los_conditioning": {"blocks": ["enc4"]}}, "blocks"),
+                              ({}, {"los_conditioning": {"units": 8}}, "null or"),
+                              ({}, {"los_conditioning": {"blocks": "all"}, "conditioning": {"units": 8}},
+                               "cannot be combined"),
+                              ({}, {"los_conditioning": {"blocks": "all"}, "arch": "unetr"}, "unetr"),
+                              ({"channels": "no"}, None, "true or false")]:
+        with pytest.raises(ValueError, match=match):
+            cfg(los, model)
+
+
+def test_los_conditioned_unet_starts_as_the_plain_one_and_reads_the_channels():
+    pytest.importorskip("tensorflow")
+    import keras
+    from deepvoid.models import copy_weights, unet3d
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(2, 16, 16, 16, 6)).astype(np.float32)
+    plain = unet3d(depth=3, base_filters=4, in_channels=6)
+    cond = unet3d(depth=3, base_filters=4, in_channels=6,
+                  los_conditioning={"blocks": ["enc0", "bottom", "dec1"], "units": 4})
+    copy_weights(plain, cond)
+    np.testing.assert_allclose(cond.predict(x, verbose=0), plain.predict(x, verbose=0), atol=1e-6)
+    # With a FiLM layer switched on, changing only the line-of-sight channels changes the
+    # output, and the change starts at the conditioned block.
+    film = cond.get_layer("bottom_film1")
+    k, b = film.proj.kernel, film.proj.bias
+    film.proj.kernel.assign(rng.normal(size=k.shape).astype(np.float32))
+    x2 = x.copy()
+    x2[..., 2:] = rng.normal(size=x2[..., 2:].shape)
+    differs = np.abs(cond.predict(x, verbose=0) - cond.predict(x2, verbose=0)).max()
+    assert differs > 1e-4
+    # Saving and loading keep the custom layers and the output.
+    path = "/tmp/los_cond_test.keras"
+    cond.save(path)
+    back = keras.models.load_model(path, compile=False)
+    np.testing.assert_allclose(back.predict(x, verbose=0), cond.predict(x, verbose=0), atol=1e-6)

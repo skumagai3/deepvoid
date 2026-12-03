@@ -60,8 +60,62 @@ class SpacingEmbedding(layers.Layer):
 
 
 @keras.saving.register_keras_serializable(package="deepvoid")
+class LastChannels(layers.Layer):
+    """The last ``count`` channels of the input (the line-of-sight channels)."""
+
+    def __init__(self, count: int, **kwargs):
+        super().__init__(**kwargs)
+        self.count = count
+
+    def call(self, x):
+        return x[..., -self.count:]
+
+    def compute_output_shape(self, input_shape):
+        return (*input_shape[:-1], self.count)
+
+    def get_config(self):
+        return {**super().get_config(), "count": self.count}
+
+
+@keras.saving.register_keras_serializable(package="deepvoid")
+class LineOfSightEmbedding(layers.Layer):
+    """Per-voxel embedding of the line-of-sight channels (unit vector, distance).
+
+    Two dense layers applied at every voxel; the same layer embeds the
+    channels pooled to each block's resolution, so every block reads the
+    same function of the line of sight. Its output feeds :class:`FiLM`,
+    which then scales and shifts each feature per voxel (as SPADE, Park et
+    al. 2019, conditions on a layout map at the normalization layers).
+    """
+
+    def __init__(self, units: int = 32, **kwargs):
+        super().__init__(**kwargs)
+        self.units = units
+        self.dense1 = layers.Dense(units, activation="silu", name="dense1")
+        self.dense2 = layers.Dense(units, activation="silu", name="dense2")
+
+    def build(self, input_shape):
+        self.dense1.build(input_shape)
+        self.dense2.build((*input_shape[:-1], self.units))
+
+    def call(self, los):
+        return self.dense2(self.dense1(los))
+
+    def compute_output_shape(self, input_shape):
+        return (*input_shape[:-1], self.units)
+
+    def get_config(self):
+        return {**super().get_config(), "units": self.units}
+
+
+@keras.saving.register_keras_serializable(package="deepvoid")
 class FiLM(layers.Layer):
-    """Scale and shift each channel of ``x`` by amounts computed from an embedding."""
+    """Scale and shift each channel of ``x`` by amounts computed from an embedding.
+
+    The embedding is either one vector per sample (shape (batch, 1, 1, 1, e),
+    broadcast over the grid) or one per voxel (shape (batch, x, y, z, e), at
+    ``x``'s resolution).
+    """
 
     def __init__(self, channels: int, **kwargs):
         super().__init__(**kwargs)

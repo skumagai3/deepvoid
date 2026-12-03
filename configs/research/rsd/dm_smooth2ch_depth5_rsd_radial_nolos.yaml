@@ -1,0 +1,27 @@
+# No-line-of-sight baseline for the dark-matter radial runs: the same radial
+# inputs (both views), split, crops, symmetries and settings as
+# dm_smooth2ch_depth5_rsd_radial, but without the four line-of-sight input
+# channels (data.line_of_sight.channels: false). The trained radial model
+# ignored its channels at prediction time (notebook 26: wrong directions or no
+# distance changed 1.5% of classes); this is the training-time control.
+# From scratch.
+
+name: dm_smooth2ch_depth5_rsd_radial_nolos
+output: /content/drive/MyDrive/deepvoid_runs
+seed: 12
+
+data:
+  inputs: [tng300-3/dm/rsd-radial, tng300-3/dm/rsd-radial-shift]
+  labels: tng300-3/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  line_of_sight: {observer: [0, 0, 0], channels: false}
+
+model:
+  depth: 5
+
+training:
+  epochs: 120
+  rotate: true
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss: {name: scce, class_weights: auto}
+  early_stopping: {monitor: val_mcc, patience: 15, min_delta: 0.002}

@@ -58,6 +58,7 @@ data:
   # Inputs seen in redshift space from one observer (catalog `rsd: radial`, made
   # with observe.radial_view): {observer: [0, 0, 0]} adds four line-of-sight
   # channels (unit vector from the observer, standardized distance). See geometry.py.
+  # {observer: [0, 0, 0], channels: false} trains on the same inputs without them.
   line_of_sight: null
 
 # -------------------------------------------------------------------- model
@@ -84,6 +85,10 @@ model:
   # e.g. {axes: [z], length: 5} along the line of sight. Length counts
   # bottleneck cells (2^(depth-1) grid cells each). Default null (off).
   strip_pool: null
+  # Line-of-sight conditioning: {blocks: all | [enc0, bottom, ...], units: 32}; the
+  # line-of-sight channels scale and shift the features of those blocks per voxel.
+  # Needs data.line_of_sight with channels. Default null (off).
+  los_conditioning: null
   # Network: unet, or unetr (a vision transformer encoder with a convolutional
   # decoder; experimental, see docs/training.md). With unetr, depth,
   # conditioning, deep_supervision and strip_pool are not used, every crop

@@ -233,7 +233,7 @@ def evaluate_run(out: str | Path, catalog: Catalog | None = None, **overrides) -
     labels, masks, make_x, factor = _test_setup(out, cfg, catalog)
     los = _line_of_sight(cfg, out)
     extra = _extra_channels(los, factor)
-    subsets = _face_subsets(los, masks["test"])
+    subsets = _face_subsets(_line_of_sight(cfg, out, channels_only=False), masks["test"])
     # Slice for the figure: the middle of the test slab, on the scoring grid.
     test = Region(**json.loads((out / "split.json").read_text())["test"])
     mid = (test.start + test.size // 2) * factor
@@ -470,6 +470,8 @@ def _normalized_inputs(cfg, catalog, train_mask, out, resuming, train_region=Non
     With ``data.line_of_sight``, the mean and standard deviation of the
     distance from the observer over the training slab are saved too (key
     ``"#line_of_sight"``), and used unchanged wherever the model predicts.
+    They are saved even without the channels (``channels: false``), since
+    the observer and grid there also place the glued faces for scoring.
     """
     path = out / "normalization.json"
     norms = json.loads(path.read_text()) if resuming and path.exists() else {}
@@ -482,14 +484,21 @@ def _normalized_inputs(cfg, catalog, train_mask, out, resuming, train_region=Non
         sl = tuple(slice(r.start, r.stop) if a == r.axis else slice(None) for a in range(3))
         stats = distance_stats(labels.n, labels.box_size, sl, los["observer"])
         norms["#line_of_sight"] = {"observer": los["observer"], "n": labels.n,
-                                   "box_size": labels.box_size, **stats}
+                                   "box_size": labels.box_size, **stats,
+                                   "channels": los.get("channels", True)}
     path.write_text(json.dumps(norms, indent=2))
     return arrays
 
 
-def _line_of_sight(cfg, out):
-    """The sampler's line-of-sight settings from the run's saved normalization, or None."""
-    if not cfg["data"]["line_of_sight"]:
+def _line_of_sight(cfg, out, channels_only=True):
+    """The run's saved line-of-sight settings (observer, grid, distance statistics), or None.
+
+    With ``channels_only`` (for the sampler and the extra input channels),
+    None also when the run has no line-of-sight channels; without it, the
+    settings of any run on radial inputs (to place the glued faces).
+    """
+    los = cfg["data"]["line_of_sight"]
+    if not los or (channels_only and not los.get("channels", True)):
         return None
     return json.loads((Path(out) / "normalization.json").read_text())["#line_of_sight"]
 

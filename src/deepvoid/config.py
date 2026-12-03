@@ -29,7 +29,9 @@ DEFAULTS: dict[str, Any] = {
         "normalization": "log_standard",
         "subcubes": None,
         # Inputs seen in redshift space from one observer (catalog rsd: radial):
-        # {observer: [x, y, z]} adds four line-of-sight channels, see geometry.py.
+        # {observer: [x, y, z]} adds four line-of-sight channels, see geometry.py;
+        # {observer: [...], channels: false} trains on the same inputs without them
+        # (the no-line-of-sight baseline).
         "line_of_sight": None,
     },
     "model": {
@@ -40,6 +42,9 @@ DEFAULTS: dict[str, Any] = {
         "bn_momentum": 0.99,
         "dropout": 0.0,
         "conditioning": None,
+        # Line-of-sight conditioning: {blocks: all | [enc0, bottom, ...], units: 32};
+        # needs data.line_of_sight with channels. See models.unet.
+        "los_conditioning": None,
         "deep_supervision": False,
         "strip_pool": None,    # e.g. {axes: [z], length: 5}; see models.unet._strip_context
         # Read only when arch is "unetr"; depth is then set by the patch size.
@@ -94,16 +99,24 @@ def load_config(source: str | Path | dict) -> dict[str, Any]:
     check_arch(cfg)
     check_distill(cfg)
     check_line_of_sight_setting(cfg)
+    check_los_conditioning(cfg)
     return cfg
 
 
 def check_line_of_sight_setting(cfg: dict) -> None:
-    """Validate ``data.line_of_sight``: None, or {observer: [x, y, z]} (default the corner)."""
+    """Validate ``data.line_of_sight``: None, or {observer: [x, y, z], channels: bool}.
+
+    ``observer`` defaults to the corner. ``channels`` (default true) adds the
+    four line-of-sight input channels; false trains on the same radial inputs
+    without them, everything else unchanged.
+    """
     los = cfg["data"]["line_of_sight"]
     if los is None:
         return
-    if not isinstance(los, dict) or set(los) - {"observer"}:
-        raise ValueError("data.line_of_sight must be null or {observer: [x, y, z]}")
+    if not isinstance(los, dict) or set(los) - {"observer", "channels"}:
+        raise ValueError("data.line_of_sight must be null or {observer: [x, y, z], channels: bool}")
+    if not isinstance(los.setdefault("channels", True), bool):
+        raise ValueError("data.line_of_sight.channels must be true or false")
     obs = los.setdefault("observer", [0.0, 0.0, 0.0])
     if len(obs) != 3:
         raise ValueError("data.line_of_sight.observer needs three coordinates (h^-1 Mpc)")
@@ -112,6 +125,41 @@ def check_line_of_sight_setting(cfg: dict) -> None:
         raise ValueError("data.line_of_sight does not work with data.subcubes")
     if cfg["training"]["distill"]:
         raise ValueError("data.line_of_sight does not work with training.distill")
+
+
+def los_channels(cfg: dict) -> bool:
+    """Whether the run's inputs carry the four line-of-sight channels."""
+    los = cfg["data"]["line_of_sight"]
+    return bool(los) and los.get("channels", True)
+
+
+def check_los_conditioning(cfg: dict) -> None:
+    """Validate ``model.los_conditioning``: None, or {blocks: all | [names], units: int}.
+
+    Block names are ``enc0`` ... ``enc{depth-2}``, ``bottom``, ``dec0`` ...
+    ``dec{depth-2}``. Needs the line-of-sight channels, and is not combined
+    with the spacing conditioning (``model.conditioning``).
+    """
+    c = cfg["model"]["los_conditioning"]
+    if c is None:
+        return
+    if not isinstance(c, dict) or set(c) - {"blocks", "units"} or "blocks" not in c:
+        raise ValueError("model.los_conditioning must be null or {blocks: all | [names], units: n}")
+    if not los_channels(cfg):
+        raise ValueError("model.los_conditioning needs data.line_of_sight with channels")
+    if cfg["model"]["conditioning"] is not None:
+        raise ValueError("model.los_conditioning and model.conditioning cannot be combined")
+    depth = cfg["model"]["depth"]
+    names = ([f"enc{i}" for i in range(depth - 1)] + ["bottom"]
+             + [f"dec{i}" for i in range(depth - 1)])
+    if c["blocks"] == "all":
+        c["blocks"] = names
+    blocks = c["blocks"]
+    if not isinstance(blocks, list) or not blocks or set(blocks) - set(names):
+        raise ValueError(f"model.los_conditioning.blocks must be 'all' or a list from {names}")
+    c["units"] = int(c.setdefault("units", 32))
+    if c["units"] < 1:
+        raise ValueError("model.los_conditioning.units must be positive")
 
 
 def check_distill(cfg: dict) -> None:
@@ -148,7 +196,7 @@ def check_arch(cfg: dict) -> None:
         raise ValueError("model.arch must be 'unet' or 'unetr'")
     if arch == "unet":
         return
-    for key in ("conditioning", "strip_pool"):
+    for key in ("conditioning", "strip_pool", "los_conditioning"):
         if model[key] is not None:
             raise ValueError(f"model.{key} is not available with model.arch: unetr")
     if model["deep_supervision"]:

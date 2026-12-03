@@ -1,6 +1,6 @@
 """Network architectures. Requires TensorFlow / Keras 3."""
 
-from .film import FiLM, SpacingEmbedding
+from .film import FiLM, LastChannels, LineOfSightEmbedding, SpacingEmbedding
 from .unet import copy_weights, is_conditioned, main_output, unet3d
 from .unetr import SinePosition3D, TransformerBlock, unetr3d
 
@@ -33,4 +33,4 @@ def load_model(path, compile: bool = False):
 
 
 __all__ = ["unet3d", "unetr3d", "build_model", "load_model", "copy_weights", "is_conditioned", "main_output", "FiLM",
-           "SpacingEmbedding", "SinePosition3D", "TransformerBlock"]
+           "SpacingEmbedding", "LastChannels", "LineOfSightEmbedding", "SinePosition3D", "TransformerBlock"]

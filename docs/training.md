@@ -27,13 +27,14 @@ as `config.yaml` in the run folder.
 | `data.labels` | required | Mask dataset from the catalog |
 | `data.split` | 0.7/0.15/0.15, buffer 16, axis 0 | Train, validation and test slabs |
 | `data.smoothing` | null | Add a Gaussian-smoothed copy of each input as a second channel: `{sigma_spacing: 0.5}` (sigma as a fraction of the tracer spacing) or `{sigma_mpc: 5}`; `keep_raw: false` drops the raw channel |
-| `data.line_of_sight` | null | `{observer: [x, y, z]}` for inputs seen in redshift space from one observer (`rsd: radial`): adds four line-of-sight channels; see "Radial line of sight" below |
+| `data.line_of_sight` | null | `{observer: [x, y, z]}` for inputs seen in redshift space from one observer (`rsd: radial`): adds four line-of-sight channels; `channels: false` keeps the same inputs without them; see "Radial line of sight" below |
 | `model.depth`, `model.base_filters` | 4, 16 | U-Net size |
 | `model.batch_norm`, `model.bn_momentum` | true, 0.99 | Batch normalization |
 | `model.dropout` | 0 | Dropout at the bottom of the U-Net |
 | `model.conditioning` | null | Condition on tracer spacing (FiLM, feature-wise linear modulation), e.g. `{units: 32, noise: 0.1}`; see below |
 | `model.deep_supervision` | false | Extra training outputs at each coarser level; see below |
 | `model.strip_pool` | null | Strip pooling after the bottleneck, e.g. `{axes: [z], length: 5}`; see below |
+| `model.los_conditioning` | null | Line-of-sight conditioning of chosen blocks, e.g. `{blocks: [enc0, bottom], units: 32}` or `{blocks: all}`; see "Radial line of sight" below |
 | `training.crop` | 96 | Training crop side in cells |
 | `training.batch_size` | 8 | Crops per step |
 | `training.steps_per_epoch` | 200 | Steps between validation passes |
@@ -274,6 +275,22 @@ faces instead of wrapped, because the faces through the observer are glued
 to faces far from it; training crops never cross the box faces. Test-time
 augmentation is refused for these runs. `Pretrained.predict(...,
 observer=...)` places the observer in any box.
+
+`data.line_of_sight: {observer: [0, 0, 0], channels: false}` trains on the
+same radial inputs, split, crops and symmetries without the four channels:
+the no-line-of-sight baseline. The test slab is still scored by distance to
+the glued faces.
+
+**Line-of-sight conditioning.** Input channels alone were ignored by the
+trained radial models (notebook 26). With `model.los_conditioning: {blocks:
+[...], units: 32}` the line-of-sight channels also act inside the named
+blocks (`enc0` ... `bottom` ... `dec0`, or `all`): averaged to the block's
+resolution, embedded per voxel by one shared two-layer network
+(`LineOfSightEmbedding`), they scale and shift every feature after each
+normalization, x -> x (1 + gamma) + beta (`FiLM` with a per-voxel embedding,
+the placement of SPADE, Park et al. 2019). The FiLM layers start at zero, so
+the untrained model computes the same as the plain U-Net. Not combined with
+`model.conditioning`.
 
 Planned, not yet implemented: weighting the loss by distance to the
 void boundary.

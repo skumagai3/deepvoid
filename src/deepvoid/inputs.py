@@ -118,9 +118,14 @@ def build(catalog: Catalog, name: str, smoothing: dict | None, norms: dict,
 
 
 def n_channels(smoothing: dict | None, line_of_sight: dict | None = None) -> int:
-    """Input channels: density (raw and/or smoothed) plus 4 line-of-sight channels if set."""
+    """Input channels: density (raw and/or smoothed) plus 4 line-of-sight channels if set.
+
+    ``line_of_sight`` is the config's ``data.line_of_sight``; with
+    ``channels: false`` it adds none.
+    """
     density = 1 if not smoothing else (2 if smoothing.get("keep_raw", True) else 1)
-    return density + (LOS_CHANNELS if line_of_sight else 0)
+    with_los = bool(line_of_sight) and line_of_sight.get("channels", True)
+    return density + (LOS_CHANNELS if with_los else 0)
 
 
 def shifted_labels(catalog: Catalog, names, labels_list):

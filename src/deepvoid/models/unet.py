@@ -5,7 +5,7 @@ from __future__ import annotations
 import keras
 from keras import layers
 
-from .film import FiLM, SpacingEmbedding
+from .film import FiLM, LastChannels, LineOfSightEmbedding, SpacingEmbedding
 
 
 def _conv_block(x, filters: int, batch_norm: bool, bn_momentum: float, name: str,
@@ -61,6 +61,7 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
            in_channels: int = 1, batch_norm: bool = True, bn_momentum: float = 0.99,
            dropout: float = 0.0, conditioning: dict | None = None,
            deep_supervision: bool = False, strip_pool: dict | None = None,
+           los_conditioning: dict | None = None, n_los: int = 4,
            name: str = "unet3d") -> keras.Model:
     """Build a 3D U-Net.
 
@@ -89,6 +90,16 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
     With ``strip_pool`` (e.g. ``{"axes": ["z"], "length": 5}``), a strip
     pooling block (:func:`_strip_context`) follows the bottleneck. ``length``
     counts bottleneck cells, each 2^(depth-1) grid cells wide.
+
+    With ``los_conditioning`` (``{"blocks": [...], "units": 32}``; block
+    names ``enc0`` ... ``bottom`` ... ``dec0``), the last ``n_los`` input
+    channels are the line-of-sight channels (unit vector to the observer
+    and standardized distance). They stay part of the input, and in each
+    named block they also set a per-voxel scale and shift of the features
+    after every normalization: averaged over 2^level cells to the block's
+    resolution, embedded by one shared :class:`LineOfSightEmbedding`, and
+    applied by :class:`FiLM`. The FiLM layers start at zero, so the
+    untrained model computes the same as the plain U-Net.
     """
     inputs = keras.Input(shape=(None, None, None, in_channels), name="density")
     emb = None
@@ -98,13 +109,33 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
         emb = SpacingEmbedding(**conditioning, name="spacing_embedding")(spacing)
         model_inputs = {"density": inputs, "spacing": spacing}
     block = dict(batch_norm=batch_norm, bn_momentum=bn_momentum, embedding=emb)
+    los_at = {}                            # block name -> per-voxel line-of-sight embedding
+    if los_conditioning is not None:
+        if conditioning is not None:
+            raise ValueError("los_conditioning and conditioning cannot be combined")
+        if in_channels <= n_los:
+            raise ValueError(f"los_conditioning needs more than {n_los} input channels")
+        los = LastChannels(n_los, name="los_channels")(inputs)
+        embed = LineOfSightEmbedding(los_conditioning.get("units", 32), name="los_embedding")
+        per_level = {}                     # resolution level -> embedded channels at it
+        for blk in los_conditioning["blocks"]:
+            level = depth - 1 if blk == "bottom" else int(blk[3:])
+            if level not in per_level:
+                pooled = los if level == 0 else layers.AveragePooling3D(
+                    2 ** level, name=f"los_pool{level}")(los)
+                per_level[level] = embed(pooled)
+            los_at[blk] = per_level[level]
+
+    def blk_kw(name):
+        return {**block, "embedding": los_at.get(name, emb)}
+
     x, skips = inputs, []
     for level in range(depth - 1):
-        x = _conv_block(x, base_filters * 2 ** level, name=f"enc{level}", **block)
+        x = _conv_block(x, base_filters * 2 ** level, name=f"enc{level}", **blk_kw(f"enc{level}"))
         skips.append(x)
         x = layers.MaxPooling3D(2, name=f"enc{level}_pool")(x)
 
-    x = _conv_block(x, base_filters * 2 ** (depth - 1), name="bottom", **block)
+    x = _conv_block(x, base_filters * 2 ** (depth - 1), name="bottom", **blk_kw("bottom"))
     if strip_pool:
         x = _strip_context(x, strip_pool["axes"], strip_pool["length"], name="bottom")
     if dropout:
@@ -115,7 +146,7 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
         x = layers.Conv3DTranspose(base_filters * 2 ** level, 2, strides=2,
                                    name=f"dec{level}_up")(x)
         x = layers.Concatenate(name=f"dec{level}_concat")([x, skips[level]])
-        x = _conv_block(x, base_filters * 2 ** level, name=f"dec{level}", **block)
+        x = _conv_block(x, base_filters * 2 ** level, name=f"dec{level}", **blk_kw(f"dec{level}"))
         if level > 0:
             coarse[level] = x
 

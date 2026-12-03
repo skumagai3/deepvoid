@@ -149,7 +149,8 @@ class Pretrained:
         if smoothing:
             from .inputs import smooth_field
             sigma = smoothing["sigma_spacing"] * spacing / cell
-            edges = "normalized" if self.info.get("line_of_sight") else "wrap"
+            edges = self.info.get("smoothing_edges") or ("normalized" if self.info.get("line_of_sight")
+                                                         else "wrap")
             channels["smooth"] = smooth_field(channels["raw"], sigma, edges)
             if not smoothing.get("keep_raw", True):
                 del channels["raw"]
@@ -231,8 +232,11 @@ def describe_run(run, inputs: list[str] | None = None) -> dict:
         raise ValueError(f"inputs have different cell sizes: {sorted(cell_sizes)}")
     floors = {v["floor"] for e in normalization.values() for v in e.values()}
     los = saved.get("#line_of_sight")
-    if los is not None:
+    radial = bool(cfg["data"].get("line_of_sight"))
+    if los is not None and los.get("channels", True):
         los = {k: los[k] for k in ("observer", "r_mean", "r_std")}
+    else:
+        los = None                      # no line-of-sight channels (or no radial inputs)
     return {
         "name": run.name,
         "inputs": names,
@@ -245,6 +249,8 @@ def describe_run(run, inputs: list[str] | None = None) -> dict:
         "classes": ["void", "wall", "filament", "halo"],
         "seed": cfg["seed"],
         "line_of_sight": los,
+        # radial inputs were smoothed with normalized edges in training (inputs.smoothing_edges)
+        "smoothing_edges": "normalized" if radial else "wrap",
     }
 
 
