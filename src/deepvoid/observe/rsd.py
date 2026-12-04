@@ -132,8 +132,8 @@ def radial_view(tracers: Tracers, shift_cells=(0, 0, 0), n: int | None = None,
     sits at a new distance and angle from the observer, which no rotation or
     flip of the unshifted view produces. The observer stays at the corner,
     so the faces where the redshift-space box is not periodic (the three
-    planes through the observer, glued to the opposite faces) stay at the
-    box faces, which training crops never cross. Labels must be shifted by
+    planes through the observer, the edges of the observed volume) stay at
+    the box faces, which training crops never cross. Labels must be shifted by
     the same cells to match (``np.roll`` along y and z for a y-z shift).
     """
     shift_cells = tuple(int(c) for c in shift_cells)

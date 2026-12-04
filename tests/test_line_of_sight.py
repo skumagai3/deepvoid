@@ -181,6 +181,7 @@ def test_config_line_of_sight_rules():
 
 
 @pytest.mark.parametrize("variant", ["channels", "no channels", "conditioned",
+                                     "conditioned, no distance, wedges",
                                      "conditioned, no distance"])
 def test_tiny_radial_run_end_to_end(tmp_path, variant):
     """Train one short epoch on radial views, score the test slab, predict with Pretrained.
@@ -188,7 +189,8 @@ def test_tiny_radial_run_end_to_end(tmp_path, variant):
     Variants: line-of-sight channels at the input; no channels (the
     no-line-of-sight baseline, ``channels: false``); channels plus
     line-of-sight conditioning in every block; the same with the unit
-    vectors only (``distance: false``).
+    vectors only (``distance: false``); and that on the wedge split
+    (``split.method: wedges``), where the test wedge is checked too.
     """
     pytest.importorskip("tensorflow")
     import json
@@ -216,9 +218,11 @@ def test_tiny_radial_run_end_to_end(tmp_path, variant):
     cfg = {"name": "toy_radial", "output": str(tmp_path / "runs"),
            "catalog": str(tmp_path / "catalog.yaml"),
            "data": {"inputs": ["t/L3/rad", "t/L3/rad-shift"], "labels": "m",
-                    "split": {"buffer": 2, "fractions": [0.5, 0.25, 0.25]}, "smoothing": {"sigma_spacing": 0.5},
+                    "split": {"buffer": 2, "fractions": [0.5, 0.25, 0.25],
+                              "method": "wedges" if variant.endswith("wedges") else "slabs"},
+                    "smoothing": {"sigma_spacing": 0.5},
                     "line_of_sight": {"observer": [0, 0, 0], "channels": variant != "no channels",
-                                      "distance": variant != "conditioned, no distance"}},
+                                      "distance": "no distance" not in variant}},
            "model": {"depth": 2, "base_filters": 4,
                      "los_conditioning": ({"blocks": "all", "units": 4} if variant.startswith("conditioned")
                                           else None)},
@@ -231,15 +235,28 @@ def test_tiny_radial_run_end_to_end(tmp_path, variant):
     assert los["n"] == n and los["box_size"] == box and los["r_std"] > 0
     scores = json.loads((out / "test_scores.json").read_text())
     assert set(scores) == {"t/L3/rad", "t/L3/rad-shift"}
+    split = json.loads((out / "split.json").read_text())
+    if variant.endswith("wedges"):
+        from deepvoid.split import Wedge, load_split
+        regions = load_split(split)
+        assert all(isinstance(r, Wedge) for r in regions.values())
+        test = regions["test"].mask(n)
+        # every test voxel scored, in each view's own frame (the shifted view's wedge is rolled)
+        assert sum(scores["t/L3/rad"]["confusion_matrix"], []) and \
+            np.array(scores["t/L3/rad"]["confusion_matrix"]).sum() == test.sum()
+        assert np.array(scores["t/L3/rad-shift"]["confusion_matrix"]).sum() == test.sum()
+    else:
+        assert "kind" not in split["test"]
     for result in scores.values():
         subsets = result["subsets"]
-        assert set(subsets) == {"glued_face_0-10", "glued_face_10-20", "glued_face_>=20"}
+        assert set(subsets) == {"box_edge_0-10", "box_edge_10-20", "box_edge_>=20"}
         # The subsets partition the test slab: their confusion matrices add up.
         total = sum(np.array(v["confusion_matrix"]) for v in subsets.values())
         np.testing.assert_array_equal(total, np.array(result["confusion_matrix"]))
         assert abs(sum(v["share_of_test_voxels"] for v in subsets.values()) - 1) < 1e-9
     model = Pretrained.from_run(out, Catalog(tmp_path / "catalog.yaml"), inputs=["t/L3/rad"])
     assert model.info["smoothing_edges"] == "normalized"
+    assert model.periodic_default() is False      # radial views: crops stay inside the box
     field = rng.random((n, n, n)).astype(np.float32) + 0.1
     if variant == "no channels":
         assert model.info["line_of_sight"] is None and model.model.input_shape[-1] == 2
@@ -248,7 +265,7 @@ def test_tiny_radial_run_end_to_end(tmp_path, variant):
         p = model.predict(field, box, 3.0)
     else:
         assert model.info["line_of_sight"]["observer"] == [0.0, 0.0, 0.0]
-        with_distance = variant != "conditioned, no distance"
+        with_distance = "no distance" not in variant
         assert model.info["line_of_sight"]["distance"] is with_distance
         assert los["distance"] is with_distance
         assert model.model.input_shape[-1] == (6 if with_distance else 5)
@@ -269,10 +286,10 @@ def test_face_distance_masks():
     total = sum(v.astype(int) for v in m.values())
     assert (total == 1).all()
     # Corner observer: point (10, 10, 10) is 10 from every face; (2, 10, 10) is 2 from x = 0;
-    # (18, 10, 10) is 2 from x = 20 (glued to x = 0); (10, 10, 4) is 4 from z = 0.
+    # (18, 10, 10) is 2 from x = 20 (the same plane as x = 0); (10, 10, 4) is 4 from z = 0.
     assert m[">=6"][10, 10, 10] and m["0-3"][2, 10, 10] and m["0-3"][18, 10, 10]
     assert m["3-6"][10, 10, 4]
-    # Observer moved to x = 5: the glued plane in x is now at x = 5.
+    # Observer moved to x = 5: the plane in x is now at x = 5.
     m = face_distance_masks(n, box, (0, 3, 6), observer=(5.0, 0.0, 0.0))
     assert m["0-3"][6, 10, 10] and m[">=6"][15, 10, 10]
     # Brute force against the per-point minimum distance.

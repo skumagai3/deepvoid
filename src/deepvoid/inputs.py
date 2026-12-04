@@ -20,12 +20,12 @@ the whole box anyway.
 
 Inputs seen in redshift space by an observer at the box corner
 (``rsd: radial`` in the catalog, ``observe.radial_view``) are not periodic:
-the faces through the observer are glued to the opposite faces, which lie
-far from it. Their smoothed channel is "normalized": the field is smoothed
-with zeros beyond the box faces and divided by the smoothed all-ones box,
-so near a face the average uses only the tracers on the near side, with the
-right weight, instead of wrapping in the far side or reading the outside as
-empty.
+the box faces are the edges of the observed volume, and material across a
+face (in the periodic box) is seen from far away. Their smoothed channel is
+"normalized": the field is smoothed with zeros beyond the box faces and
+divided by the smoothed all-ones box, so near a face the average uses only
+the tracers on the near side, with the right weight, instead of wrapping in
+the far side or reading the outside as empty.
 """
 
 from __future__ import annotations

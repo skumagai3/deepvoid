@@ -110,8 +110,15 @@ class Pretrained:
     def spacings(self) -> list[float]:
         return sorted(float(s) for s in self.info["normalization"])
 
+    def periodic_default(self) -> bool:
+        """Whether this model's own inputs are periodic boxes (False: radial views)."""
+        edges = self.info.get("smoothing_edges") or ("normalized" if self.info.get("line_of_sight")
+                                                     else "wrap")
+        return edges == "wrap"
+
     def inputs(self, field: np.ndarray, box_size: float, spacing: float,
-               stats: str = "saved", mean: float | None = None) -> np.ndarray:
+               stats: str = "saved", mean: float | None = None,
+               periodic: bool | None = None) -> np.ndarray:
         """The normalized network input, shape (n, n, n, channels).
 
         The input is log10(field / rho_bar) scaled with the saved statistics.
@@ -121,6 +128,10 @@ class Pretrained:
         total weight / survey volume in cells, not the box average, which
         counts the empty space outside as part of the sample. The smoothed
         channel uses the same rho_bar (smoothing keeps the total).
+
+        ``periodic``: whether ``field`` is a periodic box (smoothing wraps
+        around its edges) or not, as for a radial view (smoothing stops at
+        the box faces). Default: as the model's own training inputs.
         """
         field = np.asarray(field)
         if field.ndim != 3 or len(set(field.shape)) != 1:
@@ -149,8 +160,9 @@ class Pretrained:
         if smoothing:
             from .inputs import smooth_field
             sigma = smoothing["sigma_spacing"] * spacing / cell
-            edges = self.info.get("smoothing_edges") or ("normalized" if self.info.get("line_of_sight")
-                                                         else "wrap")
+            if periodic is None:
+                periodic = self.periodic_default()
+            edges = "wrap" if periodic else "normalized"
             channels["smooth"] = smooth_field(channels["raw"], sigma, edges)
             if not smoothing.get("keep_raw", True):
                 del channels["raw"]
@@ -164,8 +176,9 @@ class Pretrained:
     def predict(self, field: np.ndarray, box_size: float, spacing: float,
                 stats: str = "saved", tta: str = "none",
                 batch_size: int | None = None, out_dtype=np.float32,
-                mean: float | None = None, observer=None) -> np.ndarray:
-        """Class scores (n, n, n, 4) for a periodic box; ``argmax(-1)`` gives classes.
+                mean: float | None = None, observer=None,
+                periodic: bool | None = None) -> np.ndarray:
+        """Class scores (n, n, n, 4) for a box; ``argmax(-1)`` gives classes.
 
         ``mean``: the mean density rho_bar of the inputs, if not the mean of
         ``field`` (see :meth:`inputs`).
@@ -176,10 +189,20 @@ class Pretrained:
         ``observer``: for a model with line-of-sight channels, the observer's
         position in this box (h^-1 Mpc); default the one it was trained with
         (the box corner). Refused for models without them.
+
+        ``periodic``: whether ``field`` is a periodic box. True: smoothing and
+        prediction crops wrap around its edges. False (a radial view, where
+        the box faces are edges of the observed volume): neither crosses the
+        box faces. Default: as the model's own training inputs (False for a
+        model trained on radial views). Pass it for a model used on another
+        kind of input, e.g. ``periodic=False`` for a real-space model on a
+        radial view.
         """
         from .predict import predict_volume
         ev = self.info["evaluate"]
-        x = self.inputs(field, box_size, spacing, stats, mean)
+        if periodic is None:
+            periodic = self.periodic_default()
+        x = self.inputs(field, box_size, spacing, stats, mean, periodic)
         los = self.info.get("line_of_sight")
         extra = None
         if los:
@@ -194,7 +217,8 @@ class Pretrained:
             raise ValueError("this model has no line-of-sight channels; observer= does not apply")
         return predict_volume(self.model.predict_on_batch, x, crop=ev["crop"],
                               margin=ev["margin"], batch_size=batch_size or ev["batch_size"],
-                              tta=tta, out_dtype=out_dtype, extra_channels=extra)
+                              tta=tta, out_dtype=out_dtype, extra_channels=extra,
+                              periodic=periodic)
 
 
 def describe_run(run, inputs: list[str] | None = None) -> dict:

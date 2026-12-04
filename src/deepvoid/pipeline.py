@@ -48,7 +48,8 @@ class CropSampler(keras.utils.PyDataset):
         integer label array, (n, n, n), per volume. Several inputs may share
         a label array.
     region:
-        The slab crops are drawn from; they never leave it.
+        The slab or wedge (``split.py``) crops are drawn from; they never
+        leave it.
     crop, batch_size, steps_per_epoch:
         Crop side in cells, crops per batch, batches per epoch.
     rotate:
@@ -84,6 +85,10 @@ class CropSampler(keras.utils.PyDataset):
         so it still points along the crop's own lines of sight. Every input
         shares the observer (an input's own frame; a shifted view has its own
         shifted labels).
+    shifts:
+        With a wedge, each input's ``grid_shift_cells`` (catalog): the wedge
+        is rolled with that input's labels. Slabs are not shifted along the
+        split axis (``config.check_line_of_sight``), so they ignore it.
     """
 
     def __init__(self, inputs: list[np.ndarray], labels: list[np.ndarray], region: Region,
@@ -91,7 +96,7 @@ class CropSampler(keras.utils.PyDataset):
                  rotate: bool = True, seed: int = 0, spacings: list[float] | None = None,
                  curriculum: dict | None = None, label_copies: int = 1,
                  soft: np.ndarray | None = None, line_of_sight: dict | None = None,
-                 **kwargs):
+                 shifts: list | None = None, **kwargs):
         super().__init__(**kwargs)
         if len(inputs) != len(labels):
             raise ValueError("need one label array per input array")
@@ -123,9 +128,22 @@ class CropSampler(keras.utils.PyDataset):
         self.spacing_of = tf.constant(spacings if spacings is not None else [0.0] * len(inputs),
                                       tf.float32)
         n = inputs[0].shape[0]
-        ranges = region.crop_origins(crop, n)
-        self.low = tf.constant([r.start for r in ranges], tf.int32)
-        self.count = tf.constant([len(r) for r in ranges], tf.int32)
+        self.table = None
+        if hasattr(region, "crop_origin_table"):
+            # A wedge: (x, y) origins where the crop fits, one table per input
+            # (a shifted view's wedge is rolled with its labels); any z origin.
+            shifts = shifts or [(0, 0, 0)] * len(inputs)
+            if len(shifts) != len(inputs):
+                raise ValueError("need one shift per input array")
+            tables = [region.crop_origin_table(crop, n, tuple(sh)) for sh in shifts]
+            self.table = tf.constant(np.concatenate(tables), tf.int32)
+            self.table_start = tf.constant(np.cumsum([0] + [len(t) for t in tables[:-1]]), tf.int32)
+            self.table_count = tf.constant([len(t) for t in tables], tf.int32)
+            self.z_count = n - crop + 1
+        else:
+            ranges = region.crop_origins(crop, n)
+            self.low = tf.constant([r.start for r in ranges], tf.int32)
+            self.count = tf.constant([len(r) for r in ranges], tf.int32)
         self.crop, self.batch_size, self.steps = crop, batch_size, steps_per_epoch
         self.rotate, self.seed = rotate, seed
         self.offsets = tf.range(crop, dtype=tf.int32)
@@ -161,7 +179,14 @@ class CropSampler(keras.utils.PyDataset):
         v = tf.random.stateless_categorical(self.log_p, self.batch_size, keys[0],
                                             dtype=tf.int32)[0]
         u = tf.random.stateless_uniform([self.batch_size, 3], keys[1])
-        origins = self.low + tf.cast(u * tf.cast(self.count, tf.float32), tf.int32)
+        if self.table is None:
+            origins = self.low + tf.cast(u * tf.cast(self.count, tf.float32), tf.int32)
+        else:
+            count = tf.gather(self.table_count, v)
+            row = tf.gather(self.table_start, v) + tf.minimum(
+                tf.cast(u[:, 0] * tf.cast(count, tf.float32), tf.int32), count - 1)
+            z = tf.minimum(tf.cast(u[:, 2] * self.z_count, tf.int32), self.z_count - 1)
+            origins = tf.concat([tf.gather(self.table, row), z[:, None]], axis=1)
         x = _gather_crops(self.x, v, origins, self.offsets)
         if self.los is not None:
             g = _line_of_sight(origins, self.offsets, self.los["cell"], self.los["box"],

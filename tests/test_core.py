@@ -195,6 +195,42 @@ def test_predict_volume_covers_every_voxel_with_wrap():
     np.testing.assert_array_equal(probs.argmax(-1), x)
 
 
+@pytest.mark.parametrize("n,crop,margin", [(40, 24, 4), (37, 24, 4), (24, 24, 4), (50, 16, 2)])
+def test_predict_volume_without_wrap_stays_inside_the_box(n, crop, margin):
+    """periodic=False: every voxel predicted, no crop crosses a box face, and a
+    voxel at least ``margin`` from every face sits at least ``margin`` from its
+    crop's edge."""
+    x = rng.integers(0, 4, (n, n, n)).astype(np.float32)
+    windows = []
+
+    def extra(i, j, k):            # records each crop's indices; adds no channel
+        windows.append((i, j, k))
+        return np.zeros((len(i), len(j), len(k), 0), np.float32)
+
+    def fn(b):        # one-hot of the voxel's own class, halved within ``margin`` of the crop edge
+        idx = np.arange(crop)
+        edge = np.minimum(idx, crop - 1 - idx)
+        d = np.minimum(np.minimum(edge[:, None, None], edge[None, :, None]), edge[None, None, :])
+        out = np.eye(4, dtype=np.float32)[b[..., 0].astype(int)]
+        return out * 0.5 + 0.5 * (d[None, ..., None] >= margin) * out
+
+    probs = predict_volume(fn, x, crop=crop, margin=margin, batch_size=3, extra_channels=extra,
+                           periodic=False)
+    np.testing.assert_array_equal(probs.argmax(-1), x)
+    for w in windows:
+        for a in w:
+            assert a[0] >= 0 and a[-1] < n and np.array_equal(a, np.arange(a[0], a[0] + crop))
+    inner = (slice(margin, n - margin),) * 3
+    # full score: far enough from its crop edge
+    np.testing.assert_allclose(probs[inner].max(-1), 1.0)
+
+
+def test_predict_volume_without_wrap_refuses_a_crop_larger_than_the_box():
+    with pytest.raises(ValueError, match="crop <= n"):
+        predict_volume(lambda b: b, np.zeros((10, 10, 10), np.float32), crop=16, margin=2,
+                       periodic=False)
+
+
 def test_scores_on_known_confusion_matrix():
     y = np.array([0, 0, 1, 1, 2, 2, 3, 3])
     perfect = scores(confusion_matrix(y, y))

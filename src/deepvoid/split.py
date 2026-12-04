@@ -1,16 +1,39 @@
 """Spatial train / validation / test splits.
 
-A box is cut into slabs along one axis before any patches are drawn, with
-empty buffer slabs between the parts so that no training crop touches a
-validation or test voxel. Because the box is periodic, the end of the test
-slab is next to the start of the training slab, so a buffer goes there too.
+Slabs (``slab_split``, the default). A box is cut into slabs along one axis
+before any patches are drawn, with empty buffer slabs between the parts so
+that no training crop touches a validation or test voxel. Because the box
+is periodic, the end of the test slab is next to the start of the training
+slab, so a buffer goes there too.
 
     | train | buf | val | buf | test | buf |
+
+Wedges (``wedge_split``, for radial views with the observer at the corner
+(0, 0, 0)). Each slab lies at its own range of distances from such an
+observer, so the slabs are not alike. The wedges are cut instead by the
+azimuth phi = atan2(y, x) of the grid point around the z axis through the
+observer, so each part runs from the observer to the far side of the box and
+spans all heights z:
+
+    validation  0 <= phi < phi_1     (along the y = 0 face)
+    training    phi_1 <= phi < phi_2
+    test        phi_2 <= phi <= 90   (along the x = 0 face)
+
+with tan(phi_1) / 2 = validation fraction and 90 - phi_2 likewise for the
+test fraction (the share of a square's area below an azimuth), so the
+validation and test wedges are mirror images under swapping x and y: the
+same distances and directions from the observer. Gaps: grid points within
+``buffer / 2`` cells of either inner boundary plane are left out, as are
+those within ``buffer`` cells of the far faces x = n and y = n, which the
+periodic box joins to the faces x = 0 and y = 0 (where the test and
+validation wedges lie). So every two parts are at least ``buffer`` cells
+apart, as with slabs.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import math
+from dataclasses import asdict, dataclass
 
 import numpy as np
 
@@ -47,7 +70,8 @@ class Region:
 
 
 def slab_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15),
-               buffer: int = 16, axis: int = 0, train_fraction: float = 1.0) -> dict[str, Region]:
+               buffer: int = 16, axis: int = 0, train_fraction: float = 1.0,
+               method: str = "slabs") -> dict[str, Region]:
     """Split an n-cell axis into train, val and test slabs with buffers.
 
     ``buffer`` (in cells) should be at least the receptive-field half-width
@@ -58,7 +82,12 @@ def slab_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15)
     (rounded to whole cells) and leaves the rest unused; the validation and
     test slabs stay exactly where they are, so runs with less training data
     score on the same regions (data-limit tests).
+
+    ``method`` is accepted so a config's whole ``data.split`` can be passed;
+    for ``"wedges"`` use :func:`make_split`.
     """
+    if method != "slabs":
+        raise ValueError(f"slab_split makes slabs; for method {method!r} use make_split")
     if not np.isclose(sum(fractions), 1.0):
         raise ValueError("fractions must sum to 1")
     if not 0.0 < train_fraction <= 1.0:
@@ -74,3 +103,105 @@ def slab_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15)
         t = regions["train"]
         regions["train"] = Region("train", axis, t.start, t.start + int(round(train_fraction * t.size)))
     return regions
+
+
+@dataclass(frozen=True)
+class Wedge:
+    """Grid points whose azimuth around the z axis through the corner lies in a range.
+
+    ``phi_min`` <= phi < ``phi_max`` (degrees; phi = 90 is included in the
+    wedge that ends there), with the gaps described in the module docstring.
+    ``n`` is the grid the split was made on; :meth:`mask` scales to other
+    grids (for example finer label grids). A grid point i sits at i cells
+    from the observer along each axis.
+    """
+
+    name: str
+    phi_min: float
+    phi_max: float
+    buffer: int
+    n: int
+    kind: str = "wedge"
+
+    def mask2d(self, n: int | None = None) -> np.ndarray:
+        """Boolean (n, n) array over (x, y): the wedge's footprint (it spans all z)."""
+        n = self.n if n is None else n
+        c = np.arange(n) * (self.n / n)            # grid point positions in cells of the split grid
+        x, y = c[:, None], c[None, :]
+        phi = np.degrees(np.arctan2(y, x))
+        below = (phi < self.phi_max) if self.phi_max < 90 else (phi <= 90)
+        inside = (phi >= self.phi_min) & below
+        for a in (self.phi_min, self.phi_max):
+            if 0 < a < 90:                          # an inner boundary plane through the z axis
+                t = math.radians(a)
+                inside &= np.abs(x * math.sin(t) - y * math.cos(t)) >= self.buffer / 2
+        far = self.n - self.buffer
+        return inside & (x < far) & (y < far)
+
+    def mask(self, n: int | None = None, shift=(0, 0, 0)) -> np.ndarray:
+        """Boolean (n, n, n) array that is True inside the wedge.
+
+        ``shift``: a shifted view's ``grid_shift_cells`` (the labels of such a
+        view are rolled by it, ``inputs.shifted_labels``); the mask is rolled
+        the same way so it covers the same structures.
+        """
+        n = self.n if n is None else n
+        m2 = self.mask2d(n)
+        if shift[0] or shift[1]:
+            m2 = np.roll(m2, (int(shift[0]), int(shift[1])), axis=(0, 1))
+        return np.broadcast_to(m2[:, :, None], (n, n, n))
+
+    def crop_origin_table(self, crop: int, n: int | None = None,
+                          shift=(0, 0, 0)) -> np.ndarray:
+        """(M, 2) array of (x, y) origins of crops that lie entirely inside the wedge.
+
+        Any z origin from 0 to n - crop goes with them, since the wedge spans
+        all z. Crops never cross the box faces.
+        """
+        n = self.n if n is None else n
+        m2 = self.mask2d(n)
+        if shift[0] or shift[1]:
+            m2 = np.roll(m2, (int(shift[0]), int(shift[1])), axis=(0, 1))
+        if crop > n:
+            raise ValueError(f"crop {crop} is larger than the box ({n})")
+        sat = np.zeros((n + 1, n + 1), np.int64)   # summed-area table
+        sat[1:, 1:] = np.cumsum(np.cumsum(m2, axis=0), axis=1)
+        k = n - crop + 1
+        inside = (sat[crop:crop + k, crop:crop + k] - sat[:k, crop:crop + k]
+                  - sat[crop:crop + k, :k] + sat[:k, :k])
+        xy = np.argwhere(inside == crop * crop).astype(np.int32)
+        if len(xy) == 0:
+            raise ValueError(f"no {crop}-cell crop fits inside the {self.name!r} wedge")
+        return xy
+
+
+def wedge_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15),
+                buffer: int = 16) -> dict[str, Wedge]:
+    """Training, validation and test wedges around the corner observer (module docstring)."""
+    if not np.isclose(sum(fractions), 1.0):
+        raise ValueError("fractions must sum to 1")
+    _, f_val, f_test = fractions
+    if not (0 < f_val <= 0.5 and 0 < f_test <= 0.5):
+        raise ValueError("wedges need validation and test fractions in (0, 0.5]")
+    phi_1 = math.degrees(math.atan(2 * f_val))
+    phi_2 = 90 - math.degrees(math.atan(2 * f_test))
+    return {"train": Wedge("train", phi_1, phi_2, buffer, n),
+            "val": Wedge("val", 0.0, phi_1, buffer, n),
+            "test": Wedge("test", phi_2, 90.0, buffer, n)}
+
+
+def make_split(n: int, split: dict) -> dict:
+    """The regions for a config's ``data.split`` (``method``: "slabs" or "wedges")."""
+    if split.get("method", "slabs") == "wedges":
+        return wedge_split(n, split["fractions"], split["buffer"])
+    return slab_split(n, **split)
+
+
+def split_to_dict(regions: dict) -> dict:
+    """``split.json`` contents for slabs or wedges."""
+    return {k: asdict(v) for k, v in regions.items()}
+
+
+def load_split(raw: dict) -> dict:
+    """Regions from ``split.json`` contents: wedges carry ``kind: wedge``, slabs no kind."""
+    return {k: (Wedge(**v) if v.get("kind") == "wedge" else Region(**v)) for k, v in raw.items()}

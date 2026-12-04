@@ -2,9 +2,13 @@
 
 The box is covered by crops of side ``crop`` whose centers advance by
 ``crop - 2 * margin``. Only the central part of each prediction, away from
-the crop edges where the network sees little context, is kept. The box is
-periodic, so crops wrap around its edges and every voxel is predicted from
-a crop in which it sits at least ``margin`` cells from the edge.
+the crop edges where the network sees little context, is kept. For a
+periodic box, crops wrap around its edges and every voxel is predicted from
+a crop in which it sits at least ``margin`` cells from the crop edge. For a
+box that is not periodic (``periodic=False``: a radial view, where the box
+faces are the edges of the observed volume), crops never cross the box
+faces: a crop that would is moved inward, so voxels near a face are
+predicted from a crop that reaches the face but not beyond it.
 
 Optional test-time augmentation (TTA) averages the predictions over cube
 symmetries of each crop: ``"flips"`` uses the 8 axis reflections and
@@ -55,8 +59,8 @@ def predict_volume(predict_fn: Callable[[np.ndarray], np.ndarray], x: np.ndarray
                    batch_size: int = 4, tta: str = "none",
                    out_dtype=np.float32,
                    extra_channels: Callable[[np.ndarray, np.ndarray, np.ndarray], np.ndarray]
-                   | None = None) -> np.ndarray:
-    """Class scores (softmax outputs) for every voxel of a periodic box.
+                   | None = None, periodic: bool = True) -> np.ndarray:
+    """Class scores (softmax outputs) for every voxel of a box.
 
     Parameters
     ----------
@@ -77,6 +81,11 @@ def predict_volume(predict_fn: Callable[[np.ndarray], np.ndarray], x: np.ndarray
         Test-time augmentation is refused with it: flipping a crop would also
         have to turn the line-of-sight vectors.
 
+    periodic:
+        True (default) for a periodic box: crops wrap around its edges. False
+        for a box whose faces are edges of the data (a radial view): crops stay
+        inside it (see the module docstring). Needs ``crop <= n``.
+
     out_dtype:
         Type of the returned scores. ``np.float16`` halves the memory (17 GB
         becomes 8.6 GB for a 1024^3 box with 4 classes); scores then carry
@@ -96,12 +105,18 @@ def predict_volume(predict_fn: Callable[[np.ndarray], np.ndarray], x: np.ndarray
     stride = crop - 2 * margin
     if stride <= 0:
         raise ValueError("crop must be larger than 2 * margin")
+    if not periodic and crop > n:
+        raise ValueError(f"crop {crop} is larger than the box ({n}); a box that is not "
+                         "periodic needs crop <= n")
     starts = range(0, n, stride)
     tiles = [(i, j, k) for i in starts for j in starts for k in starts]
     out = np.zeros((n, n, n, n_classes), dtype=out_dtype)
 
+    def first(o):   # first input index of the crop whose kept region starts at o
+        return o - margin if periodic else min(max(o - margin, 0), n - crop)
+
     def window(o):  # input indices for a tile whose kept region starts at o
-        return np.arange(o - margin, o - margin + crop) % n
+        return np.arange(first(o), first(o) + crop) % n
 
     for b in range(0, len(tiles), batch_size):
         batch_tiles = tiles[b:b + batch_size]
@@ -114,8 +129,16 @@ def predict_volume(predict_fn: Callable[[np.ndarray], np.ndarray], x: np.ndarray
             tiles_in.append(t)
         batch = np.stack(tiles_in)
         probs = np.asarray(predict_fn(batch.astype(np.float32)))
-        keep = probs[:, margin:crop - margin, margin:crop - margin, margin:crop - margin]
-        for (i, j, k), p in zip(batch_tiles, keep):
-            ii, jj, kk = ((np.arange(o, o + stride) % n) for o in (i, j, k))
-            out[np.ix_(ii, jj, kk)] = p
+        if periodic:
+            keep = probs[:, margin:crop - margin, margin:crop - margin, margin:crop - margin]
+            for (i, j, k), p in zip(batch_tiles, keep):
+                ii, jj, kk = ((np.arange(o, o + stride) % n) for o in (i, j, k))
+                out[np.ix_(ii, jj, kk)] = p
+        else:
+            # the kept region [o, o + stride), cut at the box face, in the crop's own indices
+            for (i, j, k), p in zip(batch_tiles, probs):
+                lo = [o - first(o) for o in (i, j, k)]
+                hi = [min(o + stride, n) - first(o) for o in (i, j, k)]
+                out[i:min(i + stride, n), j:min(j + stride, n), k:min(k + stride, n)] = \
+                    p[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]]
     return out

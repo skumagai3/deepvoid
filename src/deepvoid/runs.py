@@ -22,8 +22,8 @@ import numpy as np
 
 from .catalog import Catalog
 from .config import load_config
-from .inputs import build
-from .split import Region
+from .inputs import build, smoothing_edges
+from .split import load_split
 
 
 class Run:
@@ -55,10 +55,10 @@ class Run:
         return load_config(self.path / "config.yaml")
 
     @cached_property
-    def regions(self) -> dict[str, Region]:
-        """Train, validation and test slabs on the training grid."""
+    def regions(self) -> dict:
+        """Train, validation and test slabs (``Region``) or wedges (``Wedge``), training grid."""
         raw = json.loads((self.path / "split.json").read_text())
-        return {k: Region(**v) for k, v in raw.items()}
+        return load_split(raw)
 
     @property
     def log(self) -> dict[str, np.ndarray]:
@@ -89,6 +89,9 @@ class Run:
         name = name or self.config["data"]["inputs"][0]
         norms = json.loads((self.path / "normalization.json").read_text())
         train = self.regions["train"].mask(self.catalog.load(self.config["data"]["labels"]).n)
+        shift = tuple(int(c) for c in self.catalog.info(name).get("grid_shift_cells", (0, 0, 0)))
+        if any(shift):                # a shifted view: the region moves with its labels
+            train = np.roll(train, shift, axis=(0, 1, 2))
         return build(self.catalog, name, self.config["data"]["smoothing"], norms, train,
                      self.config["data"]["normalization"])
 
@@ -116,7 +119,8 @@ class Run:
         else:
             fn = model.predict_on_batch
         return predict_volume(fn, self.input(name), crop=ev["crop"], margin=ev["margin"],
-                              batch_size=ev["batch_size"], tta=ev["tta"])
+                              batch_size=ev["batch_size"], tta=ev["tta"],
+                              periodic=smoothing_edges(self.catalog.info(name)) == "wrap")
 
 
 def find_runs(root: str | Path, catalog: Catalog | None = None) -> list[Run]:

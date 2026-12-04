@@ -66,12 +66,25 @@ def line_of_sight_channels(i, j, k, n: int, box_size: float, r_mean: float, r_st
 
 
 def distance_stats(n: int, box_size: float, mask_slices=None, observer=(0.0, 0.0, 0.0),
-                   chunk: int = 32) -> dict:
+                   chunk: int = 32, mask: np.ndarray | None = None) -> dict:
     """Mean and standard deviation of r over the grid points of a region.
 
     ``mask_slices`` is a tuple of three slices (the training slab), default
-    the whole box. Accumulated in float64 over chunks of the first axis.
+    the whole box; or ``mask``, a boolean (n, n, n) array (a training
+    wedge). Accumulated in float64 over chunks of the first axis.
     """
+    if mask is not None:
+        total, total2, count = 0.0, 0.0, 0
+        idx = np.arange(n)
+        for a in range(0, n, chunk):
+            x, y, z = relative_positions(idx[a:a + chunk, None, None], idx[None, :, None],
+                                         idx[None, None, :], n, box_size, observer)
+            r2 = (x * x + y * y + z * z)[mask[a:a + chunk]]
+            total += float(np.sqrt(r2).sum())
+            total2 += float(r2.sum())
+            count += r2.size
+        mean = total / count
+        return {"r_mean": mean, "r_std": float(np.sqrt(max(total2 / count - mean * mean, 0.0)))}
     sl = mask_slices or (slice(None),) * 3
     idx = [np.arange(n)[s] for s in sl]
     total, total2, count = 0.0, 0.0, 0
@@ -88,13 +101,16 @@ def distance_stats(n: int, box_size: float, mask_slices=None, observer=(0.0, 0.0
 
 
 def face_distance_masks(n: int, box_size: float, edges, observer=(0.0, 0.0, 0.0)) -> dict:
-    """Boolean (n, n, n) masks of grid points by distance to the nearest glued face.
+    """Boolean (n, n, n) masks of grid points by distance to the box edge.
 
-    The glued faces are the three planes through the observer, where the
-    position relative to it wraps (with the observer at a corner, the box
-    faces). ``edges`` are increasing distances in box units, starting at 0;
-    the last band is open, e.g. ``(0, 10, 20)`` gives the bands "0-10",
-    "10-20" and ">=20". A grid point at distance d is in [a, b) if a <= d < b.
+    The box edge of a radial view: the three planes through the observer,
+    where the position relative to it wraps; with the observer at a corner,
+    the box faces, which are the edges of the observed volume. Distance is
+    to the nearest of them on either side (in a periodic box, a plane at
+    x = 0 is also the face at x = box size). ``edges`` are increasing
+    distances in box units, starting at 0; the last band is open, e.g.
+    ``(0, 10, 20)`` gives the bands "0-10", "10-20" and ">=20". A grid point
+    at distance d is in [a, b) if a <= d < b.
     """
     edges = [float(e) for e in edges]
     if not edges or edges[0] != 0 or any(b <= a for a, b in zip(edges, edges[1:])):

@@ -1,0 +1,28 @@
+# dm_smooth2ch_depth5_rsd_radial_cond_all_nodist (line-of-sight conditioning in
+# every block, unit vectors only) on the wedge split (data.split.method: wedges,
+# deepvoid/split.py): training, validation and test wedges by azimuth around the
+# z axis through the corner observer, so each runs from the observer to the far
+# side of the box (slabs lie at one distance range each). 70/15/15, 16-cell gaps.
+# Otherwise identical. From scratch.
+
+name: dm_smooth2ch_depth5_rsd_radial_cond_all_nodist_wedges
+output: /content/drive/MyDrive/deepvoid_runs
+seed: 12
+
+data:
+  inputs: [tng300-3/dm/rsd-radial, tng300-3/dm/rsd-radial-shift]
+  labels: tng300-3/mask
+  split: {method: wedges, fractions: [0.7, 0.15, 0.15], buffer: 16}
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+
+model:
+  depth: 5
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  epochs: 120
+  rotate: true
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss: {name: scce, class_weights: auto}
+  early_stopping: {monitor: val_mcc, patience: 15, min_delta: 0.002}

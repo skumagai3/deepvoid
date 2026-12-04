@@ -271,15 +271,15 @@ standardized with its mean and standard deviation over the training slab
 (saved in `normalization.json` as `#line_of_sight` and never refit). All 48
 symmetries are used: the unit vector's components are permuted and
 sign-flipped with the crop. The smoothed channel is normalized at the box
-faces instead of wrapped, because the faces through the observer are glued
-to faces far from it; training crops never cross the box faces. Test-time
+faces instead of wrapped, because the box faces are the edges of the
+observed volume; training crops never cross the box faces. Test-time
 augmentation is refused for these runs. `Pretrained.predict(...,
 observer=...)` places the observer in any box.
 
 `data.line_of_sight: {observer: [0, 0, 0], channels: false}` trains on the
 same radial inputs, split, crops and symmetries without the four channels:
 the no-line-of-sight baseline. The test slab is still scored by distance to
-the glued faces. `distance: false` keeps the three unit-vector channels and
+the box edge. `distance: false` keeps the three unit-vector channels and
 drops the distance channel (the training slab, validation slab and test slab
 lie at increasing distance from a corner observer, so a model reading the
 distance extrapolates on the later slabs).
@@ -294,6 +294,29 @@ normalization, x -> x (1 + gamma) + beta (`FiLM` with a per-voxel embedding,
 the placement of SPADE, Park et al. 2019). The FiLM layers start at zero, so
 the untrained model computes the same as the plain U-Net. Not combined with
 `model.conditioning`.
+
+**Wedge split for radial views.** A slab lies at one range of distances
+from a corner observer (training, validation and test slabs at increasing
+distance along x), so the three slabs are not alike for a radial run.
+`data.split: {method: wedges}` cuts the box instead by the azimuth of each
+grid point around the z axis through the observer (`split.wedge_split`):
+validation 0 to 16.7 degrees (along the y = 0 face), training 16.7 to 73.3,
+test 73.3 to 90 (along the x = 0 face) for fractions 0.7 / 0.15 / 0.15. Each
+part runs from the observer to the far side of the box and spans all z; the
+validation and test wedges are mirror images (same distances and
+directions). Gaps: grid points within `buffer / 2` cells of an inner
+boundary plane are left out, and those within `buffer` cells of the far
+faces x = n and y = n, which the periodic box joins to the wedges along the
+near faces. Training crops lie entirely inside the training wedge, also in a
+shifted view, whose wedge is rolled with its labels. Needs
+`data.line_of_sight` with the observer at [0, 0, 0].
+
+**Prediction on radial views.** A radial view is not periodic: its box
+faces are the edges of the observed volume. `evaluate_run`,
+`Pretrained.predict` and `predict_volume(periodic=False)` keep every
+prediction crop inside the box (a crop at a face is moved inward) and smooth
+without wrapping. A periodic box (real space, or a fixed line of sight) is
+predicted with crops wrapping around its edges, as before.
 
 Planned, not yet implemented: weighting the loss by distance to the
 void boundary.

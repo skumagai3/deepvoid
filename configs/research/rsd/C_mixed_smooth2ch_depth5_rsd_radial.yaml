@@ -8,8 +8,8 @@
 # line-of-sight channels are appended to every crop (geometry.py): the unit
 # vector from the observer and the standardized distance. All 48 symmetries
 # are used; the unit vector turns with the crop. The smoothed channel is
-# normalized at the box faces, because the faces through the observer are
-# glued to faces far from it; training crops never cross the box faces.
+# normalized at the box faces, because the box faces are the edges of the
+# observed volume; training crops never cross the box faces.
 # Trained from scratch; otherwise as C_mixed_smooth2ch_depth5_rsd_yz.
 
 name: subhalo_C_mixed_smooth2ch_depth5_rsd_radial

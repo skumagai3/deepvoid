@@ -31,7 +31,12 @@ data:
   # between them (and at the periodic wrap), before any crop is drawn.
   # Training crops never touch validation or test cells. The validation slab
   # picks the best epoch; the test slab is used once, for the final scores.
+  # For radial views with the observer at the corner, method: wedges cuts the
+  # box by azimuth around the z axis through the observer instead, so each part
+  # runs from the observer to the far side (see deepvoid/split.py); axis and
+  # train_fraction then do not apply.
   split:
+    method: slabs                  # slabs or wedges
     fractions: [0.7, 0.15, 0.15]   # train, validation, test shares of the usable cells
     buffer: 16                     # cells between slabs
     axis: 0                        # slabs are cut along x

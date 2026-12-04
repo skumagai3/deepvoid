@@ -23,7 +23,9 @@ DEFAULTS: dict[str, Any] = {
     "data": {
         "inputs": [],
         "labels": None,
-        "split": {"fractions": [0.7, 0.15, 0.15], "buffer": 16, "axis": 0,
+        # method "slabs" (default) or "wedges" (radial views, observer at the
+        # corner; split.py). axis and train_fraction apply to slabs only.
+        "split": {"method": "slabs", "fractions": [0.7, 0.15, 0.15], "buffer": 16, "axis": 0,
                   "train_fraction": 1.0},   # < 1: train on the first part of the training slab only
         "smoothing": None,
         "normalization": "log_standard",
@@ -96,6 +98,7 @@ def load_config(source: str | Path | dict) -> dict[str, Any]:
     if cfg["training"]["rotate"] not in (True, False, "z"):
         raise ValueError("training.rotate must be true, false or 'z'")
     check_strip_pool(cfg["model"]["strip_pool"])
+    check_split(cfg)
     check_arch(cfg)
     check_distill(cfg)
     check_line_of_sight_setting(cfg)
@@ -174,6 +177,30 @@ def check_los_conditioning(cfg: dict) -> None:
     c["units"] = int(c.setdefault("units", 32))
     if c["units"] < 1:
         raise ValueError("model.los_conditioning.units must be positive")
+
+
+def check_split(cfg: dict) -> None:
+    """Validate ``data.split.method``: "slabs", or "wedges" for radial views from the corner.
+
+    Wedges are cut by azimuth around the z axis through the observer, so they
+    need ``data.line_of_sight`` with the observer at (0, 0, 0); the slab
+    options ``axis`` and ``train_fraction`` do not apply to them.
+    """
+    split = cfg["data"]["split"]
+    method = split.setdefault("method", "slabs")
+    if method not in ("slabs", "wedges"):
+        raise ValueError("data.split.method must be 'slabs' or 'wedges'")
+    if method == "slabs":
+        return
+    los = cfg["data"]["line_of_sight"]
+    if not los:
+        raise ValueError("data.split.method: wedges needs data.line_of_sight (radial views)")
+    if [float(o) for o in los.get("observer", (0, 0, 0))] != [0.0, 0.0, 0.0]:
+        raise ValueError("data.split.method: wedges needs the observer at the corner [0, 0, 0]")
+    if float(split.get("train_fraction", 1.0)) != 1.0:
+        raise ValueError("data.split.train_fraction applies to slabs only")
+    if cfg["data"]["subcubes"] is not None:
+        raise ValueError("data.split.method: wedges does not work with data.subcubes")
 
 
 def check_distill(cfg: dict) -> None:
@@ -292,7 +319,7 @@ def check_line_of_sight(cfg: dict, catalog) -> None:
                 raise ValueError(f"{name} was made for observer {obs}, not "
                                  f"{los['observer']}")
             shift = info.get("grid_shift_cells", (0, 0, 0))
-            if shift[split]:
+            if cfg["data"]["split"].get("method", "slabs") == "slabs" and shift[split]:
                 raise ValueError(f"{name} is shifted along the split axis: the slabs would "
                                  "not line up with its labels")
         return

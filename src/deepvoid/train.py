@@ -42,7 +42,7 @@ from .config import (check_line_of_sight, check_unique_labels, input_label, load
 from .evaluate import (best_void_threshold, confusion_matrix, decide, scores,
                        void_reliability, void_threshold_curve)
 from .inputs import build as build_input
-from .inputs import align_line_of_sight, n_channels, shifted_labels
+from .inputs import align_line_of_sight, n_channels, shifted_labels, smoothing_edges
 from .geometry import distance_stats, face_distance_masks, line_of_sight_channels
 from .losses import (DeepSupervisionLoss, DistillLoss, build_loss, deep_supervision_weights,
                      label_accuracy)
@@ -53,7 +53,7 @@ from .predict import predict_volume
 from .report import plain
 from .resample import upsample
 from .preprocess import auto_class_weights
-from .split import Region, slab_split
+from .split import Region, load_split, make_split, split_to_dict
 
 
 def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path:
@@ -87,14 +87,14 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
     if tr["schedule"]["name"] == "plateau":
         raise ValueError("schedule 'plateau' is only available with data.subcubes")
 
-    # Data, split and normalization (fit on the training slab only).
+    # Data, split and normalization (fit on the training slab or wedge only).
     labels = catalog.load(cfg["data"]["labels"])
-    regions = slab_split(labels.n, **cfg["data"]["split"])
+    regions = make_split(labels.n, cfg["data"]["split"])
     train_mask = regions["train"].mask(labels.n)
     inputs = _normalized_inputs(cfg, catalog, train_mask, out, resuming,
                                 regions["train"], labels)
     los = _line_of_sight(cfg, out)
-    (out / "split.json").write_text(json.dumps({k: vars(v) for k, v in regions.items()}))
+    (out / "split.json").write_text(json.dumps(split_to_dict(regions)))
 
     class_weights = tr["loss"]["class_weights"]
     if class_weights == "auto":
@@ -120,7 +120,7 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                              batch_size=tr["batch_size"], steps_per_epoch=tr["steps_per_epoch"],
                              rotate=tr["rotate"], seed=cfg["seed"], spacings=spacings,
                              curriculum=tr["curriculum"], label_copies=n_outputs, soft=soft,
-                             line_of_sight=los)
+                             line_of_sight=los, shifts=[_shift(catalog, n) for n in names])
     del soft
     # Fixed validation crops, the same number for each input, scored per input.
     # They can be smaller than training crops: the validation slab is thinner
@@ -131,7 +131,7 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                              batch_size=tr["batch_size"], steps_per_epoch=tr["val_batches"],
                              rotate=False, seed=cfg["seed"] + 1,
                              spacings=[spacings[i]] if conditioned else None,
-                             line_of_sight=los)
+                             line_of_sight=los, shifts=[_shift(catalog, name)])
         val_batches[_label(name)] = [(_to_numpy(x), np.asarray(t, np.uint8))
                                      for x, t in (source[j] for j in range(len(source)))]
         del source
@@ -234,11 +234,14 @@ def evaluate_run(out: str | Path, catalog: Catalog | None = None, **overrides) -
     labels, masks, make_x, factor = _test_setup(out, cfg, catalog)
     los = _line_of_sight(cfg, out)
     extra = _extra_channels(los, factor)
-    subsets = _face_subsets(_line_of_sight(cfg, out, channels_only=False), masks["test"])
-    # Slice for the figure: the middle of the test slab, on the scoring grid.
-    test = Region(**json.loads((out / "split.json").read_text())["test"])
-    mid = (test.start + test.size // 2) * factor
-    axis = test.axis
+    los_all = _line_of_sight(cfg, out, channels_only=False)
+    # Slice for the figure: the middle of the test slab, on the scoring grid;
+    # for wedges (which span all z), the middle z plane.
+    test = load_split(json.loads((out / "split.json").read_text()))["test"]
+    if isinstance(test, Region):
+        mid, axis = (test.start + test.size // 2) * factor, test.axis
+    else:
+        mid, axis = labels.shape[0] // 2, 2
 
     results, rows = {}, []
     for name in names:
@@ -251,8 +254,12 @@ def evaluate_run(out: str | Path, catalog: Catalog | None = None, **overrides) -
             x, y = los_to_z(x, swap), los_to_z(labels, swap)
         y = shifted_labels(catalog, [name], [y])[0]
         spacing = _spacing(catalog, name) if is_conditioned(model) else None
-        results[name], pred = _score(model, x, y, masks, cfg["evaluate"], spacing, factor,
-                                     keep=(axis, mid), extra=extra, subsets=subsets)
+        # A shifted view's labels are rolled; a wedge is rolled with them.
+        m = {k: _rolled(v, _shift(catalog, name), factor) for k, v in masks.items()}
+        subsets = _face_subsets(los_all, m["test"])
+        results[name], pred = _score(model, x, y, m, cfg["evaluate"], spacing, factor,
+                                     keep=(axis, mid), extra=extra, subsets=subsets,
+                                     periodic=_periodic(catalog, name))
         rows.append(dict(name=name, result=results[name], pred=pred,
                          input_label=("smoothed tracer field" if cfg["data"]["smoothing"]
                                       else "tracer field"),
@@ -299,7 +306,7 @@ def teacher_scores(teacher: str | Path, output: str | Path, labels: str,
     ev = tcfg["evaluate"]
     scores_ = predict_volume(model.predict_on_batch, make_x(name), crop=ev["crop"],
                              margin=ev["margin"], batch_size=ev["batch_size"], tta=ev["tta"],
-                             out_dtype=np.float16)
+                             out_dtype=np.float16, periodic=_periodic(catalog, name))
     np.save(cache, scores_)
     print(f"teacher scores from {folder.name} ({name}) saved to {cache.name}")
     return scores_
@@ -324,7 +331,8 @@ def spacing_sweep(out: str | Path, name: str, spacings: list[float],
     x = make_x(name)
     results = {}
     for s in spacings:
-        results[str(s)], _ = _score(model, x, labels, masks, cfg["evaluate"], s, factor)
+        results[str(s)], _ = _score(model, x, labels, masks, cfg["evaluate"], s, factor,
+                                    periodic=_periodic(catalog, name))
         _print_scores(f"{name} told {s}", results[str(s)])
     (out / f"spacing_sweep_{_label(name)}.json").write_text(json.dumps(results, indent=2))
     return results
@@ -337,12 +345,12 @@ def _test_setup(out, cfg, catalog):
     saw is normalized from its own training slab.
     """
     norms = json.loads((out / "normalization.json").read_text())
-    regions = {k: Region(**v) for k, v in json.loads((out / "split.json").read_text()).items()}
+    regions = load_split(json.loads((out / "split.json").read_text()))
     labels = catalog.load(cfg["data"]["labels"]).data
     n = labels.shape[0]
-    train_mask = regions["train"].mask(n)
 
     def make_x(name):
+        train_mask = _rolled(regions["train"].mask(n), _shift(catalog, name))
         return build_input(catalog, name, cfg["data"]["smoothing"], norms, train_mask)
 
     factor = 1
@@ -355,8 +363,28 @@ def _test_setup(out, cfg, catalog):
     masks = {}
     for key in ("val", "test"):
         r = regions[key]
-        masks[key] = Region(r.name, r.axis, r.start * factor, r.stop * factor).mask(labels.shape[0])
+        if isinstance(r, Region):
+            masks[key] = Region(r.name, r.axis, r.start * factor,
+                                r.stop * factor).mask(labels.shape[0])
+        else:
+            masks[key] = r.mask(labels.shape[0])
     return labels, masks, make_x, factor
+
+
+def _shift(catalog, name) -> tuple:
+    """An input's ``grid_shift_cells`` (catalog): (0, 0, 0) unless it is a shifted view."""
+    return tuple(int(c) for c in catalog.info(name).get("grid_shift_cells", (0, 0, 0)))
+
+
+def _rolled(mask, shift, factor=1):
+    """``mask`` rolled by a shifted view's ``grid_shift_cells`` (times ``factor`` on a finer grid).
+
+    A slab is never shifted along its axis (``config.check_line_of_sight``), so
+    rolling it changes nothing; a wedge moves with the view's labels.
+    """
+    if not any(shift):
+        return mask
+    return np.roll(mask, tuple(int(c) * factor for c in shift), axis=(0, 1, 2))
 
 
 def _figure(out, rows, suffix, box_size, where):
@@ -372,8 +400,13 @@ def _figure(out, rows, suffix, box_size, where):
         print(f"could not draw the test figure: {err}")
 
 
+def _periodic(catalog, name) -> bool:
+    """Whether input ``name`` is a periodic box (False for radial views: crops stay inside)."""
+    return smoothing_edges(catalog.info(name)) == "wrap"
+
+
 def _score(model, x, labels, masks, ev, spacing=None, factor=1, keep=None, extra=None,
-           subsets=None):
+           subsets=None, periodic=True):
     """Test-slab scores, and the predicted slice ``keep = (axis, index)`` if given.
 
     The model's output per voxel is four class scores (softmax, summing to
@@ -388,7 +421,8 @@ def _score(model, x, labels, masks, ev, spacing=None, factor=1, keep=None, extra
     slice is always the argmax prediction. ``subsets`` (name -> mask within
     the test slab) adds scores on those subsets of test voxels from the same
     prediction, under ``"subsets"``; the scores over all test voxels do not
-    depend on them.
+    depend on them. ``periodic=False`` (radial views): prediction crops stay
+    inside the box (``predict_volume``).
     """
     if spacing is None:
         fn = model.predict_on_batch
@@ -398,7 +432,7 @@ def _score(model, x, labels, masks, ev, spacing=None, factor=1, keep=None, extra
             return model.predict_on_batch({"density": b, "spacing": s})
     class_scores = predict_volume(fn, x, crop=ev["crop"], margin=ev["margin"],
                                   batch_size=ev["batch_size"], tta=ev["tta"],
-                                  extra_channels=extra)
+                                  extra_channels=extra, periodic=periodic)
     pred = upsample(decide(class_scores), factor)
     cm = confusion_matrix(labels, pred, mask=masks["test"])
     result = {**scores(cm), "confusion_matrix": cm.tolist()}
@@ -472,18 +506,22 @@ def _normalized_inputs(cfg, catalog, train_mask, out, resuming, train_region=Non
     distance from the observer over the training slab are saved too (key
     ``"#line_of_sight"``), and used unchanged wherever the model predicts.
     They are saved even without the channels (``channels: false``), since
-    the observer and grid there also place the glued faces for scoring.
+    the observer and grid there also give the distance to the box edge for scoring.
     """
     path = out / "normalization.json"
     norms = json.loads(path.read_text()) if resuming and path.exists() else {}
-    arrays = [build_input(catalog, name, cfg["data"]["smoothing"], norms, train_mask,
-                          cfg["data"]["normalization"])
+    arrays = [build_input(catalog, name, cfg["data"]["smoothing"], norms,
+                          _rolled(train_mask, _shift(catalog, name)), cfg["data"]["normalization"])
               for name in cfg["data"]["inputs"]]
     los = cfg["data"]["line_of_sight"]
     if los and "#line_of_sight" not in norms:
         r = train_region
-        sl = tuple(slice(r.start, r.stop) if a == r.axis else slice(None) for a in range(3))
-        stats = distance_stats(labels.n, labels.box_size, sl, los["observer"])
+        if isinstance(r, Region):
+            sl = tuple(slice(r.start, r.stop) if a == r.axis else slice(None) for a in range(3))
+            stats = distance_stats(labels.n, labels.box_size, sl, los["observer"])
+        else:
+            stats = distance_stats(labels.n, labels.box_size, observer=los["observer"],
+                                   mask=train_mask)
         norms["#line_of_sight"] = {"observer": los["observer"], "n": labels.n,
                                    "box_size": labels.box_size, **stats,
                                    "channels": los.get("channels", True),
@@ -497,7 +535,7 @@ def _line_of_sight(cfg, out, channels_only=True):
 
     With ``channels_only`` (for the sampler and the extra input channels),
     None also when the run has no line-of-sight channels; without it, the
-    settings of any run on radial inputs (to place the glued faces).
+    settings of any run on radial inputs (for the distance to the box edge).
     """
     los = cfg["data"]["line_of_sight"]
     if not los or (channels_only and not los.get("channels", True)):
@@ -506,13 +544,13 @@ def _line_of_sight(cfg, out, channels_only=True):
 
 
 # Distances (h^-1 Mpc, box units) bounding the subsets of test voxels scored by
-# their distance to the nearest glued face, for runs with a line of sight. 20 is
+# their distance to the box edge (nearest box face), for runs with a line of sight. 20 is
 # about the depth-5 model's 90% receptive-field radius (notebook 08).
 FACE_BANDS = (0, 10, 20)
 
 
 def _face_subsets(los, test_mask):
-    """Test-voxel subsets by distance to the nearest glued face, or None without a line of sight.
+    """Test-voxel subsets by distance to the box edge, or None without a line of sight.
 
     Every input of a line-of-sight run is a view with the observer at
     ``los["observer"]`` in its own grid (a shifted view's labels are shifted
@@ -521,7 +559,7 @@ def _face_subsets(los, test_mask):
     if los is None:
         return None
     bands = face_distance_masks(los["n"], los["box_size"], FACE_BANDS, los["observer"])
-    return {f"glued_face_{k}": m & test_mask for k, m in bands.items()}
+    return {f"box_edge_{k}": m & test_mask for k, m in bands.items()}
 
 
 def _extra_channels(los, factor=1):
