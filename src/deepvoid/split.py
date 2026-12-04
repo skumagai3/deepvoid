@@ -80,7 +80,7 @@ class Region:
 
 def slab_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15),
                buffer: int = 16, axis: int = 0, train_fraction: float = 1.0,
-               method: str = "slabs") -> dict[str, Region]:
+               method: str = "slabs", layout: str | None = None) -> dict[str, Region]:
     """Split an n-cell axis into train, val and test slabs with buffers.
 
     ``buffer`` (in cells) should be at least the receptive-field half-width
@@ -92,10 +92,10 @@ def slab_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15)
     test slabs stay exactly where they are, so runs with less training data
     score on the same regions (data-limit tests).
 
-    ``method`` is accepted so a config's whole ``data.split`` can be passed;
-    for ``"wedges"`` use :func:`make_split`.
+    ``method`` and ``layout`` are accepted so a config's whole ``data.split``
+    can be passed; for ``"wedges"`` use :func:`make_split`.
     """
-    if method != "slabs":
+    if method != "slabs" or layout is not None:
         raise ValueError(f"slab_split makes slabs; for method {method!r} use make_split")
     if not np.isclose(sum(fractions), 1.0):
         raise ValueError("fractions must sum to 1")
@@ -219,7 +219,6 @@ def make_split(n: int, split: dict) -> dict:
     """The regions for a config's ``data.split`` (``method``: "slabs" or "wedges")."""
     if split.get("method", "slabs") == "wedges":
         return wedge_split(n, split["fractions"], split["buffer"], split.get("layout") or "middle")
-    split = {k: v for k, v in split.items() if k != "layout"}
     return slab_split(n, **split)
 
 
