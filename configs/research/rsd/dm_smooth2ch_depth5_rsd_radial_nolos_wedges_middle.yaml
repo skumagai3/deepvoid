@@ -6,7 +6,7 @@
 # of a box face (layout "edges": 41%). Fractions 0.66 / 0.17 / 0.17, no gaps
 # (buffer: 0): validation voxels next to the training region are kept, so notebook
 # 26 can test whether being next to it helps the model (MCC by distance from the
-# training region, within bands of distance from the z axis through the observer).
+# training region, within bands of projected x-y distance from the observer).
 # Otherwise identical. From scratch.
 
 name: dm_smooth2ch_depth5_rsd_radial_nolos_wedges_middle

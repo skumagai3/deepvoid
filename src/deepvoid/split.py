@@ -39,9 +39,10 @@ y = n, which the periodic box joins to the faces x = 0 and y = 0. So every
 two parts are at least ``buffer`` cells apart, as with slabs. With
 ``buffer = 0`` the parts touch: grid points exactly on a boundary plane go to
 training, and those on the diagonal x = y (between validation and test in the
-"middle" layout, 0.2% of a 512 grid) to neither, so validation and test stay
-exact mirror images. The column x = y = 0 (the z axis through the observer,
-where the azimuth is undefined) belongs to no part.
+"middle" layout, 0.2% of a 512 grid) alternate, even positions along it to
+validation and odd to test, so nothing is left out and the two differ only
+there. The column x = y = 0 (the z axis through the observer, where the
+azimuth is undefined) belongs to no part.
 """
 
 from __future__ import annotations
@@ -127,9 +128,9 @@ class Wedge:
     wedge of the "edges" layout) ``phi_min`` <= phi <= ``phi_max``; an end at 0
     or 90 is always included. With ``outside``, the rest of the octant (phi <=
     ``phi_min`` or phi >= ``phi_max``: the training part of the "middle"
-    layout). So grid points exactly on a boundary go to training, and the
-    validation and test wedges stay exact mirror images. Gaps as in the module
-    docstring.
+    layout). So grid points exactly on a boundary go to training, except on
+    the diagonal between validation and test, which they share by alternating
+    (module docstring). Gaps as in the module docstring.
     ``n`` is the grid the split was made on; :meth:`mask` scales to other
     grids (for example finer label grids). A grid point i sits at i cells
     from the observer along each axis.
@@ -158,6 +159,11 @@ class Wedge:
             lo = phi >= self.phi_min - eps if closed_lo else phi > self.phi_min + eps
             hi = phi <= self.phi_max + eps if closed_hi else phi < self.phi_max - eps
             inside = lo & hi
+            if 45.0 in (self.phi_min, self.phi_max):
+                # The diagonal x = y, between validation and test: even positions along it go
+                # to the wedge below 45 degrees, odd to the one above (a gap removes them anyway).
+                even = np.floor(x + 1e-9).astype(int) % 2 == 0
+                inside |= (np.abs(x - y) < 1e-9) & (even if self.phi_max == 45.0 else ~even)
         for a in (self.phi_min, self.phi_max):
             if 0 < a < 90:                          # an inner boundary plane through the z axis
                 t = math.radians(a)

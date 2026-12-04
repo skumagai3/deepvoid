@@ -26,9 +26,16 @@ def test_wedge_fractions_angles_and_mirror(layout):
     assert share["val"] == pytest.approx(0.15, abs=0.01)
     assert share["test"] == pytest.approx(0.15, abs=0.01)
     assert sum(v.mask2d().astype(int) for v in w.values()).max() == 1      # no overlap
-    for buffer in (16, 0):
-        w = wedge_split(n, layout=layout, buffer=buffer)
-        np.testing.assert_array_equal(w["val"].mask2d(), w["test"].mask2d().T)  # mirror images across x = y
+    w = wedge_split(n, layout=layout)
+    np.testing.assert_array_equal(w["val"].mask2d(), w["test"].mask2d().T)  # mirror images across x = y
+    # without gaps, validation and test share the diagonal x = y by alternating; elsewhere mirrored
+    w = wedge_split(n, layout=layout, buffer=0)
+    v, t = w["val"].mask2d(), w["test"].mask2d()
+    off = ~np.eye(n, dtype=bool)
+    np.testing.assert_array_equal(v[off], t.T[off])
+    if layout == "middle":
+        d = np.arange(1, n)                           # the diagonal without the observer's z axis
+        assert v[d, d].sum() + t[d, d].sum() == n - 1 and abs(int(v[d, d].sum()) - int(t[d, d].sum())) <= 1
 
 
 def test_middle_wedges_stay_off_the_box_faces():
@@ -46,7 +53,7 @@ def test_middle_wedges_stay_off_the_box_faces():
 def test_without_gaps_the_wedges_cover_the_box():
     w = wedge_split(64, buffer=0)
     total = sum(v.mask2d().astype(int) for v in w.values())
-    assert total.max() == 1 and (total == 0).sum() == 64           # only the diagonal x = y (origin included)
+    assert total.max() == 1 and (total == 0).sum() == 1            # only the z axis through the observer
 
 
 @pytest.mark.parametrize("layout", ["middle", "edges"])
