@@ -299,12 +299,15 @@ the untrained model computes the same as the plain U-Net. Not combined with
 from a corner observer (training, validation and test slabs at increasing
 distance along x), so the three slabs are not alike for a radial run.
 `data.split: {method: wedges}` cuts the box instead by the azimuth of each
-grid point around the z axis through the observer (`split.wedge_split`):
-validation 0 to 16.7 degrees (along the y = 0 face), training 16.7 to 73.3,
-test 73.3 to 90 (along the x = 0 face) for fractions 0.7 / 0.15 / 0.15. Each
-part runs from the observer to the far side of the box and spans all z; the
-validation and test wedges are mirror images (same distances and
-directions). Gaps: grid points within `buffer / 2` cells of an inner
+grid point around the z axis through the observer (`split.wedge_split`).
+Each part runs from the observer to the far side of the box and spans all z;
+the validation and test wedges are mirror images across the plane x = y
+(same distances from the observer, heights and distances to the box faces).
+`layout: middle` (default) puts validation and test around the diagonal
+(33.4 to 45 and 45 to 56.6 degrees for fractions 0.66 / 0.17 / 0.17), training
+on both sides; `layout: edges` puts them along the box faces (0 to 16.7 and
+73.3 to 90 degrees for 0.7 / 0.15 / 0.15), where 41% of their voxels lie
+within 10 h^-1 Mpc of a face (middle: 13%) and the scores drop. Gaps: grid points within `buffer / 2` cells of an inner
 boundary plane are left out, and those within `buffer` cells of the far
 faces x = n and y = n, which the periodic box joins to the wedges along the
 near faces. Training crops lie entirely inside the training wedge, also in a

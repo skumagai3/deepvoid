@@ -13,21 +13,30 @@ Wedges (``wedge_split``, for radial views with the observer at the corner
 observer, so the slabs are not alike. The wedges are cut instead by the
 azimuth phi = atan2(y, x) of the grid point around the z axis through the
 observer, so each part runs from the observer to the far side of the box and
-spans all heights z:
+spans all heights z. Two layouts:
 
-    validation  0 <= phi < phi_1     (along the y = 0 face)
-    training    phi_1 <= phi < phi_2
-    test        phi_2 <= phi <= 90   (along the x = 0 face)
+    layout "middle" (validation and test around the diagonal x = y)
+        training    0 <= phi < phi_1  and  phi_2 <= phi <= 90
+        validation  phi_1 <= phi < 45
+        test        45 <= phi < phi_2
 
-with tan(phi_1) / 2 = validation fraction and 90 - phi_2 likewise for the
-test fraction (the share of a square's area below an azimuth), so the
-validation and test wedges are mirror images under swapping x and y: the
-same distances and directions from the observer. Gaps: grid points within
-``buffer / 2`` cells of either inner boundary plane are left out, as are
-those within ``buffer`` cells of the far faces x = n and y = n, which the
-periodic box joins to the faces x = 0 and y = 0 (where the test and
-validation wedges lie). So every two parts are at least ``buffer`` cells
-apart, as with slabs.
+    layout "edges" (validation and test along the faces)
+        validation  0 <= phi < phi_1     (along the y = 0 face)
+        training    phi_1 <= phi < phi_2
+        test        phi_2 <= phi <= 90   (along the x = 0 face)
+
+The angles follow from the fractions (the share of a square's area below an
+azimuth is tan(phi) / 2 up to 45 degrees). In both layouts the validation and
+test wedges are mirror images across the plane x = y (swapping x and y maps
+one onto the other): the same distances from the observer, heights and
+distances to the box faces. "edges" puts about 41% of the validation and
+test voxels within 10 h^-1 Mpc of a box face (the scores drop there),
+"middle" about 13%, like the training wedge.
+
+Gaps: grid points within ``buffer / 2`` cells of an inner boundary plane are
+left out, as are those within ``buffer`` cells of the far faces x = n and
+y = n, which the periodic box joins to the faces x = 0 and y = 0. So every
+two parts are at least ``buffer`` cells apart, as with slabs.
 """
 
 from __future__ import annotations
@@ -110,7 +119,9 @@ class Wedge:
     """Grid points whose azimuth around the z axis through the corner lies in a range.
 
     ``phi_min`` <= phi < ``phi_max`` (degrees; phi = 90 is included in the
-    wedge that ends there), with the gaps described in the module docstring.
+    wedge that ends there), or with ``outside`` the rest of the octant (phi <
+    ``phi_min`` or phi >= ``phi_max``: the training part of the "middle"
+    layout), with the gaps described in the module docstring.
     ``n`` is the grid the split was made on; :meth:`mask` scales to other
     grids (for example finer label grids). A grid point i sits at i cells
     from the observer along each axis.
@@ -122,6 +133,7 @@ class Wedge:
     buffer: int
     n: int
     kind: str = "wedge"
+    outside: bool = False
 
     def mask2d(self, n: int | None = None) -> np.ndarray:
         """Boolean (n, n) array over (x, y): the wedge's footprint (it spans all z)."""
@@ -131,6 +143,8 @@ class Wedge:
         phi = np.degrees(np.arctan2(y, x))
         below = (phi < self.phi_max) if self.phi_max < 90 else (phi <= 90)
         inside = (phi >= self.phi_min) & below
+        if self.outside:
+            inside = ~inside
         for a in (self.phi_min, self.phi_max):
             if 0 < a < 90:                          # an inner boundary plane through the z axis
                 t = math.radians(a)
@@ -176,24 +190,36 @@ class Wedge:
 
 
 def wedge_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15),
-                buffer: int = 16) -> dict[str, Wedge]:
-    """Training, validation and test wedges around the corner observer (module docstring)."""
+                buffer: int = 16, layout: str = "middle") -> dict[str, Wedge]:
+    """Training, validation and test wedges around the corner observer (module docstring).
+
+    ``fractions`` are shares of the box before the gaps are taken out.
+    """
     if not np.isclose(sum(fractions), 1.0):
         raise ValueError("fractions must sum to 1")
     _, f_val, f_test = fractions
     if not (0 < f_val <= 0.5 and 0 < f_test <= 0.5):
         raise ValueError("wedges need validation and test fractions in (0, 0.5]")
-    phi_1 = math.degrees(math.atan(2 * f_val))
-    phi_2 = 90 - math.degrees(math.atan(2 * f_test))
-    return {"train": Wedge("train", phi_1, phi_2, buffer, n),
-            "val": Wedge("val", 0.0, phi_1, buffer, n),
-            "test": Wedge("test", phi_2, 90.0, buffer, n)}
+    if layout == "edges":
+        phi_1 = math.degrees(math.atan(2 * f_val))
+        phi_2 = 90 - math.degrees(math.atan(2 * f_test))
+        return {"train": Wedge("train", phi_1, phi_2, buffer, n),
+                "val": Wedge("val", 0.0, phi_1, buffer, n),
+                "test": Wedge("test", phi_2, 90.0, buffer, n)}
+    if layout == "middle":
+        phi_1 = math.degrees(math.atan(1 - 2 * f_val))
+        phi_2 = 90 - math.degrees(math.atan(1 - 2 * f_test))
+        return {"train": Wedge("train", phi_1, phi_2, buffer, n, outside=True),
+                "val": Wedge("val", phi_1, 45.0, buffer, n),
+                "test": Wedge("test", 45.0, phi_2, buffer, n)}
+    raise ValueError("wedge layout must be 'middle' or 'edges'")
 
 
 def make_split(n: int, split: dict) -> dict:
     """The regions for a config's ``data.split`` (``method``: "slabs" or "wedges")."""
     if split.get("method", "slabs") == "wedges":
-        return wedge_split(n, split["fractions"], split["buffer"])
+        return wedge_split(n, split["fractions"], split["buffer"], split.get("layout") or "middle")
+    split = {k: v for k, v in split.items() if k != "layout"}
     return slab_split(n, **split)
 
 
@@ -203,5 +229,8 @@ def split_to_dict(regions: dict) -> dict:
 
 
 def load_split(raw: dict) -> dict:
-    """Regions from ``split.json`` contents: wedges carry ``kind: wedge``, slabs no kind."""
+    """Regions from ``split.json`` contents: wedges carry ``kind: wedge``, slabs no kind.
+
+    Wedges saved before ``outside`` existed load with ``outside=False``.
+    """
     return {k: (Wedge(**v) if v.get("kind") == "wedge" else Region(**v)) for k, v in raw.items()}

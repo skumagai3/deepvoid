@@ -24,9 +24,10 @@ DEFAULTS: dict[str, Any] = {
         "inputs": [],
         "labels": None,
         # method "slabs" (default) or "wedges" (radial views, observer at the
-        # corner; split.py). axis and train_fraction apply to slabs only.
-        "split": {"method": "slabs", "fractions": [0.7, 0.15, 0.15], "buffer": 16, "axis": 0,
-                  "train_fraction": 1.0},   # < 1: train on the first part of the training slab only
+        # corner; split.py), with layout "middle" (default) or "edges" for
+        # wedges. axis and train_fraction apply to slabs only.
+        "split": {"method": "slabs", "layout": None, "fractions": [0.7, 0.15, 0.15], "buffer": 16,
+                  "axis": 0, "train_fraction": 1.0},   # < 1: train on the first part of the training slab only
         "smoothing": None,
         "normalization": "log_standard",
         "subcubes": None,
@@ -180,7 +181,7 @@ def check_los_conditioning(cfg: dict) -> None:
 
 
 def check_split(cfg: dict) -> None:
-    """Validate ``data.split.method``: "slabs", or "wedges" for radial views from the corner.
+    """Validate ``data.split.method``: "slabs", or "wedges" (``layout`` "middle" or "edges").
 
     Wedges are cut by azimuth around the z axis through the observer, so they
     need ``data.line_of_sight`` with the observer at (0, 0, 0); the slab
@@ -191,7 +192,13 @@ def check_split(cfg: dict) -> None:
     if method not in ("slabs", "wedges"):
         raise ValueError("data.split.method must be 'slabs' or 'wedges'")
     if method == "slabs":
+        if split.get("layout") is not None:
+            raise ValueError("data.split.layout applies to wedges only")
         return
+    if split.get("layout") is None:
+        split["layout"] = "middle"
+    if split["layout"] not in ("middle", "edges"):
+        raise ValueError("data.split.layout must be 'middle' or 'edges'")
     los = cfg["data"]["line_of_sight"]
     if not los:
         raise ValueError("data.split.method: wedges needs data.line_of_sight (radial views)")

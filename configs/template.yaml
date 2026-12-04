@@ -37,6 +37,7 @@ data:
   # train_fraction then do not apply.
   split:
     method: slabs                  # slabs or wedges
+    layout: null                   # wedges: middle (default) or edges
     fractions: [0.7, 0.15, 0.15]   # train, validation, test shares of the usable cells
     buffer: 16                     # cells between slabs
     axis: 0                        # slabs are cut along x
