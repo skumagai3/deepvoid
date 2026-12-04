@@ -36,7 +36,12 @@ test voxels within 10 h^-1 Mpc of a box face (the scores drop there),
 Gaps: grid points within ``buffer / 2`` cells of an inner boundary plane are
 left out, as are those within ``buffer`` cells of the far faces x = n and
 y = n, which the periodic box joins to the faces x = 0 and y = 0. So every
-two parts are at least ``buffer`` cells apart, as with slabs.
+two parts are at least ``buffer`` cells apart, as with slabs. With
+``buffer = 0`` the parts touch: grid points exactly on a boundary plane go to
+training, and those on the diagonal x = y (between validation and test in the
+"middle" layout, 0.2% of a 512 grid) to neither, so validation and test stay
+exact mirror images. The column x = y = 0 (the z axis through the observer,
+where the azimuth is undefined) belongs to no part.
 """
 
 from __future__ import annotations
@@ -118,10 +123,13 @@ def slab_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15)
 class Wedge:
     """Grid points whose azimuth around the z axis through the corner lies in a range.
 
-    ``phi_min`` <= phi < ``phi_max`` (degrees; phi = 90 is included in the
-    wedge that ends there), or with ``outside`` the rest of the octant (phi <
+    ``phi_min`` < phi < ``phi_max`` (degrees), or with ``closed`` (the training
+    wedge of the "edges" layout) ``phi_min`` <= phi <= ``phi_max``; an end at 0
+    or 90 is always included. With ``outside``, the rest of the octant (phi <=
     ``phi_min`` or phi >= ``phi_max``: the training part of the "middle"
-    layout), with the gaps described in the module docstring.
+    layout). So grid points exactly on a boundary go to training, and the
+    validation and test wedges stay exact mirror images. Gaps as in the module
+    docstring.
     ``n`` is the grid the split was made on; :meth:`mask` scales to other
     grids (for example finer label grids). A grid point i sits at i cells
     from the observer along each axis.
@@ -134,6 +142,7 @@ class Wedge:
     n: int
     kind: str = "wedge"
     outside: bool = False
+    closed: bool = False
 
     def mask2d(self, n: int | None = None) -> np.ndarray:
         """Boolean (n, n) array over (x, y): the wedge's footprint (it spans all z)."""
@@ -141,14 +150,19 @@ class Wedge:
         c = np.arange(n) * (self.n / n)            # grid point positions in cells of the split grid
         x, y = c[:, None], c[None, :]
         phi = np.degrees(np.arctan2(y, x))
-        below = (phi < self.phi_max) if self.phi_max < 90 else (phi <= 90)
-        inside = (phi >= self.phi_min) & below
+        eps = 1e-9                                   # degrees: grid points on a plane, despite rounding
         if self.outside:
-            inside = ~inside
+            inside = (phi <= self.phi_min + eps) | (phi >= self.phi_max - eps)
+        else:
+            closed_lo, closed_hi = self.closed or self.phi_min == 0, self.closed or self.phi_max == 90
+            lo = phi >= self.phi_min - eps if closed_lo else phi > self.phi_min + eps
+            hi = phi <= self.phi_max + eps if closed_hi else phi < self.phi_max - eps
+            inside = lo & hi
         for a in (self.phi_min, self.phi_max):
             if 0 < a < 90:                          # an inner boundary plane through the z axis
                 t = math.radians(a)
                 inside &= np.abs(x * math.sin(t) - y * math.cos(t)) >= self.buffer / 2
+        inside &= (x > 0) | (y > 0)  # the z axis through the observer: no azimuth, in no part
         far = self.n - self.buffer
         return inside & (x < far) & (y < far)
 
@@ -203,7 +217,7 @@ def wedge_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15
     if layout == "edges":
         phi_1 = math.degrees(math.atan(2 * f_val))
         phi_2 = 90 - math.degrees(math.atan(2 * f_test))
-        return {"train": Wedge("train", phi_1, phi_2, buffer, n),
+        return {"train": Wedge("train", phi_1, phi_2, buffer, n, closed=True),
                 "val": Wedge("val", 0.0, phi_1, buffer, n),
                 "test": Wedge("test", phi_2, 90.0, buffer, n)}
     if layout == "middle":

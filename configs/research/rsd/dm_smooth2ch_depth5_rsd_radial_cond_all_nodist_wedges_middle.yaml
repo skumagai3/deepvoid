@@ -3,9 +3,11 @@
 # azimuth around the z axis through the corner observer, training the rest; each
 # part runs from the observer to the far side of the box. Validation and test are
 # mirror images across x = y, with about 13% of their voxels within 10 h^-1 Mpc
-# of a box face (layout "edges": 41%). Fractions 0.66 / 0.17 / 0.17 before the
-# 8-cell (3.2 h^-1 Mpc) gaps, about 14.5% each after (16-cell gaps, as for slabs,
-# would leave 12.2% and lose 17% of the box). Otherwise identical. From scratch.
+# of a box face (layout "edges": 41%). Fractions 0.66 / 0.17 / 0.17, no gaps
+# (buffer: 0): validation voxels next to the training region are kept, so notebook
+# 26 can test whether being next to it helps the model (MCC by distance from the
+# training region, within bands of distance from the z axis through the observer).
+# Otherwise identical. From scratch.
 
 name: dm_smooth2ch_depth5_rsd_radial_cond_all_nodist_wedges_middle
 output: /content/drive/MyDrive/deepvoid_runs
@@ -14,7 +16,7 @@ seed: 12
 data:
   inputs: [tng300-3/dm/rsd-radial, tng300-3/dm/rsd-radial-shift]
   labels: tng300-3/mask
-  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 8}
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0}
   smoothing: {sigma_spacing: 0.5, keep_raw: true}
   line_of_sight: {observer: [0, 0, 0], distance: false}
 
