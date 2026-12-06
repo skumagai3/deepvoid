@@ -366,6 +366,7 @@ def test_los_conditioned_unet_starts_as_the_plain_one_and_reads_the_channels():
 
 
 def test_data_device_choice():
+    pytest.importorskip("tensorflow")
     from deepvoid.pipeline import AUTO_GPU_SHARE, resolve_data_device
     gib = 2 ** 30
     assert resolve_data_device("auto", 1 * gib, "/GPU:0", total=15 * gib) == "/GPU:0"
