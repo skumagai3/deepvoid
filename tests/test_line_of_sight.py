@@ -363,3 +363,42 @@ def test_los_conditioned_unet_starts_as_the_plain_one_and_reads_the_channels():
     cond.save(path)
     back = keras.models.load_model(path, compile=False)
     np.testing.assert_allclose(back.predict(x, verbose=0), cond.predict(x, verbose=0), atol=1e-6)
+
+
+def test_data_device_choice():
+    from deepvoid.pipeline import AUTO_GPU_SHARE, resolve_data_device
+    gib = 2 ** 30
+    assert resolve_data_device("auto", 1 * gib, "/GPU:0", total=15 * gib) == "/GPU:0"
+    assert resolve_data_device("auto", 4 * gib, "/GPU:0", total=15 * gib) == "/CPU:0"     # T4, subhalos
+    assert resolve_data_device("auto", 4 * gib, "/GPU:0", total=22 * gib) == "/GPU:0"     # L4
+    assert resolve_data_device("auto", 4 * gib, "/GPU:0", total=None) == "/GPU:0"         # unknown: as before
+    assert resolve_data_device("gpu", 40 * gib, "/GPU:0", total=15 * gib) == "/GPU:0"
+    assert resolve_data_device("cpu", 1, "/GPU:0", total=15 * gib) == "/CPU:0"
+    assert resolve_data_device("gpu", 1, "/CPU:0") == "/CPU:0"                            # no GPU
+    assert 0 < AUTO_GPU_SHARE < 1
+    with pytest.raises(ValueError, match="data_device"):
+        resolve_data_device("disk", 1, "/GPU:0")
+
+
+@pytest.mark.parametrize("with_los", [False, True])
+def test_batches_do_not_depend_on_where_the_data_is(with_los):
+    """Crops cut where the data lives, the rest where the model runs: the same batches."""
+    pytest.importorskip("tensorflow")
+    from deepvoid.pipeline import CropSampler
+    from deepvoid.split import wedge_split
+    n, crop = 32, 8
+    rng = np.random.default_rng(0)
+    x = rng.random((n, n, n, 2)).astype(np.float32)
+    lab = rng.integers(0, 4, (n, n, n)).astype(np.uint8)
+    los = {"n": n, "box_size": 64.0, "observer": (0, 0, 0), **distance_stats(n, 64.0), "distance": False} \
+        if with_los else None
+    region = wedge_split(n, buffer=0)["train"]
+    a, b = (CropSampler([x, x], [lab, lab], region, crop=crop, batch_size=4, steps_per_epoch=3,
+                        rotate=True, seed=5, line_of_sight=los, data_device=d) for d in ("gpu", "cpu"))
+    assert b.data_device == "/CPU:0"
+    for i in range(3):
+        (xa, ya), (xb, yb) = a[i], b[i]
+        np.testing.assert_array_equal(np.asarray(xa), np.asarray(xb))
+        np.testing.assert_array_equal(np.asarray(ya), np.asarray(yb))
+        import tensorflow as tf
+        np.testing.assert_array_equal(np.asarray(xa), np.asarray(a.batch(tf.constant([5, i], tf.int64))[0]))

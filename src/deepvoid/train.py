@@ -121,7 +121,8 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                              batch_size=tr["batch_size"], steps_per_epoch=tr["steps_per_epoch"],
                              rotate=tr["rotate"], seed=cfg["seed"], spacings=spacings,
                              curriculum=tr["curriculum"], label_copies=n_outputs, soft=soft,
-                             line_of_sight=los, shifts=[_shift(catalog, n) for n in names])
+                             line_of_sight=los, shifts=[_shift(catalog, n) for n in names],
+                             data_device=tr["data_device"])
     del soft
     # Fixed validation crops, the same number for each input, scored per input.
     # They can be smaller than training crops: the validation slab is thinner
@@ -132,7 +133,8 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                              batch_size=tr["batch_size"], steps_per_epoch=tr["val_batches"],
                              rotate=False, seed=cfg["seed"] + 1,
                              spacings=[spacings[i]] if conditioned else None,
-                             line_of_sight=los, shifts=[_shift(catalog, name)])
+                             line_of_sight=los, shifts=[_shift(catalog, name)],
+                             data_device=tr["data_device"])
         val_batches[_label(name)] = [(_to_numpy(x), np.asarray(t, np.uint8))
                                      for x, t in (source[j] for j in range(len(source)))]
         del source

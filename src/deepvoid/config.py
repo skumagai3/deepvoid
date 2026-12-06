@@ -77,6 +77,9 @@ DEFAULTS: dict[str, Any] = {
         "early_stopping": {"monitor": "val_void_mcc", "patience": 15, "min_delta": 0.002},
         "mixed_precision": True,
         "xla": True,
+        # Where the stacked training data is kept: "auto" (on the GPU if it takes
+        # at most 20% of its memory, else in ordinary memory), "gpu" or "cpu".
+        "data_device": "auto",
         "resume": True,
     },
     "evaluate": {"crop": 128, "margin": 32, "batch_size": 4, "tta": "none", "inputs": None,
@@ -100,6 +103,8 @@ def load_config(source: str | Path | dict) -> dict[str, Any]:
         raise ValueError("training.rotate must be true, false or 'z'")
     check_strip_pool(cfg["model"]["strip_pool"])
     check_split(cfg)
+    if cfg["training"]["data_device"] not in ("auto", "gpu", "cpu"):
+        raise ValueError("training.data_device must be 'auto', 'gpu' or 'cpu'")
     check_arch(cfg)
     check_distill(cfg)
     check_line_of_sight_setting(cfg)

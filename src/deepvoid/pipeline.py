@@ -89,6 +89,13 @@ class CropSampler(keras.utils.PyDataset):
         With a wedge, each input's ``grid_shift_cells`` (catalog): the wedge
         is rolled with that input's labels. Slabs are not shifted along the
         split axis (``config.check_line_of_sight``), so they ignore it.
+    data_device:
+        Where the stacked inputs and labels are kept: "gpu" (crops are cut
+        on the GPU, fastest), "cpu" (kept in ordinary memory; each batch's
+        crops are cut there and only they go to the GPU, for data that would
+        crowd the model out of GPU memory), or "auto" (default): the GPU if
+        the stack takes at most ``AUTO_GPU_SHARE`` of the GPU's memory. The
+        batches are the same either way (stateless random numbers).
     """
 
     def __init__(self, inputs: list[np.ndarray], labels: list[np.ndarray], region: Region,
@@ -96,7 +103,7 @@ class CropSampler(keras.utils.PyDataset):
                  rotate: bool = True, seed: int = 0, spacings: list[float] | None = None,
                  curriculum: dict | None = None, label_copies: int = 1,
                  soft: np.ndarray | None = None, line_of_sight: dict | None = None,
-                 shifts: list | None = None, **kwargs):
+                 shifts: list | None = None, data_device: str = "auto", **kwargs):
         super().__init__(**kwargs)
         if len(inputs) != len(labels):
             raise ValueError("need one label array per input array")
@@ -106,12 +113,17 @@ class CropSampler(keras.utils.PyDataset):
         self.label_copies = label_copies
         self.n_inputs = len(inputs)
         self.device = "/GPU:0" if tf.config.list_physical_devices("GPU") else "/CPU:0"
+        # float16 inputs, uint8 labels (each distinct array once), float16 teacher scores
+        stack_bytes = (sum(int(np.prod(np.shape(a))) * 2 for a in inputs)
+                       + len({id(a) for a in labels}) * int(np.prod(np.shape(labels[0])))
+                       + (int(np.prod(np.shape(soft))) * 2 if soft is not None else 0))
+        self.data_device = resolve_data_device(data_device, stack_bytes, self.device)
         # All inputs stacked into one (inputs, n, n, n) tensor so a batch can mix
         # them. Inputs often share one label array, so labels are stacked once
         # per distinct array and each input points at its labels.
         label_ids = list(dict.fromkeys(id(a) for a in labels))
         by_id = {id(a): a for a in labels}
-        with tf.device(self.device):
+        with tf.device(self.data_device):
             self.x = tf.identity(tf.constant(np.stack([_with_channels(np.asarray(a, np.float16))
                                                        for a in inputs])))
             self.y = tf.identity(tf.constant(np.stack([np.asarray(by_id[i], np.uint8)
@@ -170,11 +182,17 @@ class CropSampler(keras.utils.PyDataset):
 
     def __getitem__(self, index):
         key = tf.constant([self.seed, self.epoch * self.steps + index], tf.int64)
-        with tf.device(self.device):
-            return self.batch(key)
+        with tf.device(self.data_device):         # cut the crops where the data is
+            raw = self._crops(key)
+        with tf.device(self.device):              # the rest where the model runs
+            return self._finish(*raw)
 
     def batch(self, key):
         """One batch for a stateless random key of shape (2,)."""
+        return self._finish(*self._crops(key))
+
+    def _crops(self, key):
+        """The random draws for one batch, and its crops (before any turn)."""
         keys = tf.random.experimental.stateless_split(key, num=4)
         v = tf.random.stateless_categorical(self.log_p, self.batch_size, keys[0],
                                             dtype=tf.int32)[0]
@@ -188,15 +206,10 @@ class CropSampler(keras.utils.PyDataset):
             z = tf.minimum(tf.cast(u[:, 2] * self.z_count, tf.int32), self.z_count - 1)
             origins = tf.concat([tf.gather(self.table, row), z[:, None]], axis=1)
         x = _gather_crops(self.x, v, origins, self.offsets)
-        if self.los is not None:
-            g = _line_of_sight(origins, self.offsets, self.los["cell"], self.los["box"],
-                               self.los["observer"], self.los["r_mean"], self.los["r_std"])
-            if not self.los["distance"]:
-                g = g[..., :3]
-            x = tf.concat([x, tf.cast(g, x.dtype)], axis=-1)
         y = _gather_crops(self.y, tf.gather(self.label_of, v), origins, self.offsets)
-        if self.soft is not None:
-            q = _gather_crops(self.soft, tf.zeros_like(v), origins, self.offsets)
+        q = (_gather_crops(self.soft, tf.zeros_like(v), origins, self.offsets)
+             if self.soft is not None else None)
+        p = flips = None
         if self.rotate:
             if self.rotate == "z":           # permutations 0 and 5 leave axis 2 in place
                 p = tf.gather(Z_PERMUTATIONS,
@@ -204,6 +217,17 @@ class CropSampler(keras.utils.PyDataset):
             else:
                 p = tf.random.stateless_uniform([], keys[2], 0, 6, dtype=tf.int32)
             flips = tf.random.stateless_uniform([3], keys[3], 0, 2, dtype=tf.int32)
+        return v, origins, x, y, q, p, flips
+
+    def _finish(self, v, origins, x, y, q, p, flips):
+        """Line-of-sight channels, the turn, types and the batch's final form."""
+        if self.los is not None:
+            g = _line_of_sight(origins, self.offsets, self.los["cell"], self.los["box"],
+                               self.los["observer"], self.los["r_mean"], self.los["r_std"])
+            if not self.los["distance"]:
+                g = g[..., :3]
+            x = tf.concat([x, tf.cast(g, x.dtype)], axis=-1)
+        if self.rotate:
             x, y = _symmetry(x, p, flips), _symmetry(y, p, flips)
             if self.los is not None:
                 x = _turn_vectors(x, p, flips, self.n_density)
@@ -218,6 +242,41 @@ class CropSampler(keras.utils.PyDataset):
             return x, y
         s = tf.reshape(tf.gather(self.spacing_of, v), [-1, 1, 1, 1, 1])
         return {"density": x, "spacing": s}, y
+
+
+AUTO_GPU_SHARE = 0.2   # "auto": data on the GPU if it takes at most this share of its memory
+
+
+def gpu_memory_bytes() -> int | None:
+    """Total memory of the first GPU (nvidia-smi), or None if it cannot be read."""
+    import subprocess
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=10, check=True).stdout
+        return int(out.split()[0]) * 2 ** 20
+    except Exception:
+        return None
+
+
+def resolve_data_device(choice: str, stack_bytes: int, compute_device: str,
+                        total: int | None = -1) -> str:
+    """The device for the stacked training data: see ``CropSampler(data_device=...)``.
+
+    ``total`` is the GPU's memory in bytes (-1: read it; None: unknown, which
+    keeps the data on the GPU as before).
+    """
+    if choice not in ("auto", "gpu", "cpu"):
+        raise ValueError("data_device must be 'auto', 'gpu' or 'cpu'")
+    if compute_device == "/CPU:0" or choice == "cpu":
+        return "/CPU:0"
+    if choice == "gpu":
+        return compute_device
+    total = gpu_memory_bytes() if total == -1 else total
+    if total is None or stack_bytes <= AUTO_GPU_SHARE * total:
+        return compute_device
+    print(f"training data ({stack_bytes / 2 ** 30:.1f} GiB) kept in ordinary memory: more than "
+          f"{AUTO_GPU_SHARE:.0%} of the GPU's {total / 2 ** 30:.1f} GiB")
+    return "/CPU:0"
 
 
 @tf.function(reduce_retracing=True)

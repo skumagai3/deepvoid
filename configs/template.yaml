@@ -161,6 +161,8 @@ training:
 
   mixed_precision: true            # float16 arithmetic with float32 weights; faster on a GPU
   xla: true                        # compile the training step; faster after the first step
+  data_device: auto                # where the stacked training data lives: auto (GPU if it takes
+                                   # at most 20% of the GPU's memory, else ordinary memory), gpu, cpu
   resume: true                     # rerunning the same config continues an interrupted run
 
 # --------------------------------------------------------------- final scores

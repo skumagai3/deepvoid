@@ -314,6 +314,17 @@ near faces. Training crops lie entirely inside the training wedge, also in a
 shifted view, whose wedge is rolled with its labels. Needs
 `data.line_of_sight` with the observer at [0, 0, 0].
 
+**Where the training data lives (`training.data_device`).** The sampler
+stacks all inputs (float16) and labels into one array. With `auto` (default)
+it stays on the GPU if it takes at most 20% of the GPU's memory (read with
+`nvidia-smi`; kept on the GPU if that fails), which is fastest. Otherwise it
+is kept in ordinary memory: each batch's crops are cut there and only they
+(e.g. 8 x 96^3 x 2 channels, about 28 MB) go to the GPU, where the
+line-of-sight channels, the turn and the model run. Eight subhalo inputs
+take 4.3 GB, too much next to a line-of-sight-conditioned model on a 16 GB
+T4. `gpu` or `cpu` force the choice. The batches are identical either way.
+Each run records its GPU in `env.json` (one entry per session).
+
 **Prediction on radial views.** A radial view is not periodic: its box
 faces are the edges of the observed volume. `evaluate_run`,
 `Pretrained.predict` and `predict_volume(periodic=False)` keep every
