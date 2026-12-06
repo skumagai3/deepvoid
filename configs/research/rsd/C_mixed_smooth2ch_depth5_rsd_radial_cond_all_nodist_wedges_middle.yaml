@@ -1,0 +1,36 @@
+# The subhalo version of dm_smooth2ch_depth5_rsd_radial_cond_all_nodist_wedges_middle,
+# the dark-matter testbed's best model (doc 13): validation wedge 0.722 against
+# 0.678 without line-of-sight information, and with the wrong direction it falls
+# to the real-space model's level. Line-of-sight conditioning in every block
+# (FiLM from the unit vector toward each voxel, no distance channel); wedge split,
+# layout middle, no gaps (validation 33.4-45 and test 45-56.6 degrees of azimuth
+# around the corner observer). Inputs as C_mixed_smooth2ch_depth5_rsd_radial: TNG
+# subhalos at lambda 3, 5, 7, 10 in radial redshift space, corner and shifted
+# views. Up to 120 epochs (the dark-matter run peaked at epoch 103; the slab
+# subhalo run allowed 60), early stopping as before. From scratch.
+
+name: subhalo_C_mixed_smooth2ch_depth5_rsd_radial_cond_all_nodist_wedges_middle
+output: /content/drive/MyDrive/deepvoid_runs
+seed: 12
+
+data:
+  inputs: [tng300-3/subhalos/L3/rsd-radial, tng300-3/subhalos/L5/rsd-radial,
+           tng300-3/subhalos/L7/rsd-radial, tng300-3/subhalos/L10/rsd-radial,
+           tng300-3/subhalos/L3/rsd-radial-shift, tng300-3/subhalos/L5/rsd-radial-shift,
+           tng300-3/subhalos/L7/rsd-radial-shift, tng300-3/subhalos/L10/rsd-radial-shift]
+  labels: tng300-3/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+
+model:
+  depth: 5
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  epochs: 120
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss: {name: scce, class_weights: auto}
+  early_stopping: {monitor: val_mcc, patience: 15, min_delta: 0.002}
