@@ -325,6 +325,14 @@ take 4.3 GB, too much next to a line-of-sight-conditioned model on a 16 GB
 T4. `gpu` or `cpu` force the choice. The batches are identical either way.
 Each run records its GPU in `env.json` (one entry per session).
 
+**Batches by global step.** `train.run` hands Keras a generator of batches
+for global steps `first_epoch * steps` to `epochs * steps`
+(`CropSampler.batches`); each batch's random draws come from (seed, global
+step) alone. Keras feeds generators through `tf.data` with
+`prefetch(AUTOTUNE)`, so the next batches are made while the model trains,
+and neither that prefetching (across epoch boundaries too) nor resuming can
+change which batches a run sees.
+
 **Prediction on radial views.** A radial view is not periodic: its box
 faces are the edges of the observed volume. `evaluate_run`,
 `Pretrained.predict` and `predict_volume(periodic=False)` keep every

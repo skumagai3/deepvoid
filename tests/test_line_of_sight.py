@@ -403,3 +403,29 @@ def test_batches_do_not_depend_on_where_the_data_is(with_los):
         np.testing.assert_array_equal(np.asarray(ya), np.asarray(yb))
         import tensorflow as tf
         np.testing.assert_array_equal(np.asarray(xa), np.asarray(a.batch(tf.constant([5, i], tf.int64))[0]))
+
+
+def test_batches_by_global_step_match_epoch_indexing():
+    """batches(first, last) gives, in order, the batches __getitem__ gives epoch by epoch,
+    including a curriculum's per-epoch input mix; a resumed run starts at the right step."""
+    pytest.importorskip("tensorflow")
+    from deepvoid.pipeline import CropSampler
+    from deepvoid.split import Region
+    n, crop, steps = 24, 8, 3
+    rng = np.random.default_rng(1)
+    xs = [rng.random((n, n, n, 1)).astype(np.float32) for _ in range(2)]
+    lab = rng.integers(0, 4, (n, n, n)).astype(np.uint8)
+    s = CropSampler(xs, [lab, lab], Region("train", 0, 0, n), crop=crop, batch_size=2,
+                    steps_per_epoch=steps, rotate=True, seed=9,
+                    curriculum={"start": [9.0, 1.0], "end": [1.0, 9.0], "epochs": 3})
+    expected = []
+    for epoch in range(4):
+        s.set_epoch(epoch)
+        expected += [s[i] for i in range(steps)]
+    got = list(s.batches(0, 4 * steps))
+    resumed = list(s.batches(2 * steps, 4 * steps))
+    for (xa, ya), (xb, yb) in zip(expected, got):
+        np.testing.assert_array_equal(np.asarray(xa), np.asarray(xb))
+        np.testing.assert_array_equal(np.asarray(ya), np.asarray(yb))
+    for (xa, _), (xb, _) in zip(expected[2 * steps:], resumed):
+        np.testing.assert_array_equal(np.asarray(xa), np.asarray(xb))

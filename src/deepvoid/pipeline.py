@@ -177,24 +177,48 @@ class CropSampler(keras.utils.PyDataset):
 
     def set_epoch(self, epoch: int) -> None:
         self.epoch = epoch
+        self.log_p = self._log_p(epoch)
+
+    def _log_p(self, epoch: int):
         p = input_probabilities(self.curriculum, self.n_inputs, epoch)
-        self.log_p = tf.constant(np.log(p)[None], tf.float32)
+        return tf.constant(np.log(p)[None], tf.float32)
 
     def __getitem__(self, index):
-        key = tf.constant([self.seed, self.epoch * self.steps + index], tf.int64)
+        return self.batch_at(self.epoch * self.steps + index)
+
+    def batch_at(self, step: int):
+        """The batch of global training step ``step`` (epoch * steps per epoch + index).
+
+        It depends on nothing else, so batches can be prepared ahead of time
+        and a resumed run gets the batches it would have had.
+        """
+        key = tf.constant([self.seed, step], tf.int64)
+        log_p = self._log_p(step // self.steps)
         with tf.device(self.data_device):         # cut the crops where the data is
-            raw = self._crops(key)
+            raw = self._crops(key, log_p)
         with tf.device(self.device):              # the rest where the model runs
             return self._finish(*raw)
 
-    def batch(self, key):
-        """One batch for a stateless random key of shape (2,)."""
-        return self._finish(*self._crops(key))
+    def batches(self, first_step: int, last_step: int):
+        """Batches for global steps ``first_step`` to ``last_step - 1``, in order.
 
-    def _crops(self, key):
+        For ``model.fit(..., steps_per_epoch=len(self))``. Keras feeds a
+        generator through ``tf.data`` with ``prefetch(AUTOTUNE)``, so the next
+        batches are prepared while the model trains; since each batch depends
+        only on its step, prefetching across an epoch boundary or resuming
+        cannot change it.
+        """
+        for step in range(first_step, last_step):
+            yield self.batch_at(step)
+
+    def batch(self, key):
+        """One batch for a stateless random key of shape (2,), at the current epoch's mixture."""
+        return self._finish(*self._crops(key, self.log_p))
+
+    def _crops(self, key, log_p):
         """The random draws for one batch, and its crops (before any turn)."""
         keys = tf.random.experimental.stateless_split(key, num=4)
-        v = tf.random.stateless_categorical(self.log_p, self.batch_size, keys[0],
+        v = tf.random.stateless_categorical(log_p, self.batch_size, keys[0],
                                             dtype=tf.int32)[0]
         u = tf.random.stateless_uniform([self.batch_size, 3], keys[1])
         if self.table is None:

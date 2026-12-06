@@ -196,8 +196,12 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                  best_model=predictor),
     ]
     if first_epoch < tr["epochs"] and state.get("wait", 0) < patience:
-        model.fit(train_data, epochs=tr["epochs"], initial_epoch=first_epoch,
+        # Batches by global step (pipeline.CropSampler.batches); Keras prefetches them.
+        steps = len(train_data)
+        batches = train_data.batches(first_epoch * steps, tr["epochs"] * steps)
+        model.fit(batches, steps_per_epoch=steps, epochs=tr["epochs"], initial_epoch=first_epoch,
                   callbacks=callbacks, verbose=2)
+        batches.close()
     else:
         print("training already finished")
 
