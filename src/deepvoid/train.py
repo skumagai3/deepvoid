@@ -76,6 +76,7 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
     elif (out / "state.json").exists():
         raise FileExistsError(f"{out} already has a run; use a new name or resume: true")
     save_config(cfg, out / "config.yaml")
+    record_environment(out)
 
     keras.utils.set_random_seed(cfg["seed"])
     if tr["mixed_precision"]:
@@ -398,6 +399,44 @@ def _figure(out, rows, suffix, box_size, where):
         save_and_display(fig, out / f"test_figure{suffix}.png")
     except Exception as err:                      # noqa: BLE001
         print(f"could not draw the test figure: {err}")
+
+
+def environment() -> dict:
+    """The machine a run is on: GPU model(s), library versions, time (UTC)."""
+    import datetime
+    import platform
+
+    import tensorflow as tf
+
+    gpus = []
+    for device in tf.config.list_physical_devices("GPU"):
+        try:
+            gpus.append(tf.config.experimental.get_device_details(device).get("device_name", device.name))
+        except Exception:       # no details on some platforms
+            gpus.append(device.name)
+    try:
+        from importlib.metadata import version
+        deepvoid_version = version("deepvoid")
+    except Exception:
+        deepvoid_version = None
+    return {"started": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+            "gpu": gpus, "python": platform.python_version(), "tensorflow": tf.__version__,
+            "keras": keras.__version__, "deepvoid": deepvoid_version}
+
+
+def record_environment(out: Path) -> dict:
+    """Append this session's :func:`environment` to ``env.json`` in the run folder.
+
+    A list, one entry per session: a run resumed on another machine keeps
+    the record of each.
+    """
+    path = out / "env.json"
+    sessions = json.loads(path.read_text()) if path.exists() else []
+    entry = environment()
+    sessions.append(entry)
+    path.write_text(json.dumps(sessions, indent=1))
+    print(f"GPU: {', '.join(entry['gpu']) or 'none'}")
+    return entry
 
 
 def _periodic(catalog, name) -> bool:

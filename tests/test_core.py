@@ -1,5 +1,6 @@
 """Tests for the NumPy parts of the package (no TensorFlow needed)."""
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -1259,3 +1260,15 @@ def test_packaged_bolshoi_is_624():
         assert cat.info(name)["crop"] == 624
     assert "crop" not in cat.info("bolshoi/n640-padded/dm")
     assert cat.info("bolshoi/mask")["box_size"] == 250.0
+
+
+def test_run_folder_records_the_environment(tmp_path):
+    """env.json gets one entry per session (a resumed run on another GPU keeps both)."""
+    pytest.importorskip("tensorflow")
+    from deepvoid.train import record_environment
+    first = record_environment(tmp_path)
+    record_environment(tmp_path)
+    sessions = json.loads((tmp_path / "env.json").read_text())
+    assert len(sessions) == 2 and sessions[0] == first
+    assert {"started", "gpu", "python", "tensorflow", "keras", "deepvoid"} <= set(first)
+    assert isinstance(first["gpu"], list)
