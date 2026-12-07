@@ -312,7 +312,11 @@ boundary plane are left out, and those within `buffer` cells of the far
 faces x = n and y = n, which the periodic box joins to the wedges along the
 near faces. Training crops lie entirely inside the training wedge, also in a
 shifted view, whose wedge is rolled with its labels. Needs
-`data.line_of_sight` with the observer at [0, 0, 0].
+`data.line_of_sight` with the observer at [0, 0, 0]. With `layout: middle`,
+`train_fraction` < 1 keeps that share of each training side's area, the part
+next to validation or test (0.5 with 0.66 / 0.17 / 0.17: 18.3 to 33.4 and
+56.6 to 71.7 degrees), for data-limit tests; validation and test do not
+change.
 
 **Where the training data lives (`training.data_device`).** The sampler
 stacks all inputs (float16) and labels into one array. With `auto` (default)

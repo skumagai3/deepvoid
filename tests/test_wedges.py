@@ -124,12 +124,16 @@ def test_config_checks_for_wedges():
                                   "split": {"method": "wedges"}}}
     assert load_config(base)["data"]["split"]["method"] == "wedges"
     assert load_config(base)["data"]["split"]["layout"] == "middle"
+    half = {**base, "data": {**base["data"], "split": {"method": "wedges", "train_fraction": 0.5}}}
+    assert load_config(half)["data"]["split"]["train_fraction"] == 0.5
     plain = load_config({"name": "a", "data": {"inputs": ["x"], "labels": "y"}})
     assert plain["data"]["split"]["method"] == "slabs"
     for change, msg in [({"split": {"method": "cones"}}, "slabs' or 'wedges"),
                         ({"line_of_sight": None}, "needs data.line_of_sight"),
                         ({"line_of_sight": {"observer": [10, 0, 0]}}, "corner"),
-                        ({"split": {"method": "wedges", "train_fraction": 0.5}}, "slabs only"),
+                        ({"split": {"method": "wedges", "layout": "edges", "train_fraction": 0.5}},
+                         "needs layout 'middle'"),
+                        ({"split": {"method": "wedges", "train_fraction": 0.0}}, r"in \(0, 1\]"),
                         ({"split": {"method": "wedges", "layout": "diagonal"}}, "'middle' or 'edges'"),
                         ({"split": {"method": "slabs", "layout": "middle"}}, "wedges only")]:
         cfg = {**base, "data": {**base["data"], **change}}
@@ -152,3 +156,23 @@ def test_sampler_crops_stay_inside_the_wedge_in_each_view():
     for i in range(len(s)):
         _, y = s[i]
         assert (np.asarray(y) == 1).all()
+
+
+def test_wedge_train_fraction_keeps_the_part_next_to_validation_and_test():
+    n = 256
+    full = wedge_split(n, (0.66, 0.17, 0.17), buffer=0)
+    half = make_split(n, {"method": "wedges", "layout": "middle", "fractions": [0.66, 0.17, 0.17],
+                          "buffer": 0, "train_fraction": 0.5})
+    assert half["val"] == full["val"] and half["test"] == full["test"]
+    a_full, a_half = full["train"].mask2d(), half["train"].mask2d()
+    assert not (a_half & ~a_full).any()                      # a subset of the full training part
+    assert abs(a_half.sum() / a_full.sum() - 0.5) < 0.01
+    assert not (a_half & (half["val"].mask2d() | half["test"].mask2d())).any()
+    # the kept part touches validation and test, the dropped part lies along the faces
+    phi = np.degrees(np.arctan2(*np.meshgrid(np.arange(n), np.arange(n), indexing="ij")[::-1]))
+    assert phi[a_half].min() > 15 and phi[a_half].max() < 75
+    assert abs(half["train"].keep_min - 18.3) < 0.1 and abs(half["train"].keep_max - 71.7) < 0.1
+    assert len(half["train"].crop_origin_table(32)) > 0
+    assert load_split(split_to_dict(half)) == half
+    with pytest.raises(ValueError, match="layout 'middle'"):
+        wedge_split(n, layout="edges", train_fraction=0.5)

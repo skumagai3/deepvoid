@@ -189,8 +189,9 @@ def check_split(cfg: dict) -> None:
     """Validate ``data.split.method``: "slabs", or "wedges" (``layout`` "middle" or "edges").
 
     Wedges are cut by azimuth around the z axis through the observer, so they
-    need ``data.line_of_sight`` with the observer at (0, 0, 0); the slab
-    options ``axis`` and ``train_fraction`` do not apply to them.
+    need ``data.line_of_sight`` with the observer at (0, 0, 0); ``axis`` does
+    not apply to them, and ``train_fraction`` < 1 needs layout "middle"
+    (``split.wedge_split``).
     """
     split = cfg["data"]["split"]
     method = split.setdefault("method", "slabs")
@@ -209,8 +210,11 @@ def check_split(cfg: dict) -> None:
         raise ValueError("data.split.method: wedges needs data.line_of_sight (radial views)")
     if [float(o) for o in los.get("observer", (0, 0, 0))] != [0.0, 0.0, 0.0]:
         raise ValueError("data.split.method: wedges needs the observer at the corner [0, 0, 0]")
-    if float(split.get("train_fraction", 1.0)) != 1.0:
-        raise ValueError("data.split.train_fraction applies to slabs only")
+    f = float(split.get("train_fraction", 1.0))
+    if not 0 < f <= 1:
+        raise ValueError("data.split.train_fraction must be in (0, 1]")
+    if f < 1 and split["layout"] != "middle":
+        raise ValueError("data.split.train_fraction < 1 with wedges needs layout 'middle'")
     if cfg["data"]["subcubes"] is not None:
         raise ValueError("data.split.method: wedges does not work with data.subcubes")
 

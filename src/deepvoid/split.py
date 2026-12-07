@@ -20,6 +20,11 @@ spans all heights z. Two layouts:
         validation  phi_1 <= phi < 45
         test        45 <= phi < phi_2
 
+    With ``train_fraction`` < 1, training keeps only keep_min <= phi < phi_1
+    and phi_2 <= phi <= keep_max, the share ``train_fraction`` of each side's
+    area next to validation or test (a data-limit test; validation and test
+    unchanged).
+
     layout "edges" (validation and test along the faces)
         validation  0 <= phi < phi_1     (along the y = 0 face)
         training    phi_1 <= phi < phi_2
@@ -130,7 +135,10 @@ class Wedge:
     ``phi_min`` or phi >= ``phi_max``: the training part of the "middle"
     layout). So grid points exactly on a boundary go to training, except on
     the diagonal between validation and test, which they share by alternating
-    (module docstring). Gaps as in the module docstring.
+    (module docstring). Gaps as in the module docstring. ``keep_min`` and
+    ``keep_max`` (degrees) further limit an ``outside`` wedge to
+    ``keep_min`` <= phi <= ``keep_max``: a smaller training part
+    (``wedge_split(train_fraction=...)``).
     ``n`` is the grid the split was made on; :meth:`mask` scales to other
     grids (for example finer label grids). A grid point i sits at i cells
     from the observer along each axis.
@@ -144,6 +152,8 @@ class Wedge:
     kind: str = "wedge"
     outside: bool = False
     closed: bool = False
+    keep_min: float = 0.0
+    keep_max: float = 90.0
 
     def mask2d(self, n: int | None = None) -> np.ndarray:
         """Boolean (n, n) array over (x, y): the wedge's footprint (it spans all z)."""
@@ -154,6 +164,8 @@ class Wedge:
         eps = 1e-9                                   # degrees: grid points on a plane, despite rounding
         if self.outside:
             inside = (phi <= self.phi_min + eps) | (phi >= self.phi_max - eps)
+            if self.keep_min > 0 or self.keep_max < 90:
+                inside &= (phi >= self.keep_min - eps) & (phi <= self.keep_max + eps)
         else:
             closed_lo, closed_hi = self.closed or self.phi_min == 0, self.closed or self.phi_max == 90
             lo = phi >= self.phi_min - eps if closed_lo else phi > self.phi_min + eps
@@ -210,11 +222,20 @@ class Wedge:
 
 
 def wedge_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15),
-                buffer: int = 16, layout: str = "middle") -> dict[str, Wedge]:
+                buffer: int = 16, layout: str = "middle",
+                train_fraction: float = 1.0) -> dict[str, Wedge]:
     """Training, validation and test wedges around the corner observer (module docstring).
 
     ``fractions`` are shares of the box before the gaps are taken out.
+    ``train_fraction`` < 1 (layout "middle" only) keeps that share of each
+    training side's area, the part next to validation or test, and drops the
+    part along the box face (y = 0 below, x = 0 above). Validation and test
+    do not change, so the scores compare directly with the full split.
     """
+    if not 0 < train_fraction <= 1:
+        raise ValueError("train_fraction must be in (0, 1]")
+    if train_fraction < 1 and layout != "middle":
+        raise ValueError("train_fraction < 1 needs wedge layout 'middle'")
     if not np.isclose(sum(fractions), 1.0):
         raise ValueError("fractions must sum to 1")
     _, f_val, f_test = fractions
@@ -229,7 +250,12 @@ def wedge_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15
     if layout == "middle":
         phi_1 = math.degrees(math.atan(1 - 2 * f_val))
         phi_2 = 90 - math.degrees(math.atan(1 - 2 * f_test))
-        return {"train": Wedge("train", phi_1, phi_2, buffer, n, outside=True),
+        # area of the square below azimuth phi (<= 45 deg) is tan(phi) / 2: keep the share
+        # train_fraction of each side, next to validation (below) or test (above)
+        keep_min = math.degrees(math.atan((1 - train_fraction) * math.tan(math.radians(phi_1))))
+        keep_max = 90 - math.degrees(math.atan((1 - train_fraction) * math.tan(math.radians(90 - phi_2))))
+        return {"train": Wedge("train", phi_1, phi_2, buffer, n, outside=True,
+                               keep_min=keep_min, keep_max=keep_max),
                 "val": Wedge("val", phi_1, 45.0, buffer, n),
                 "test": Wedge("test", 45.0, phi_2, buffer, n)}
     raise ValueError("wedge layout must be 'middle' or 'edges'")
@@ -238,7 +264,8 @@ def wedge_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15
 def make_split(n: int, split: dict) -> dict:
     """The regions for a config's ``data.split`` (``method``: "slabs" or "wedges")."""
     if split.get("method", "slabs") == "wedges":
-        return wedge_split(n, split["fractions"], split["buffer"], split.get("layout") or "middle")
+        return wedge_split(n, split["fractions"], split["buffer"], split.get("layout") or "middle",
+                           float(split.get("train_fraction", 1.0)))
     return slab_split(n, **split)
 
 
