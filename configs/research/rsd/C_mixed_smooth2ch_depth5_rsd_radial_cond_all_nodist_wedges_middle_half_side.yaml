@@ -1,0 +1,33 @@
+# Data-limit test for C_mixed_smooth2ch_depth5_rsd_radial_cond_all_nodist_wedges_middle,
+# wedge-shaped version: identical except that training uses only the training side
+# next to the validation wedge (azimuth 0-33.4 degrees); the side next to the test
+# wedge (56.6-90) is dropped. Half the training volume; 96^3 crops reach 29% of the
+# box against 58.5%. Validation and test wedges unchanged. The test wedge has no
+# training next to it in this run (the adjacency check in notebook 26 found no
+# consistent effect of adjacency). Pair: ..._half_layers.
+
+name: subhalo_C_mixed_smooth2ch_depth5_rsd_radial_cond_all_nodist_wedges_middle_half_side
+output: /content/drive/MyDrive/deepvoid_runs
+seed: 12
+
+data:
+  inputs: [tng300-3/subhalos/L3/rsd-radial, tng300-3/subhalos/L5/rsd-radial,
+           tng300-3/subhalos/L7/rsd-radial, tng300-3/subhalos/L10/rsd-radial,
+           tng300-3/subhalos/L3/rsd-radial-shift, tng300-3/subhalos/L5/rsd-radial-shift,
+           tng300-3/subhalos/L7/rsd-radial-shift, tng300-3/subhalos/L10/rsd-radial-shift]
+  labels: tng300-3/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0, train_part: one_side}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+
+model:
+  depth: 5
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  epochs: 120
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss: {name: scce, class_weights: auto}
+  early_stopping: {monitor: val_mcc, patience: 15, min_delta: 0.002}

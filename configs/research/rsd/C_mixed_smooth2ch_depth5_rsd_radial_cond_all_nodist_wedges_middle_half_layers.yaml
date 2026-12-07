@@ -1,12 +1,10 @@
-# Data-limit test for C_mixed_smooth2ch_depth5_rsd_radial_cond_all_nodist_wedges_middle:
-# identical except that training keeps half of each training side's area, the half
-# next to the validation and test wedges (azimuth 18.3-33.4 and 56.6-71.7 degrees);
-# the halves along the box faces y = 0 and x = 0 are dropped. Validation and test
-# wedges unchanged, so scores compare directly with the full run. Dropping the
-# face halves also removes most training voxels near the x = 0 and y = 0 faces,
-# so this changes edge content as well as volume.
+# Data-limit test for C_mixed_smooth2ch_depth5_rsd_radial_cond_all_nodist_wedges_middle,
+# layer version: identical except that training keeps both sides but only the z
+# layers 0-127 and 256-383 (z_layer 128 cells). Same azimuths and distances from the
+# observer as the full run, half the training volume; 96^3 crops reach 29% of the box
+# against 58.5%. Validation and test wedges unchanged. Pair: ..._half_side.
 
-name: subhalo_C_mixed_smooth2ch_depth5_rsd_radial_cond_all_nodist_wedges_middle_half
+name: subhalo_C_mixed_smooth2ch_depth5_rsd_radial_cond_all_nodist_wedges_middle_half_layers
 output: /content/drive/MyDrive/deepvoid_runs
 seed: 12
 
@@ -17,7 +15,7 @@ data:
            tng300-3/subhalos/L7/rsd-radial-shift, tng300-3/subhalos/L10/rsd-radial-shift]
   labels: tng300-3/mask
   smoothing: {sigma_spacing: 0.5, keep_raw: true}
-  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0, train_fraction: 0.5}
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0, train_part: z_layers, z_layer: 128}
   line_of_sight: {observer: [0, 0, 0], distance: false}
 
 model:

@@ -33,16 +33,19 @@ data:
   # picks the best epoch; the test slab is used once, for the final scores.
   # For radial views with the observer at the corner, method: wedges cuts the
   # box by azimuth around the z axis through the observer instead, so each part
-  # runs from the observer to the far side (see deepvoid/split.py); axis then
-  # does not apply, and train_fraction < 1 keeps the part of each training side
-  # next to validation and test (layout middle only).
+  # runs from the observer to the far side (see deepvoid/split.py); axis and
+  # train_fraction then do not apply, and train_part keeps about half of the
+  # training part (one_side: the side next to validation; z_layers: both
+  # sides, alternate layers in z), with validation and test unchanged.
   split:
     method: slabs                  # slabs or wedges
     layout: null                   # wedges: middle (default) or edges
     fractions: [0.7, 0.15, 0.15]   # train, validation, test shares of the usable cells
     buffer: 16                     # cells between slabs
     axis: 0                        # slabs are cut along x
-    train_fraction: 1.0            # < 1: train on part of the training slab (or wedges) only
+    train_fraction: 1.0            # slabs, < 1: train on the first part of the training slab only
+    train_part: null               # wedges, layout middle: one_side or z_layers (data-limit tests)
+    z_layer: 128                   # z_layers: cells per layer; alternate layers kept, from z = 0
 
   # ----------------------------------------------------------- input channels
   # Sparse tracers leave most cells empty (99.95% at spacing 10 on a 512^3

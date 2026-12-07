@@ -20,10 +20,11 @@ spans all heights z. Two layouts:
         validation  phi_1 <= phi < 45
         test        45 <= phi < phi_2
 
-    With ``train_fraction`` < 1, training keeps only keep_min <= phi < phi_1
-    and phi_2 <= phi <= keep_max, the share ``train_fraction`` of each side's
-    area next to validation or test (a data-limit test; validation and test
-    unchanged).
+    Data-limit tests (``train_part``, layout "middle" only; validation and
+    test unchanged): "one_side" trains on the side next to validation only
+    (0 <= phi < phi_1); "z_layers" keeps both sides but only alternate layers
+    of ``z_layer`` cells in z (z = 0 to z_layer - 1, 2 z_layer to
+    3 z_layer - 1, ...). Each keeps about half the training volume.
 
     layout "edges" (validation and test along the faces)
         validation  0 <= phi < phi_1     (along the y = 0 face)
@@ -91,7 +92,8 @@ class Region:
 
 def slab_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15),
                buffer: int = 16, axis: int = 0, train_fraction: float = 1.0,
-               method: str = "slabs", layout: str | None = None) -> dict[str, Region]:
+               method: str = "slabs", layout: str | None = None,
+               train_part: str | None = None, z_layer: int = 128) -> dict[str, Region]:
     """Split an n-cell axis into train, val and test slabs with buffers.
 
     ``buffer`` (in cells) should be at least the receptive-field half-width
@@ -103,10 +105,11 @@ def slab_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15)
     test slabs stay exactly where they are, so runs with less training data
     score on the same regions (data-limit tests).
 
-    ``method`` and ``layout`` are accepted so a config's whole ``data.split``
-    can be passed; for ``"wedges"`` use :func:`make_split`.
+    ``method``, ``layout``, ``train_part`` and ``z_layer`` are accepted so a
+    config's whole ``data.split`` can be passed; for ``"wedges"`` use
+    :func:`make_split`.
     """
-    if method != "slabs" or layout is not None:
+    if method != "slabs" or layout is not None or train_part is not None:
         raise ValueError(f"slab_split makes slabs; for method {method!r} use make_split")
     if not np.isclose(sum(fractions), 1.0):
         raise ValueError("fractions must sum to 1")
@@ -137,8 +140,9 @@ class Wedge:
     the diagonal between validation and test, which they share by alternating
     (module docstring). Gaps as in the module docstring. ``keep_min`` and
     ``keep_max`` (degrees) further limit an ``outside`` wedge to
-    ``keep_min`` <= phi <= ``keep_max``: a smaller training part
-    (``wedge_split(train_fraction=...)``).
+    ``keep_min`` <= phi <= ``keep_max``, and ``z_layer`` > 0 limits a wedge
+    to alternate layers of that many cells in z, starting with a kept layer
+    at z = 0: smaller training parts (``wedge_split(train_part=...)``).
     ``n`` is the grid the split was made on; :meth:`mask` scales to other
     grids (for example finer label grids). A grid point i sits at i cells
     from the observer along each axis.
@@ -154,6 +158,7 @@ class Wedge:
     closed: bool = False
     keep_min: float = 0.0
     keep_max: float = 90.0
+    z_layer: int = 0
 
     def mask2d(self, n: int | None = None) -> np.ndarray:
         """Boolean (n, n) array over (x, y): the wedge's footprint (it spans all z)."""
@@ -184,6 +189,16 @@ class Wedge:
         far = self.n - self.buffer
         return inside & (x < far) & (y < far)
 
+    def z_keep(self, n: int | None = None, shift: int = 0) -> np.ndarray:
+        """Boolean (n,) array over z: the layers the wedge keeps (all, without ``z_layer``),
+        rolled by ``shift`` cells as a shifted view's labels are."""
+        n = self.n if n is None else n
+        if not self.z_layer:
+            return np.ones(n, bool)
+        c = np.arange(n) * (self.n / n)            # positions in cells of the split grid
+        keep = np.floor(c / self.z_layer + 1e-9).astype(int) % 2 == 0
+        return np.roll(keep, int(shift)) if shift else keep
+
     def mask(self, n: int | None = None, shift=(0, 0, 0)) -> np.ndarray:
         """Boolean (n, n, n) array that is True inside the wedge.
 
@@ -195,14 +210,27 @@ class Wedge:
         m2 = self.mask2d(n)
         if shift[0] or shift[1]:
             m2 = np.roll(m2, (int(shift[0]), int(shift[1])), axis=(0, 1))
+        if self.z_layer:
+            return m2[:, :, None] & self.z_keep(n, shift[2])[None, None, :]
         return np.broadcast_to(m2[:, :, None], (n, n, n))
+
+    def z_origins(self, crop: int, n: int | None = None, shift: int = 0) -> np.ndarray:
+        """z origins of crops that lie entirely inside the kept z layers (all of 0 .. n - crop
+        without ``z_layer``). Crops never cross the box faces."""
+        n = self.n if n is None else n
+        keep = self.z_keep(n, shift)
+        c = np.concatenate([[0], np.cumsum(keep)])
+        z = np.flatnonzero(c[crop:] - c[:-crop] == crop).astype(np.int32)
+        if len(z) == 0:
+            raise ValueError(f"no {crop}-cell crop fits inside a z layer of the {self.name!r} wedge")
+        return z
 
     def crop_origin_table(self, crop: int, n: int | None = None,
                           shift=(0, 0, 0)) -> np.ndarray:
         """(M, 2) array of (x, y) origins of crops that lie entirely inside the wedge.
 
-        Any z origin from 0 to n - crop goes with them, since the wedge spans
-        all z. Crops never cross the box faces.
+        Any z origin from :meth:`z_origins` goes with them (0 to n - crop
+        unless ``z_layer`` is set). Crops never cross the box faces.
         """
         n = self.n if n is None else n
         m2 = self.mask2d(n)
@@ -223,19 +251,22 @@ class Wedge:
 
 def wedge_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15),
                 buffer: int = 16, layout: str = "middle",
-                train_fraction: float = 1.0) -> dict[str, Wedge]:
+                train_part: str | None = None, z_layer: int = 128) -> dict[str, Wedge]:
     """Training, validation and test wedges around the corner observer (module docstring).
 
     ``fractions`` are shares of the box before the gaps are taken out.
-    ``train_fraction`` < 1 (layout "middle" only) keeps that share of each
-    training side's area, the part next to validation or test, and drops the
-    part along the box face (y = 0 below, x = 0 above). Validation and test
-    do not change, so the scores compare directly with the full split.
+    ``train_part`` (layout "middle" only): None (all of the training part),
+    "one_side" (only the side next to validation, 0 <= phi < phi_1) or
+    "z_layers" (both sides, alternate layers of ``z_layer`` cells in z).
+    Validation and test do not change, so the scores compare directly with
+    the full split.
     """
-    if not 0 < train_fraction <= 1:
-        raise ValueError("train_fraction must be in (0, 1]")
-    if train_fraction < 1 and layout != "middle":
-        raise ValueError("train_fraction < 1 needs wedge layout 'middle'")
+    if train_part not in (None, "one_side", "z_layers"):
+        raise ValueError("train_part must be None, 'one_side' or 'z_layers'")
+    if train_part is not None and layout != "middle":
+        raise ValueError("train_part needs wedge layout 'middle'")
+    if train_part == "z_layers" and not 0 < z_layer < n:
+        raise ValueError("z_layer must be between 0 and n cells")
     if not np.isclose(sum(fractions), 1.0):
         raise ValueError("fractions must sum to 1")
     _, f_val, f_test = fractions
@@ -250,12 +281,8 @@ def wedge_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15
     if layout == "middle":
         phi_1 = math.degrees(math.atan(1 - 2 * f_val))
         phi_2 = 90 - math.degrees(math.atan(1 - 2 * f_test))
-        # area of the square below azimuth phi (<= 45 deg) is tan(phi) / 2: keep the share
-        # train_fraction of each side, next to validation (below) or test (above)
-        keep_min = math.degrees(math.atan((1 - train_fraction) * math.tan(math.radians(phi_1))))
-        keep_max = 90 - math.degrees(math.atan((1 - train_fraction) * math.tan(math.radians(90 - phi_2))))
-        return {"train": Wedge("train", phi_1, phi_2, buffer, n, outside=True,
-                               keep_min=keep_min, keep_max=keep_max),
+        part = {"one_side": {"keep_max": phi_1}, "z_layers": {"z_layer": int(z_layer)}}.get(train_part, {})
+        return {"train": Wedge("train", phi_1, phi_2, buffer, n, outside=True, **part),
                 "val": Wedge("val", phi_1, 45.0, buffer, n),
                 "test": Wedge("test", 45.0, phi_2, buffer, n)}
     raise ValueError("wedge layout must be 'middle' or 'edges'")
@@ -265,7 +292,7 @@ def make_split(n: int, split: dict) -> dict:
     """The regions for a config's ``data.split`` (``method``: "slabs" or "wedges")."""
     if split.get("method", "slabs") == "wedges":
         return wedge_split(n, split["fractions"], split["buffer"], split.get("layout") or "middle",
-                           float(split.get("train_fraction", 1.0)))
+                           split.get("train_part"), int(split.get("z_layer") or 128))
     return slab_split(n, **split)
 
 

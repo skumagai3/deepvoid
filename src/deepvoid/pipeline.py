@@ -151,7 +151,12 @@ class CropSampler(keras.utils.PyDataset):
             self.table = tf.constant(np.concatenate(tables), tf.int32)
             self.table_start = tf.constant(np.cumsum([0] + [len(t) for t in tables[:-1]]), tf.int32)
             self.table_count = tf.constant([len(t) for t in tables], tf.int32)
-            self.z_count = n - crop + 1
+            # z origins per input: all of 0 .. n - crop, or only inside the kept z layers
+            z_tables = [region.z_origins(crop, n, int(sh[2])) if hasattr(region, "z_origins")
+                        else np.arange(n - crop + 1, dtype=np.int32) for sh in shifts]
+            self.z_table = tf.constant(np.concatenate(z_tables), tf.int32)
+            self.z_start = tf.constant(np.cumsum([0] + [len(t) for t in z_tables[:-1]]), tf.int32)
+            self.z_count = tf.constant([len(t) for t in z_tables], tf.int32)
         else:
             ranges = region.crop_origins(crop, n)
             self.low = tf.constant([r.start for r in ranges], tf.int32)
@@ -227,7 +232,10 @@ class CropSampler(keras.utils.PyDataset):
             count = tf.gather(self.table_count, v)
             row = tf.gather(self.table_start, v) + tf.minimum(
                 tf.cast(u[:, 0] * tf.cast(count, tf.float32), tf.int32), count - 1)
-            z = tf.minimum(tf.cast(u[:, 2] * self.z_count, tf.int32), self.z_count - 1)
+            z_count = tf.gather(self.z_count, v)
+            z_row = tf.gather(self.z_start, v) + tf.minimum(
+                tf.cast(u[:, 2] * tf.cast(z_count, tf.float32), tf.int32), z_count - 1)
+            z = tf.gather(self.z_table, z_row)
             origins = tf.concat([tf.gather(self.table, row), z[:, None]], axis=1)
         x = _gather_crops(self.x, v, origins, self.offsets)
         y = _gather_crops(self.y, tf.gather(self.label_of, v), origins, self.offsets)

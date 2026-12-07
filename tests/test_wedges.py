@@ -124,16 +124,18 @@ def test_config_checks_for_wedges():
                                   "split": {"method": "wedges"}}}
     assert load_config(base)["data"]["split"]["method"] == "wedges"
     assert load_config(base)["data"]["split"]["layout"] == "middle"
-    half = {**base, "data": {**base["data"], "split": {"method": "wedges", "train_fraction": 0.5}}}
-    assert load_config(half)["data"]["split"]["train_fraction"] == 0.5
+    half = {**base, "data": {**base["data"], "split": {"method": "wedges", "train_part": "z_layers"}}}
+    assert load_config(half)["data"]["split"]["z_layer"] == 128
     plain = load_config({"name": "a", "data": {"inputs": ["x"], "labels": "y"}})
     assert plain["data"]["split"]["method"] == "slabs"
     for change, msg in [({"split": {"method": "cones"}}, "slabs' or 'wedges"),
                         ({"line_of_sight": None}, "needs data.line_of_sight"),
                         ({"line_of_sight": {"observer": [10, 0, 0]}}, "corner"),
-                        ({"split": {"method": "wedges", "layout": "edges", "train_fraction": 0.5}},
+                        ({"split": {"method": "wedges", "train_fraction": 0.5}}, "slabs only"),
+                        ({"split": {"method": "wedges", "layout": "edges", "train_part": "one_side"}},
                          "needs layout 'middle'"),
-                        ({"split": {"method": "wedges", "train_fraction": 0.0}}, r"in \(0, 1\]"),
+                        ({"split": {"method": "wedges", "train_part": "z_layers", "z_layer": 32}},
+                         "at least training.crop"),
                         ({"split": {"method": "wedges", "layout": "diagonal"}}, "'middle' or 'edges'"),
                         ({"split": {"method": "slabs", "layout": "middle"}}, "wedges only")]:
         cfg = {**base, "data": {**base["data"], **change}}
@@ -158,21 +160,55 @@ def test_sampler_crops_stay_inside_the_wedge_in_each_view():
         assert (np.asarray(y) == 1).all()
 
 
-def test_wedge_train_fraction_keeps_the_part_next_to_validation_and_test():
+@pytest.mark.parametrize("part", ["one_side", "z_layers"])
+def test_wedge_train_parts_keep_half_and_leave_validation_and_test(part):
     n = 256
     full = wedge_split(n, (0.66, 0.17, 0.17), buffer=0)
     half = make_split(n, {"method": "wedges", "layout": "middle", "fractions": [0.66, 0.17, 0.17],
-                          "buffer": 0, "train_fraction": 0.5})
+                          "buffer": 0, "train_part": part, "z_layer": 64})
     assert half["val"] == full["val"] and half["test"] == full["test"]
-    a_full, a_half = full["train"].mask2d(), half["train"].mask2d()
-    assert not (a_half & ~a_full).any()                      # a subset of the full training part
-    assert abs(a_half.sum() / a_full.sum() - 0.5) < 0.01
-    assert not (a_half & (half["val"].mask2d() | half["test"].mask2d())).any()
-    # the kept part touches validation and test, the dropped part lies along the faces
+    m_full, m_half = full["train"].mask(), half["train"].mask()
+    assert not (m_half & ~m_full).any()                      # a subset of the full training part
+    assert abs(m_half.sum() / m_full.sum() - 0.5) < 0.01
     phi = np.degrees(np.arctan2(*np.meshgrid(np.arange(n), np.arange(n), indexing="ij")[::-1]))
-    assert phi[a_half].min() > 15 and phi[a_half].max() < 75
-    assert abs(half["train"].keep_min - 18.3) < 0.1 and abs(half["train"].keep_max - 71.7) < 0.1
-    assert len(half["train"].crop_origin_table(32)) > 0
+    if part == "one_side":                                   # the side next to validation only
+        assert phi[half["train"].mask2d()].max() <= full["val"].phi_min + 1e-6
+    else:                                                    # both sides, alternate z layers
+        assert (half["train"].mask2d() == full["train"].mask2d()).all()
+        assert m_half[..., :64].any() and not m_half[..., 64:128].any() and m_half[..., 128:192].any()
     assert load_split(split_to_dict(half)) == half
+
+
+def test_wedge_z_origins_are_exactly_the_crops_inside_the_layers():
+    w = wedge_split(64, buffer=0, train_part="z_layers", z_layer=16)["train"]
+    for shift in (0, 8, 32):
+        keep = w.z_keep(64, shift)
+        brute = [z for z in range(64 - 8 + 1) if keep[z:z + 8].all()]
+        assert w.z_origins(8, 64, shift).tolist() == brute
+    assert w.z_origins(8, 128).tolist()[:2] == [0, 1]       # scales to a finer grid (layers of 32)
+    assert wedge_split(64, buffer=0)["train"].z_origins(8).tolist() == list(range(57))
+    with pytest.raises(ValueError, match="z layer"):
+        w.z_origins(20, 64)
+
+
+def test_wedge_train_part_checks():
     with pytest.raises(ValueError, match="layout 'middle'"):
-        wedge_split(n, layout="edges", train_fraction=0.5)
+        wedge_split(64, layout="edges", train_part="one_side")
+    with pytest.raises(ValueError, match="train_part must be"):
+        wedge_split(64, train_part="half")
+
+
+def test_sampler_crops_stay_inside_the_z_layers_in_each_view():
+    pytest.importorskip("tensorflow")
+    from deepvoid.pipeline import CropSampler
+    n, crop, shift = 48, 8, (0, 24, 12)
+    w = wedge_split(n, buffer=2, train_part="z_layers", z_layer=12)["train"]
+    inside = w.mask(n).astype(np.uint8)
+    rolled = w.mask(n, shift).astype(np.uint8)
+    assert (rolled == np.roll(inside, shift, axis=(0, 1, 2))).all()
+    x = np.zeros((n, n, n, 1), np.float32)
+    s = CropSampler([x, x], [inside, rolled], w, crop=crop, batch_size=8, steps_per_epoch=20,
+                    rotate=True, seed=0, shifts=[(0, 0, 0), shift])
+    for i in range(len(s)):
+        _, y = s[i]
+        assert (np.asarray(y) == 1).all()

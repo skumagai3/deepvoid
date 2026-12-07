@@ -25,9 +25,11 @@ DEFAULTS: dict[str, Any] = {
         "labels": None,
         # method "slabs" (default) or "wedges" (radial views, observer at the
         # corner; split.py), with layout "middle" (default) or "edges" for
-        # wedges. axis and train_fraction apply to slabs only.
+        # wedges. axis and train_fraction apply to slabs only; train_part ("one_side" or
+        # "z_layers", with z_layer cells per layer) to wedges only.
         "split": {"method": "slabs", "layout": None, "fractions": [0.7, 0.15, 0.15], "buffer": 16,
-                  "axis": 0, "train_fraction": 1.0},   # < 1: train on the first part of the training slab only
+                  "axis": 0, "train_fraction": 1.0,   # < 1: train on the first part of the training slab only
+                  "train_part": None, "z_layer": 128},
         "smoothing": None,
         "normalization": "log_standard",
         "subcubes": None,
@@ -189,8 +191,9 @@ def check_split(cfg: dict) -> None:
     """Validate ``data.split.method``: "slabs", or "wedges" (``layout`` "middle" or "edges").
 
     Wedges are cut by azimuth around the z axis through the observer, so they
-    need ``data.line_of_sight`` with the observer at (0, 0, 0); ``axis`` does
-    not apply to them, and ``train_fraction`` < 1 needs layout "middle"
+    need ``data.line_of_sight`` with the observer at (0, 0, 0); ``axis`` and
+    ``train_fraction`` do not apply to them. ``train_part`` ("one_side" or
+    "z_layers", with ``z_layer`` cells) needs layout "middle"
     (``split.wedge_split``).
     """
     split = cfg["data"]["split"]
@@ -200,6 +203,8 @@ def check_split(cfg: dict) -> None:
     if method == "slabs":
         if split.get("layout") is not None:
             raise ValueError("data.split.layout applies to wedges only")
+        if split.get("train_part") is not None:
+            raise ValueError("data.split.train_part applies to wedges only")
         return
     if split.get("layout") is None:
         split["layout"] = "middle"
@@ -210,11 +215,17 @@ def check_split(cfg: dict) -> None:
         raise ValueError("data.split.method: wedges needs data.line_of_sight (radial views)")
     if [float(o) for o in los.get("observer", (0, 0, 0))] != [0.0, 0.0, 0.0]:
         raise ValueError("data.split.method: wedges needs the observer at the corner [0, 0, 0]")
-    f = float(split.get("train_fraction", 1.0))
-    if not 0 < f <= 1:
-        raise ValueError("data.split.train_fraction must be in (0, 1]")
-    if f < 1 and split["layout"] != "middle":
-        raise ValueError("data.split.train_fraction < 1 with wedges needs layout 'middle'")
+    if float(split.get("train_fraction", 1.0)) != 1.0:
+        raise ValueError("data.split.train_fraction applies to slabs only (wedges: train_part)")
+    part = split.get("train_part")
+    if part not in (None, "one_side", "z_layers"):
+        raise ValueError("data.split.train_part must be null, 'one_side' or 'z_layers'")
+    if part is not None and split["layout"] != "middle":
+        raise ValueError("data.split.train_part needs layout 'middle'")
+    if part == "z_layers":
+        z_layer = int(split["z_layer"])
+        if z_layer < int(cfg["training"]["crop"]):
+            raise ValueError("data.split.z_layer must be at least training.crop cells")
     if cfg["data"]["subcubes"] is not None:
         raise ValueError("data.split.method: wedges does not work with data.subcubes")
 
