@@ -13,10 +13,13 @@ channels are relative to the observer, not to the crop:
   prediction time, so a value always means the same distance).
 
 Grid point (i, j, k) sits at (i, j, k) * cell, as in ``grid.cic``.
-Positions are measured from the observer modulo the box, in the octant
-x, y, z >= 0 seen from it (as ``observe.to_redshift_space_radial``), so a
-tile that wraps around the box gets the values of the voxels' stored
-positions. At the observer itself r_hat is 0.
+For an observer inside the box, positions are measured from the observer
+modulo the box, in the octant x, y, z >= 0 seen from it (as
+``observe.to_redshift_space_radial``), so a tile that wraps around the box
+gets the values of the voxels' stored positions. At the observer itself
+r_hat is 0. For an observer outside the box (``observe.outside_view``), the
+observer sees one copy of the box: positions are measured from it without
+wrapping.
 
 The TensorFlow version used for training crops is in ``pipeline.py``; this
 module is NumPy only.
@@ -35,14 +38,24 @@ import numpy as np
 N_CHANNELS = 4
 
 
+def observer_outside(observer, box_size: float) -> bool:
+    """Whether ``observer`` lies outside the box [0, box_size)^3."""
+    o = np.asarray(observer, dtype=np.float64)
+    return not bool(np.all((o >= 0) & (o < box_size)))
+
+
 def relative_positions(i, j, k, n: int, box_size: float, observer=(0.0, 0.0, 0.0)):
-    """Grid-point positions minus the observer, modulo the box, broadcast over i, j, k."""
+    """Grid-point positions minus the observer, broadcast over i, j, k.
+
+    Modulo the box for an observer inside it; without wrapping for an
+    observer outside it (module docstring).
+    """
     cell = box_size / n
     obs = np.asarray(observer, dtype=np.float64)
-    x = (np.asarray(i, np.float64) * cell - obs[0]) % box_size
-    y = (np.asarray(j, np.float64) * cell - obs[1]) % box_size
-    z = (np.asarray(k, np.float64) * cell - obs[2]) % box_size
-    return x, y, z
+    out = [np.asarray(a, np.float64) * cell - o for a, o in zip((i, j, k), obs)]
+    if not observer_outside(obs, box_size):
+        out = [a % box_size for a in out]
+    return tuple(out)
 
 
 def line_of_sight_channels(i, j, k, n: int, box_size: float, r_mean: float, r_std: float,
@@ -107,7 +120,8 @@ def face_distance_masks(n: int, box_size: float, edges, observer=(0.0, 0.0, 0.0)
     where the position relative to it wraps; with the observer at a corner,
     the box faces, which are the edges of the observed volume. Distance is
     to the nearest of them on either side (in a periodic box, a plane at
-    x = 0 is also the face at x = box size). ``edges`` are increasing
+    x = 0 is also the face at x = box size). For an observer outside the
+    box, the box faces themselves. ``edges`` are increasing
     distances in box units, starting at 0; the last band is open, e.g.
     ``(0, 10, 20)`` gives the bands "0-10", "10-20" and ">=20". A grid point
     at distance d is in [a, b) if a <= d < b.
@@ -116,6 +130,8 @@ def face_distance_masks(n: int, box_size: float, edges, observer=(0.0, 0.0, 0.0)
     if not edges or edges[0] != 0 or any(b <= a for a, b in zip(edges, edges[1:])):
         raise ValueError("edges must start at 0 and increase")
     idx = np.arange(n)
+    if observer_outside(observer, box_size):
+        observer = (0.0, 0.0, 0.0)     # the edges of its one copy of the box are the box faces
     per_axis = []
     for a in range(3):
         rel = relative_positions(idx, idx, idx, n, box_size, observer)[a]

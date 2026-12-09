@@ -489,6 +489,72 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     grid_shift_cells: [256, 256, 256]
+  # Observer outside the box, on the diagonal beyond the corner (0, 0, 0) at distance d
+  # (observe.diagonal_observer), seeing one copy of the box; scoring only (notebook 25 section 1c).
+  tng300-3/subhalos/L3/rsd-radial-out-150:
+    file: TNG/rsd/subhalos_L3_rsd_radial_out_150.npz
+    sim: tng300-3
+    field: density
+    tracer: subhalos
+    spacing: 3.0
+    rsd: radial
+    observer: [-86.60254037844388, -86.60254037844388, -86.60254037844388]
+  tng300-3/subhalos/L5/rsd-radial-out-150:
+    file: TNG/rsd/subhalos_L5_rsd_radial_out_150.npz
+    sim: tng300-3
+    field: density
+    tracer: subhalos
+    spacing: 5.0
+    rsd: radial
+    observer: [-86.60254037844388, -86.60254037844388, -86.60254037844388]
+  tng300-3/subhalos/L7/rsd-radial-out-150:
+    file: TNG/rsd/subhalos_L7_rsd_radial_out_150.npz
+    sim: tng300-3
+    field: density
+    tracer: subhalos
+    spacing: 7.0
+    rsd: radial
+    observer: [-86.60254037844388, -86.60254037844388, -86.60254037844388]
+  tng300-3/subhalos/L10/rsd-radial-out-150:
+    file: TNG/rsd/subhalos_L10_rsd_radial_out_150.npz
+    sim: tng300-3
+    field: density
+    tracer: subhalos
+    spacing: 10.0
+    rsd: radial
+    observer: [-86.60254037844388, -86.60254037844388, -86.60254037844388]
+  tng300-3/subhalos/L3/rsd-radial-out-450:
+    file: TNG/rsd/subhalos_L3_rsd_radial_out_450.npz
+    sim: tng300-3
+    field: density
+    tracer: subhalos
+    spacing: 3.0
+    rsd: radial
+    observer: [-259.8076211353316, -259.8076211353316, -259.8076211353316]
+  tng300-3/subhalos/L5/rsd-radial-out-450:
+    file: TNG/rsd/subhalos_L5_rsd_radial_out_450.npz
+    sim: tng300-3
+    field: density
+    tracer: subhalos
+    spacing: 5.0
+    rsd: radial
+    observer: [-259.8076211353316, -259.8076211353316, -259.8076211353316]
+  tng300-3/subhalos/L7/rsd-radial-out-450:
+    file: TNG/rsd/subhalos_L7_rsd_radial_out_450.npz
+    sim: tng300-3
+    field: density
+    tracer: subhalos
+    spacing: 7.0
+    rsd: radial
+    observer: [-259.8076211353316, -259.8076211353316, -259.8076211353316]
+  tng300-3/subhalos/L10/rsd-radial-out-450:
+    file: TNG/rsd/subhalos_L10_rsd_radial_out_450.npz
+    sim: tng300-3
+    field: density
+    tracer: subhalos
+    spacing: 10.0
+    rsd: radial
+    observer: [-259.8076211353316, -259.8076211353316, -259.8076211353316]
   # The same with y as the line of sight (notebook 13). Training and scoring
   # swap y and z (inputs and labels) so the line of sight lies along z; y is
   # across the x split, so no tracer moves between slabs.

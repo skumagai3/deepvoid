@@ -70,6 +70,7 @@ data:
   # channels (unit vector from the observer, standardized distance). See geometry.py.
   # {observer: [0, 0, 0], channels: false} trains on the same inputs without them;
   # distance: false keeps the three unit-vector channels and drops the distance.
+  # An observer outside the box (negative coordinates) is refused: scoring only.
   line_of_sight: null
 
 # -------------------------------------------------------------------- model

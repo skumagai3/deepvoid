@@ -276,6 +276,15 @@ observed volume; training crops never cross the box faces. Test-time
 augmentation is refused for these runs. `Pretrained.predict(...,
 observer=...)` places the observer in any box.
 
+An observer outside the box (`observe.outside_view`, e.g. at
+`observe.diagonal_observer(d)`, d h^-1 Mpc beyond the corner on the box
+diagonal) sees one copy of the box: positions are measured from it without
+wrapping, the box is not shifted, so the labels are unchanged. Such inputs
+are for scoring only for now (notebook 25 section 1c, notebook 26
+`OUTSIDE_VIEWS`): the training crops' line-of-sight channels wrap positions
+around the box, so `data.line_of_sight.observer` with a negative coordinate
+is refused.
+
 `data.line_of_sight: {observer: [0, 0, 0], channels: false}` trains on the
 same radial inputs, split, crops and symmetries without the four channels:
 the no-line-of-sight baseline. The test slab is still scored by distance to

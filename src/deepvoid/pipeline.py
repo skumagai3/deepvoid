@@ -29,6 +29,7 @@ import tensorflow as tf
 import keras
 
 from .curriculum import input_probabilities
+from .geometry import observer_outside
 from .split import Region
 
 # Axis orders for the 6 permutations of (x, y, z); with the 8 sign flips
@@ -170,6 +171,9 @@ class CropSampler(keras.utils.PyDataset):
             los = dict(line_of_sight)
             if int(los["n"]) != n:
                 raise ValueError(f"line_of_sight n ({los['n']}) differs from the input grid ({n})")
+            if observer_outside(los.get("observer", (0, 0, 0)), float(los["box_size"])):
+                raise ValueError("an observer outside the box is for scoring only: the training "
+                                 "crops' line-of-sight channels wrap positions around the box")
             self.los = {"cell": float(los["box_size"]) / n, "box": float(los["box_size"]),
                         "observer": tf.constant(np.asarray(los.get("observer", (0, 0, 0)),
                                                            np.float32)),

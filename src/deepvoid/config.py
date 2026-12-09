@@ -139,6 +139,10 @@ def check_line_of_sight_setting(cfg: dict) -> None:
     if len(obs) != 3:
         raise ValueError("data.line_of_sight.observer needs three coordinates (h^-1 Mpc)")
     los["observer"] = [float(o) for o in obs]
+    if min(los["observer"]) < 0:
+        raise ValueError("data.line_of_sight.observer outside the box (negative coordinates) is for "
+                         "scoring only for now (observe.outside_view); training wraps positions "
+                         "around the box")
     if cfg["data"]["subcubes"] is not None:
         raise ValueError("data.line_of_sight does not work with data.subcubes")
     if cfg["training"]["distill"]:

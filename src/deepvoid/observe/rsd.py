@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from ..geometry import observer_outside
 from ..sources import Cosmology, Tracers
 from .survey import C_KM_S, comoving_distance, redshift_at_distance
 
@@ -149,6 +150,81 @@ def radial_view(tracers: Tracers, shift_cells=(0, 0, 0), n: int | None = None,
     out = to_redshift_space_radial(moved, (0.0, 0.0, 0.0), cosmology)
     out.meta["grid_shift_cells"] = list(shift_cells)
     return out
+
+
+def outside_view(tracers: Tracers, observer, cosmology: Cosmology | None = None,
+                 margin: float = 40.0) -> Tracers:
+    """A periodic box as seen in redshift space by an observer outside it.
+
+    ``observer`` (h^-1 Mpc) must lie outside the box [0, box_size)^3, e.g.
+    -(d / sqrt(3)) (1, 1, 1) for an observer at distance d beyond the corner
+    on the box diagonal. The observer sees one copy of the box: positions
+    are measured from it without wrapping, so every tracer keeps one
+    distance and direction, and the box spans distances of roughly d to
+    d + sqrt(3) box sides. Each tracer is moved along its own line of sight
+    as in :func:`to_redshift_space_radial` (same formula for s).
+
+    Tracers near the box in the neighboring periodic copies (within
+    ``margin`` of a face) are moved too, so material carried into the box
+    across a face is kept; tracers that end outside the box are dropped. So
+    the output holds about, not exactly, the input's tracers. Raises if any
+    of the moved tracers shifted by ``margin`` or more (then tracers from
+    beyond the margin could have landed inside). The labels are those of
+    the unmoved box: no shift, no wrap.
+
+    Returns tracers with positions in [0, box_size); ``meta`` records
+    ``rsd = "radial"``, the observer, ``margin``, ``max_shift`` (largest
+    |s - r|, h^-1 Mpc), ``tracers_in`` and ``tracers_out`` (moved into and
+    out of the box).
+    """
+    if tracers.vel is None:
+        raise ValueError("redshift-space distortions need tracer velocities")
+    cosmology = cosmology or tracers.meta.get("cosmology")
+    if cosmology is None:
+        raise ValueError("pass a cosmology or set tracers.meta['cosmology']")
+    box = tracers.box_size
+    observer = np.asarray(observer, dtype=float)
+    if not observer_outside(observer, box):
+        raise ValueError(f"observer {observer.tolist()} is inside the box; use to_redshift_space_radial")
+    if not 0 < margin < box / 2:
+        raise ValueError("margin must be in (0, box_size / 2)")
+    pos0 = np.asarray(tracers.pos, dtype=float) % box
+    parts, idx = [], []
+    for off in np.array(np.meshgrid(*[(-1, 0, 1)] * 3, indexing="ij")).reshape(3, -1).T:
+        p = pos0 + off * box
+        keep = np.all((p >= -margin) & (p < box + margin), axis=1)
+        parts.append(p[keep])
+        idx.append(np.flatnonzero(keep))
+    pos = np.concatenate(parts)
+    idx = np.concatenate(idx)
+    vel = tracers.vel[idx]
+    rel = pos - observer
+    r = np.linalg.norm(rel, axis=1)
+    rhat = rel / r[:, None]                              # r > 0: the observer is outside the box
+    v_los = np.einsum("ij,ij->i", vel, rhat)
+    z_cos = redshift_at_distance(r, cosmology)
+    z_obs = (1 + z_cos) * (1 + v_los / C_KM_S) - 1
+    s = _signed_comoving_distance(z_obs, cosmology)
+    max_shift = float(np.abs(s - r).max()) if len(s) else 0.0
+    if max_shift >= margin:
+        raise ValueError(f"a tracer moved {max_shift:.1f} h^-1 Mpc, beyond the margin of {margin}; "
+                         "pass a larger margin")
+    new = observer + s[:, None] * rhat
+    was_in = np.all((pos >= 0) & (pos < box), axis=1)
+    now_in = np.all((new >= 0) & (new < box), axis=1)
+    out = Tracers(pos=new[now_in], box_size=box,
+                  mass=None if tracers.mass is None else tracers.mass[idx][now_in],
+                  vel=vel[now_in], meta=dict(tracers.meta))
+    out.meta.update(rsd="radial", observer=observer.tolist(), margin=float(margin),
+                    max_shift=max_shift, tracers_in=int((now_in & ~was_in).sum()),
+                    tracers_out=int((was_in & ~now_in).sum()))
+    return out
+
+
+def diagonal_observer(distance: float) -> tuple[float, float, float]:
+    """The observer at ``distance`` (h^-1 Mpc) from the box corner (0, 0, 0), on the diagonal outside the box."""
+    c = -float(distance) / np.sqrt(3.0)
+    return (c, c, c)
 
 
 def los_to_z(array: np.ndarray, los_axis: int) -> np.ndarray:
