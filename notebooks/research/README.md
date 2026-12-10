@@ -39,6 +39,7 @@ in `configs/research/`.
 | `28_data_diagnostics.ipynb` | Data diagnostics kept for reruns: the Bolshoi padding and halo-alignment checks of 2026-11-25 and the diagnostics used while the alignment failed (scale, flips, axis order, translation, CosmoSim's own density, Bolshoi-Planck), each switched on by hand |
 | `29_survey_masks.ipynb` | SDSS DR7 survey masks compared: the VAST mask (1° RA/Dec grid) and the NYU-VAGC dr72 large-scale-structure polygons (window, bright star mask, combined); footprint areas and 1° coverage maps, hole radii and their size in h⁻¹ Mpc against the training voxel, two patches at fine resolution |
 | `30_survey_training_masks.ipynb` | Masks for training with survey geometry: the SDSS DR7 completeness map at 1 arcmin (NYU-VAGC dr72 window, checked against the polygons), bright-star holes, sector sizes and completeness, and synthetic masks drawn from those statistics (training and validation sets) |
+| `31_survey_training_inputs.ipynb` | Figures of what a survey training crop sees, from the training sampler's own draws: masks over the observer's octant, one crop step by step (empty and random fill), completeness weights, smoothing at survey edges, the survey depth r_max, and the angular sizes of star holes, gaps, map cells and voxels |
 
 Planned:
 

@@ -27,6 +27,7 @@ as `config.yaml` in the run folder.
 | `data.labels` | required | Mask dataset from the catalog |
 | `data.split` | 0.7/0.15/0.15, buffer 16, axis 0 | Train, validation and test slabs |
 | `data.smoothing` | null | Add a Gaussian-smoothed copy of each input as a second channel: `{sigma_spacing: 0.5}` (sigma as a fraction of the tracer spacing) or `{sigma_mpc: 5}`; `keep_raw: false` drops the raw channel |
+| `data.survey` | null | training through survey masks, each crop gridded from tracers; see "Survey masks" below |
 | `data.line_of_sight` | null | `{observer: [x, y, z]}` for inputs seen in redshift space from one observer (`rsd: radial`): adds four line-of-sight channels; `channels: false` keeps the same inputs without them; `distance: false` keeps the three unit-vector channels only; see "Radial line of sight" below |
 | `model.depth`, `model.base_filters` | 4, 16 | U-Net size |
 | `model.batch_norm`, `model.bn_momentum` | true, 0.99 | Batch normalization |
@@ -164,6 +165,41 @@ from `start` to `end` over `epochs` epochs and stay at `end` after that.
 All weights must be positive, so every input is seen from the first epoch
 on; only the mix changes. Training on one input at a time tends to forget
 the earlier ones, which this avoids.
+
+## Survey masks
+
+`data.survey` (with `data.line_of_sight`) trains on what a survey would
+observe. Each input needs a tracer catalog (catalog setting `tracers`,
+notebook 25 section 1d), and the masks of notebook 30 must be in
+`data.survey.mask_dir` under the catalog root. For each crop
+(`survey_sampler.py`, NumPy reference in `survey_inputs.py`):
+
+1. A mask is drawn (`mask_mix`: DR7 or one of the synthetic training
+   masks), turned by a uniformly random rotation, with a survey depth r_max
+   uniform in `r_max`. The view is drawn again until at least
+   `min_observed` of the crop is observed.
+2. The tracers that can reach the crop padded by 4 sigma of the smoothing
+   are kept with probability equal to the completeness of their direction
+   (0 in a bright-star hole) and within r_max, and weighted by
+   mass / (c (1 - f_star)), f_star the mask's share of covered sky in star
+   holes. With `fill: random`, Poisson tracers at the mean density (masses
+   drawn from the real ones) go wherever nothing is observed.
+3. On the GPU: cloud-in-cell gridding without wrapping, the coverage of
+   every grid point (inside the box, within r_max, completeness > 0 in the
+   map), Gaussian smoothing (normalized by the smoothed coverage for empty
+   fill; plain for random fill), normalization with ρ̄ the box mean of the
+   unmasked grid, the coverage channel (`coverage_channel`), labels
+   `labels.IGNORE` where not observed, then the line-of-sight channels and
+   the symmetry.
+
+Ignored voxels are left out of the loss (mean over the batch's scored
+voxels), of the logged accuracy and of the validation scores. Validation
+crops use the validation masks (`validation_mix`). After training, the test
+wedge is scored through fixed views (`score_views`: DR7 rotations and
+masks of the synthetic test set, each observing at least 20% of the
+region), predicted tile by tile through the same GPU path, also by distance
+to the nearest unobserved point (`survey_run.score_survey`). Notebook 31
+draws what a training crop sees.
 
 ## Void scores and the void threshold
 
