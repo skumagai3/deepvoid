@@ -17,6 +17,7 @@ import numpy as np
 import tensorflow as tf
 
 from .evaluate import confusion_matrix, scores
+from .labels import IGNORE
 from .stopping import Stopper
 
 PALETTE = np.array([[43, 108, 176], [154, 230, 180], [246, 173, 85], [197, 48, 48]],
@@ -86,6 +87,13 @@ class EMA(keras.callbacks.Callback):
             s.assign(a)
 
 
+def _colors(classes: np.ndarray) -> np.ndarray:
+    """RGB image of a class slice; ignored voxels (outside a survey) gray."""
+    out = PALETTE[np.where(classes == IGNORE, 0, classes)]
+    out[classes == IGNORE] = 128
+    return out
+
+
 class Validation(keras.callbacks.Callback):
     """Scores the fixed validation crops at the end of every epoch.
 
@@ -115,10 +123,12 @@ class Validation(keras.callbacks.Callback):
                     p = np.asarray((self.predictor or self.model).predict_on_batch(x),
                                    dtype=np.float32)
                     pred = p.argmax(-1)
-                    cm = cm + confusion_matrix(y, pred)
-                    nll += -np.log(np.clip(np.take_along_axis(p, y[..., None], -1),
-                                           1e-7, 1)).sum()
-                    count += y.size
+                    scored = y != IGNORE                 # voxels outside a survey are not scored
+                    cm = cm + confusion_matrix(y, pred, mask=scored)
+                    yv = np.where(scored, y, 0)
+                    nll += -(np.log(np.clip(np.take_along_axis(p, yv[..., None], -1)[..., 0],
+                                            1e-7, 1)) * scored).sum()
+                    count += int(scored.sum())
                     if first is None:
                         first = (y[0], pred[0])
                 per_input[label] = scores(cm)
@@ -132,7 +142,7 @@ class Validation(keras.callbacks.Callback):
                 logs.update({f"val_mcc_{k}": v["mcc"] for k, v in per_input.items()})
                 logs.update({f"val_void_mcc_{k}": v["void_mcc"] for k, v in per_input.items()})
         k = first[0].shape[0] // 2
-        image = np.concatenate([PALETTE[first[0][k]], PALETTE[first[1][k]]], axis=0)
+        image = np.concatenate([_colors(first[0][k]), _colors(first[1][k])], axis=0)
         with self.writer.as_default():
             tf.summary.image("validation slice: truth (top), prediction (bottom)",
                              image[None], step=epoch)

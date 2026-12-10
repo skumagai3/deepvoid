@@ -15,6 +15,13 @@ models reload without extra bookkeeping.
 - :class:`DistillLoss`: knowledge distillation (Hinton, Vinyals & Dean 2015):
   the weighted cross-entropy against the labels plus a term pulling the
   student's softened class scores towards a teacher's.
+
+With ``ignore_label`` set (training through survey masks, label
+``labels.IGNORE`` outside the observed volume), :class:`WeightedSCCE` and
+:class:`DiceSCCE` leave those voxels out: the loss is the mean over the
+batch's other voxels. :class:`DeepSupervisionLoss` needs no setting: an
+ignored voxel has no class, so it adds nothing to a coarse cell's class
+fractions.
 """
 
 from __future__ import annotations
@@ -31,13 +38,24 @@ class WeightedSCCE(keras.losses.Loss):
     cross-entropy of the void score (class 0) at every voxel.
     """
 
-    def __init__(self, class_weights=None, void_weight=0.0, name="weighted_scce", **kwargs):
+    def __init__(self, class_weights=None, void_weight=0.0, ignore_label=None, name="weighted_scce",
+                 **kwargs):
         super().__init__(name=name, **kwargs)
         self.class_weights = None if class_weights is None else [float(w) for w in class_weights]
         self.void_weight = float(void_weight)
+        self.ignore_label = None if ignore_label is None else int(ignore_label)
+
+    def _valid(self, y_true):
+        """(labels with ignored voxels set to 0, 1.0 where scored, scale to average over scored voxels)."""
+        y_true = ops.cast(y_true, "int32")
+        if self.ignore_label is None:
+            return y_true, None, None
+        valid = ops.cast(ops.not_equal(y_true, self.ignore_label), "float32")
+        scale = ops.cast(ops.size(valid), "float32") / ops.maximum(ops.sum(valid), 1.0)
+        return ops.where(ops.not_equal(y_true, self.ignore_label), y_true, 0), valid, scale
 
     def call(self, y_true, y_pred):
-        y_true = ops.cast(y_true, "int32")
+        y_true, valid, scale = self._valid(y_true)
         y_pred = ops.clip(ops.cast(y_pred, "float32"), 1e-7, 1.0 - 1e-7)
         ce = -ops.log(ops.take_along_axis(y_pred, y_true[..., None], axis=-1))[..., 0]
         if self.class_weights is not None:
@@ -47,11 +65,13 @@ class WeightedSCCE(keras.losses.Loss):
             s_void = y_pred[..., 0]
             bce = -(is_void * ops.log(s_void) + (1.0 - is_void) * ops.log(1.0 - s_void))
             ce = ce + self.void_weight * bce
+        if valid is not None:
+            ce = ce * valid * scale
         return ce
 
     def get_config(self):
         return {**super().get_config(), "class_weights": self.class_weights,
-                "void_weight": self.void_weight}
+                "void_weight": self.void_weight, "ignore_label": self.ignore_label}
 
 
 @keras.saving.register_keras_serializable(package="deepvoid")
@@ -63,16 +83,19 @@ class DiceSCCE(WeightedSCCE):
     """
 
     def __init__(self, class_weights=None, dice_weight=1.0, n_classes=4, void_weight=0.0,
-                 name="dice_scce", **kwargs):
-        super().__init__(class_weights=class_weights, void_weight=void_weight, name=name,
-                         **kwargs)
+                 ignore_label=None, name="dice_scce", **kwargs):
+        super().__init__(class_weights=class_weights, void_weight=void_weight,
+                         ignore_label=ignore_label, name=name, **kwargs)
         self.dice_weight = float(dice_weight)
         self.n_classes = int(n_classes)
 
     def call(self, y_true, y_pred):
         ce = super().call(y_true, y_pred)
         p = ops.cast(y_pred, "float32")
-        t = ops.one_hot(ops.cast(y_true, "int32"), self.n_classes)
+        labels, valid, _ = self._valid(y_true)
+        t = ops.one_hot(labels, self.n_classes)
+        if valid is not None:
+            p, t = p * valid[..., None], t * valid[..., None]
         axes = tuple(range(len(p.shape) - 1))
         intersection = ops.sum(p * t, axis=axes)
         total = ops.sum(p, axis=axes) + ops.sum(t, axis=axes)
@@ -171,13 +194,28 @@ def label_accuracy(y_true, y_pred):
     return ops.cast(ops.equal(label, ops.cast(ops.argmax(y_pred, axis=-1), "int32")), "float32")
 
 
-def build_loss(cfg: dict, class_weights):
+@keras.saving.register_keras_serializable(package="deepvoid")
+def observed_accuracy(y_true, y_pred):
+    """Voxel accuracy over voxels not labeled ``labels.IGNORE`` (0 weight for those).
+
+    Keras averages it over all voxels, so the logged value is the share of
+    all voxels that are observed and right; the validation scores
+    (``callbacks.Validation``) count observed voxels only.
+    """
+    from .labels import IGNORE
+    y = ops.cast(y_true, "int32")
+    right = ops.equal(y, ops.cast(ops.argmax(y_pred, axis=-1), "int32")) & ops.not_equal(y, IGNORE)
+    return ops.cast(right, "float32")
+
+
+def build_loss(cfg: dict, class_weights, ignore_label=None):
     name = cfg["name"]
     void_weight = cfg.get("void_weight", 0.0)
     if name == "scce":
-        return WeightedSCCE(class_weights, void_weight=void_weight)
+        return WeightedSCCE(class_weights, void_weight=void_weight, ignore_label=ignore_label)
     if name == "dice_scce":
-        return DiceSCCE(class_weights, dice_weight=cfg["dice_weight"], void_weight=void_weight)
+        return DiceSCCE(class_weights, dice_weight=cfg["dice_weight"], void_weight=void_weight,
+                        ignore_label=ignore_label)
     raise ValueError(f"unknown loss {name!r}; use 'scce' or 'dice_scce'")
 
 

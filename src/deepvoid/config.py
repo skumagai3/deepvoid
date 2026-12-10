@@ -38,6 +38,10 @@ DEFAULTS: dict[str, Any] = {
         # {observer: [...], channels: false} trains on the same inputs without them
         # (the no-line-of-sight baseline).
         "line_of_sight": None,
+        # Training through survey masks, each crop gridded from the inputs' tracer
+        # catalogs (catalog setting "tracers"); see survey_inputs.py and
+        # survey_sampler.py. null, or a dict filled from SURVEY_DEFAULTS.
+        "survey": None,
     },
     "model": {
         "arch": "unet",        # "unet" or "unetr" (vision transformer encoder, see models.unetr)
@@ -89,6 +93,20 @@ DEFAULTS: dict[str, Any] = {
 }
 
 
+SURVEY_DEFAULTS: dict[str, Any] = {
+    "mask_dir": "SDSS/training_masks",      # under the catalog root; written by notebook 30
+    "mask_mix": {"dr7": 0.5, "synthetic": 0.5},        # training: group -> probability
+    "validation_mix": {"dr7": 0.5, "synthetic": 0.5},  # validation crops (synthetic: the validation set)
+    "fill": "empty",                         # "empty" or "random" (Poisson tracers where unobserved)
+    "coverage_channel": True,                # add a channel: 1 where observed, 0 elsewhere
+    "r_max": [100.0, 355.0],                 # h^-1 Mpc, survey depth drawn uniformly per crop
+    "min_observed": 0.1,                     # redraw a crop's view until this share of it is observed
+    # Fixed views scored after training (survey_run.evaluate_survey): DR7 rotations and
+    # synthetic masks of the split's own set, each with at least 20% of the region observed.
+    "score_views": {"dr7": 2, "synthetic": 2},
+}
+
+
 def load_config(source: str | Path | dict) -> dict[str, Any]:
     """Read a config from a YAML path or a dict and fill in the defaults."""
     if isinstance(source, dict):
@@ -111,7 +129,50 @@ def load_config(source: str | Path | dict) -> dict[str, Any]:
     check_distill(cfg)
     check_line_of_sight_setting(cfg)
     check_los_conditioning(cfg)
+    check_survey(cfg)
     return cfg
+
+
+def check_survey(cfg: dict) -> None:
+    """Validate ``data.survey`` and fill in its defaults (``SURVEY_DEFAULTS``)."""
+    sv = cfg["data"]["survey"]
+    if sv is None:
+        return
+    if not isinstance(sv, dict) or set(sv) - set(SURVEY_DEFAULTS):
+        raise ValueError(f"data.survey must be null or a dict with keys from {sorted(SURVEY_DEFAULTS)}")
+    for k, v in SURVEY_DEFAULTS.items():
+        sv.setdefault(k, copy.deepcopy(v))
+    for key in ("mask_mix", "validation_mix"):
+        mix = sv[key]
+        if not isinstance(mix, dict) or set(mix) - {"dr7", "synthetic"} or not mix:
+            raise ValueError(f"data.survey.{key} maps 'dr7' and/or 'synthetic' to probabilities")
+        if any(float(p) < 0 for p in mix.values()) or sum(float(p) for p in mix.values()) <= 0:
+            raise ValueError(f"data.survey.{key}: probabilities must be >= 0 and not all 0")
+    if sv["fill"] not in ("empty", "random"):
+        raise ValueError("data.survey.fill must be 'empty' or 'random'")
+    if not isinstance(sv["coverage_channel"], bool):
+        raise ValueError("data.survey.coverage_channel must be true or false")
+    lo, hi = (float(r) for r in sv["r_max"])
+    if not 0 < lo <= hi:
+        raise ValueError("data.survey.r_max must be [low, high] with 0 < low <= high (h^-1 Mpc)")
+    sv["r_max"] = [lo, hi]
+    if not 0 <= float(sv["min_observed"]) < 1:
+        raise ValueError("data.survey.min_observed must be in [0, 1)")
+    views = sv["score_views"]
+    if (not isinstance(views, dict) or set(views) - {"dr7", "synthetic"}
+            or any(not isinstance(v, int) or v < 0 for v in views.values()) or not sum(views.values())):
+        raise ValueError("data.survey.score_views maps 'dr7' and 'synthetic' to view counts (>= 0, not all 0)")
+    los = cfg["data"]["line_of_sight"]
+    if not los:
+        raise ValueError("data.survey needs data.line_of_sight (radial inputs seen by one observer)")
+    if cfg["data"]["normalization"] != "log_standard":
+        raise ValueError("data.survey needs data.normalization: log_standard")
+    if cfg["data"]["subcubes"] is not None:
+        raise ValueError("data.survey does not work with data.subcubes")
+    if cfg["training"]["distill"]:
+        raise ValueError("data.survey does not work with training.distill")
+    if cfg["training"]["loss"]["name"] not in ("scce", "dice_scce"):
+        raise ValueError("data.survey needs training.loss.name scce or dice_scce")
 
 
 def check_line_of_sight_setting(cfg: dict) -> None:

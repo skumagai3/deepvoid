@@ -116,14 +116,16 @@ def build(catalog: Catalog, name: str, smoothing: dict | None, norms: dict,
     return np.stack(parts, axis=-1)
 
 
-def n_channels(smoothing: dict | None, line_of_sight: dict | None = None) -> int:
-    """Input channels: density (raw and/or smoothed) plus the line-of-sight channels if set.
+def n_channels(smoothing: dict | None, line_of_sight: dict | None = None, survey: dict | None = None) -> int:
+    """Input channels: density (raw and/or smoothed), the coverage channel, the line-of-sight channels.
 
     ``line_of_sight`` is the config's ``data.line_of_sight``: 4 channels,
-    3 with ``distance: false``, none with ``channels: false``.
+    3 with ``distance: false``, none with ``channels: false``. ``survey`` is
+    ``data.survey``: one coverage channel with ``coverage_channel: true``.
     """
     density = 1 if not smoothing else (2 if smoothing.get("keep_raw", True) else 1)
-    return density + n_los_channels(line_of_sight)
+    coverage = 1 if survey and survey.get("coverage_channel", True) else 0
+    return density + coverage + n_los_channels(line_of_sight)
 
 
 def shifted_labels(catalog: Catalog, names, labels_list):

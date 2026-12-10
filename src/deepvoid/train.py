@@ -44,8 +44,9 @@ from .evaluate import (best_void_threshold, confusion_matrix, decide, scores,
 from .inputs import build as build_input
 from .inputs import align_line_of_sight, n_channels, shifted_labels, smoothing_edges
 from .geometry import distance_stats, face_distance_masks, line_of_sight_channels
+from .labels import IGNORE
 from .losses import (DeepSupervisionLoss, DistillLoss, build_loss, deep_supervision_weights,
-                     label_accuracy)
+                     label_accuracy, observed_accuracy)
 from .models import build_model, copy_weights, is_conditioned, load_model, main_output
 from .observe import los_to_z
 from .pipeline import CropSampler
@@ -117,27 +118,36 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
             raise ValueError("training.distill does not handle inputs turned onto z yet")
         soft = teacher_scores(tr["distill"]["teacher"], cfg["output"], cfg["data"]["labels"],
                               catalog)
-    train_data = CropSampler(inputs, y, regions["train"], crop=tr["crop"],
-                             batch_size=tr["batch_size"], steps_per_epoch=tr["steps_per_epoch"],
-                             rotate=tr["rotate"], seed=cfg["seed"], spacings=spacings,
-                             curriculum=tr["curriculum"], label_copies=n_outputs, soft=soft,
-                             line_of_sight=los, shifts=[_shift(catalog, n) for n in names],
-                             data_device=tr["data_device"])
-    del soft
-    # Fixed validation crops, the same number for each input, scored per input.
-    # They can be smaller than training crops: the validation slab is thinner
-    # than the training slab, and the network takes any size.
-    val_batches = {}
-    for i, name in enumerate(names):
-        source = CropSampler([inputs[i]], [y[i]], regions["val"], crop=tr["val_crop"],
-                             batch_size=tr["batch_size"], steps_per_epoch=tr["val_batches"],
-                             rotate=False, seed=cfg["seed"] + 1,
-                             spacings=[spacings[i]] if conditioned else None,
-                             line_of_sight=los, shifts=[_shift(catalog, name)],
-                             data_device=tr["data_device"])
-        val_batches[_label(name)] = [(_to_numpy(x), np.asarray(t, np.uint8))
-                                     for x, t in (source[j] for j in range(len(source)))]
-        del source
+    survey = cfg["data"]["survey"]
+    if survey:
+        # Crops gridded from tracers through survey masks (survey_sampler.py); the
+        # full inputs above only fit the normalization.
+        from .survey_run import samplers as survey_samplers
+        del inputs, soft
+        train_data, val_batches = survey_samplers(cfg, catalog, out, regions, names, y, spacings, los,
+                                                  n_outputs, labels.n, labels.box_size)
+    else:
+        train_data = CropSampler(inputs, y, regions["train"], crop=tr["crop"],
+                                 batch_size=tr["batch_size"], steps_per_epoch=tr["steps_per_epoch"],
+                                 rotate=tr["rotate"], seed=cfg["seed"], spacings=spacings,
+                                 curriculum=tr["curriculum"], label_copies=n_outputs, soft=soft,
+                                 line_of_sight=los, shifts=[_shift(catalog, n) for n in names],
+                                 data_device=tr["data_device"])
+        del soft
+        # Fixed validation crops, the same number for each input, scored per input.
+        # They can be smaller than training crops: the validation slab is thinner
+        # than the training slab, and the network takes any size.
+        val_batches = {}
+        for i, name in enumerate(names):
+            source = CropSampler([inputs[i]], [y[i]], regions["val"], crop=tr["val_crop"],
+                                 batch_size=tr["batch_size"], steps_per_epoch=tr["val_batches"],
+                                 rotate=False, seed=cfg["seed"] + 1,
+                                 spacings=[spacings[i]] if conditioned else None,
+                                 line_of_sight=los, shifts=[_shift(catalog, name)],
+                                 data_device=tr["data_device"])
+            val_batches[_label(name)] = [(_to_numpy(x), np.asarray(t, np.uint8))
+                                         for x, t in (source[j] for j in range(len(source)))]
+            del source
 
     # Model and optimizer: restored, started from a trained model, or fresh.
     if tr["distill"]:
@@ -146,13 +156,13 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
         loss = DistillLoss(class_weights, alpha=tr["distill"]["alpha"],
                            temperature=tr["distill"]["temperature"])
     else:
-        loss = build_loss(tr["loss"], class_weights)
+        loss = build_loss(tr["loss"], class_weights, ignore_label=IGNORE if survey else None)
     if resuming:
         model = keras.models.load_model(out / "last.keras")
         optimizer = model.optimizer
     else:
         model = build_model(cfg["model"], in_channels=n_channels(cfg["data"]["smoothing"],
-                                                                 cfg["data"]["line_of_sight"]),
+                                                                 cfg["data"]["line_of_sight"], survey),
                             n_los=n_los_channels(cfg["data"]["line_of_sight"]))
         if tr["init_from"]:
             _init_from(model, tr["init_from"], cfg["output"])
@@ -162,7 +172,9 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
         # accuracy reads the label from channel 0 (same name in the logs).
         accuracy = (keras.metrics.MeanMetricWrapper(label_accuracy,
                                                     name="sparse_categorical_accuracy")
-                    if tr["distill"] else "sparse_categorical_accuracy")
+                    if tr["distill"] else
+                    keras.metrics.MeanMetricWrapper(observed_accuracy, name="sparse_categorical_accuracy")
+                    if survey else "sparse_categorical_accuracy")
         model.compile(optimizer=optimizer, loss=loss, metrics=[accuracy],
                       jit_compile=tr["xla"])
     else:
@@ -172,7 +184,9 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                            for level in range(1, n_outputs)]
         model.compile(optimizer=optimizer, loss=losses,
                       loss_weights=deep_supervision_weights(n_outputs),
-                      metrics=[["sparse_categorical_accuracy"]] + [[]] * (n_outputs - 1),
+                      metrics=[[keras.metrics.MeanMetricWrapper(observed_accuracy,
+                                                                name="sparse_categorical_accuracy")
+                                if survey else "sparse_categorical_accuracy"]] + [[]] * (n_outputs - 1),
                       jit_compile=tr["xla"])
     predictor = main_output(model)            # what validation scores and best.keras holds
 
@@ -236,6 +250,12 @@ def evaluate_run(out: str | Path, catalog: Catalog | None = None, **overrides) -
     if cfg["data"]["subcubes"] is not None:      # scored per subcube, see subcubes.py
         from .subcubes import evaluate_subcubes
         return evaluate_subcubes(out, cfg, catalog)
+    if cfg["data"]["survey"]:                    # scored through fixed survey views, see survey_run.py
+        from .survey_run import score_survey
+        results = score_survey(out, "test", catalog, cfg=cfg)
+        suffix = "".join(f"_{k}{v}" for k, v in sorted(overrides.items()) if not isinstance(v, (list, dict)))
+        (out / f"test_scores{suffix}.json").write_text(json.dumps(results, indent=2))
+        return results
     names = cfg["evaluate"]["inputs"] or cfg["data"]["inputs"]
     model = load_model(out / "best.keras")
     labels, masks, make_x, factor = _test_setup(out, cfg, catalog)

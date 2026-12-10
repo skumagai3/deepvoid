@@ -1,0 +1,50 @@
+# Survey masks, random fill, without the coverage channel.
+#
+# The chosen radial model (configs/research/rsd/
+# C_mixed_smooth2ch_depth5_rsd_radial_cond_all_nodist_wedges_middle.yaml: line-of-sight
+# conditioning in every block, no distance channel, wedge split, layout middle)
+# trained through survey masks (project doc 13). Each crop is gridded from the
+# view's tracer catalog (notebook 25 section 1d): a mask from notebook 30 (DR7 or
+# a synthetic one, half each), turned by a random rotation, a survey depth r_max
+# uniform in 100-355 h^-1 Mpc, tracers thinned by completeness and weighted by
+# 1/completeness. Unobserved voxels are left out of the loss and the scores.
+# Random fill: Poisson tracers at the mean density wherever unobserved, masses
+# drawn from the real tracers; plain smoothing.
+# No coverage channel: the network sees only the densities and line of sight.
+# One of four runs: fill (empty, random) x coverage channel (on, off). From
+# scratch; everything else as the radial model.
+
+name: subhalo_survey_random_nocoverage
+output: /content/drive/MyDrive/deepvoid_runs
+seed: 12
+
+data:
+  inputs: [tng300-3/subhalos/L3/rsd-radial, tng300-3/subhalos/L5/rsd-radial,
+           tng300-3/subhalos/L7/rsd-radial, tng300-3/subhalos/L10/rsd-radial,
+           tng300-3/subhalos/L3/rsd-radial-shift, tng300-3/subhalos/L5/rsd-radial-shift,
+           tng300-3/subhalos/L7/rsd-radial-shift, tng300-3/subhalos/L10/rsd-radial-shift]
+  labels: tng300-3/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+  survey:
+    mask_dir: SDSS/training_masks
+    mask_mix: {dr7: 0.5, synthetic: 0.5}
+    validation_mix: {dr7: 0.5, synthetic: 0.5}
+    fill: random
+    coverage_channel: false
+    r_max: [100.0, 355.0]
+    min_observed: 0.1
+    score_views: {dr7: 2, synthetic: 2}
+
+model:
+  depth: 5
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  epochs: 120
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss: {name: scce, class_weights: auto}
+  early_stopping: {monitor: val_mcc, patience: 15, min_delta: 0.002}

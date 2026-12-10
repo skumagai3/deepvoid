@@ -72,6 +72,20 @@ data:
   # distance: false keeps the three unit-vector channels and drops the distance.
   # An observer outside the box (negative coordinates) is refused: scoring only.
   line_of_sight: null
+  # Training through survey masks (needs line_of_sight and a tracer catalog per
+  # input, catalog setting `tracers`): each crop is gridded from tracers kept by a
+  # randomly turned mask out to a random depth, weighted by 1/completeness.
+  # Unobserved voxels are left out of the loss and the scores. null (off) or e.g.
+  #   survey:
+  #     mask_dir: SDSS/training_masks      # under the catalog root (notebook 30)
+  #     mask_mix: {dr7: 0.5, synthetic: 0.5}
+  #     validation_mix: {dr7: 0.5, synthetic: 0.5}
+  #     fill: empty                        # or random: Poisson tracers where unobserved
+  #     coverage_channel: true             # a channel, 1 where observed
+  #     r_max: [100.0, 355.0]              # h^-1 Mpc, depth drawn per crop
+  #     min_observed: 0.1                  # share of a crop that must be observed
+  #     score_views: {dr7: 2, synthetic: 2}  # fixed views scored after training
+  survey: null
 
 # -------------------------------------------------------------------- model
 model:
