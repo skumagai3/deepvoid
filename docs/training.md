@@ -110,7 +110,7 @@ from every input, and with more than one input the log also has
 `val_mcc_<label>` for each (`val_mcc_L3`, ...). `val_mcc` itself is pooled
 over all inputs. `test_scores.json` has one entry per input scored.
 
-**Starting from a trained model.** `training.init_from` copies weights from
+Starting from a trained model: `training.init_from` copies weights from
 a saved model, layer by layer, matching names and shapes; the run log says
 how many layers were copied. Every layer stays trainable. Use a lower
 learning rate than from scratch (`configs/research/subhalo/B_finetune_L10.yaml` uses
@@ -119,7 +119,7 @@ four-spacing subhalo model scored about 0.01 MCC below the same model
 trained from scratch at 1e-3; a from-scratch run at 2e-4 scored the same as
 the pretrained one, so the lower rate, not the start, cost the 0.01.
 
-**Distillation (Hinton, Vinyals & Dean 2015).** `training.distill` names a
+Distillation (Hinton, Vinyals & Dean 2015): `training.distill` names a
 trained teacher run (a run folder, or a name under `output`) whose labels
 are the same mask. The teacher predicts its own input's whole box once; the
 class scores are cached in its folder as `teacher_scores_<label>.npy` and
@@ -137,7 +137,7 @@ are the same as without distillation, the validation scores still use the
 labels only, and the accuracy in the log reads the label from the targets.
 Not available with deep supervision, subcubes, or inputs turned onto z.
 
-**Spacing conditioning (FiLM, feature-wise linear modulation; Perez et al. 2018).** With `model.conditioning`, the model also
+Spacing conditioning (FiLM, feature-wise linear modulation; Perez et al. 2018): With `model.conditioning`, the model also
 takes the tracer spacing $\lambda = n^{-1/3}$, read from each input's
 `spacing` in the catalog. $\log\lambda$ goes through a two-layer network
 with `units` outputs, and after every normalization layer the features are
@@ -153,7 +153,7 @@ scores one input while telling the model each of the given spacings, and
 writes `spacing_sweep_<label>.json`. If the scores barely change when the
 spacing is wrong, the conditioning is doing nothing.
 
-**Curriculum.** `training.curriculum` changes how often each input is drawn:
+Curriculum: `training.curriculum` changes how often each input is drawn:
 
 ```yaml
 curriculum: {start: [4, 3, 2, 1], end: [1, 1, 1, 1], epochs: 30}
@@ -199,13 +199,13 @@ this reliability curve.
 
 ## Void-vs-rest loss and deep supervision
 
-**Void-vs-rest loss.** With `training.loss.void_weight: w`, every voxel's
+Void-vs-rest loss: With `training.loss.void_weight: w`, every voxel's
 loss gains $w$ times the binary cross-entropy of its void score $s_v$ against
 its void label $y_v$ (1 for void, 0 otherwise): $-[\,y_v \log s_v + (1 - y_v) \log(1 - s_v)\,]$. The
 four-class loss is unchanged; the added term trains the void score directly
 for the two-class decision voids are judged on.
 
-**Deep supervision.** With `model.deep_supervision: true`, the U-Net gets
+Deep supervision: With `model.deep_supervision: true`, the U-Net gets
 one extra output per level below full resolution: after each decoder block
 at 1/2, 1/4, ... resolution and after the bottleneck, so depth d gives d - 1
 extra outputs (a depth-4 model has them at 1/2, 1/4 and 1/8; depth 5 adds
@@ -218,7 +218,7 @@ to sum to 1. The coarse outputs exist only during training: validation,
 alone. The training crop and validation crop must be divisible by
 $2^{\mathrm{depth}-1}$, as for any U-Net of that depth.
 
-**Strip pooling.** With `model.strip_pool: {axes: [z], length: n}`, a
+Strip pooling: With `model.strip_pool: {axes: [z], length: n}`, a
 block after the bottleneck adds context averaged along long, narrow
 strips, adapted to 3D from Hou et al. (2020,
 [CVPR](https://openaccess.thecvf.com/content_CVPR_2020/html/Hou_Strip_Pooling_Rethinking_Spatial_Pooling_for_Scene_Parsing_CVPR_2020_paper.html)).
@@ -244,7 +244,7 @@ wide, and must be odd so the window is centered. At depth 5 on the
 $0.4\,h^{-1}$ Mpc TNG grid, `length: 5` spans 80 grid cells,
 $32\,h^{-1}$ Mpc.
 
-**Redshift-space inputs.** Inputs marked `rsd: true` in the catalog have
+Redshift-space inputs: Inputs marked `rsd: true` in the catalog have
 their tracers moved along one axis, the line of sight (`los_axis`), by
 their peculiar velocities; the labels stay the real-space T-web. Rotating
 such an input freely would put the line of sight along other axes, so
@@ -258,7 +258,7 @@ and test slabs; so is a swap that would move the split axis. With the
 default split, z and y lines of sight together give 32 of the 48
 orientations, each paired with the distortions it would really show.
 
-**Radial line of sight (one observer).** In a survey the line of sight is
+Radial line of sight (one observer): In a survey the line of sight is
 the direction from the observer, so it changes across the volume. Inputs
 marked `rsd: radial` in the catalog are made with `observe.radial_view`:
 an observer at the box corner, every tracer moved along its own line of
@@ -293,7 +293,7 @@ drops the distance channel (the training slab, validation slab and test slab
 lie at increasing distance from a corner observer, so a model reading the
 distance extrapolates on the later slabs).
 
-**Line-of-sight conditioning.** Input channels alone were ignored by the
+Line-of-sight conditioning: Input channels alone were ignored by the
 trained radial models (notebook 26). With `model.los_conditioning: {blocks:
 [...], units: 32}` the line-of-sight channels also act inside the named
 blocks (`enc0` ... `bottom` ... `dec0`, or `all`): averaged to the block's
@@ -304,7 +304,7 @@ the placement of SPADE, Park et al. 2019). The FiLM layers start at zero, so
 the untrained model computes the same as the plain U-Net. Not combined with
 `model.conditioning`.
 
-**Wedge split for radial views.** A slab lies at one range of distances
+Wedge split for radial views: A slab lies at one range of distances
 from a corner observer (training, validation and test slabs at increasing
 distance along x), so the three slabs are not alike for a radial run.
 `data.split: {method: wedges}` cuts the box instead by the azimuth of each
@@ -331,7 +331,7 @@ volume, and 96^3 crops reach half as much of the box as with the whole
 training part (29% against 58.5%). Trimming each side to a narrower wedge
 does not work: near the observer 96^3 crops no longer fit.
 
-**Where the training data lives (`training.data_device`).** The sampler
+Where the training data lives (`training.data_device`): The sampler
 stacks all inputs (float16) and labels into one array. With `auto` (default)
 it stays on the GPU if it takes at most 20% of the GPU's memory (read with
 `nvidia-smi`; kept on the GPU if that fails), which is fastest. Otherwise it
@@ -342,7 +342,7 @@ take 4.3 GB, too much next to a line-of-sight-conditioned model on a 16 GB
 T4. `gpu` or `cpu` force the choice. The batches are identical either way.
 Each run records its GPU in `env.json` (one entry per session).
 
-**Batches by global step.** `train.run` hands Keras a generator of batches
+Batches by global step: `train.run` hands Keras a generator of batches
 for global steps `first_epoch * steps` to `epochs * steps`
 (`CropSampler.batches`); each batch's random draws come from (seed, global
 step) alone. Keras feeds generators through `tf.data` with
@@ -350,7 +350,7 @@ step) alone. Keras feeds generators through `tf.data` with
 and neither that prefetching (across epoch boundaries too) nor resuming can
 change which batches a run sees.
 
-**Prediction on radial views.** A radial view is not periodic: its box
+Prediction on radial views: A radial view is not periodic: its box
 faces are the edges of the observed volume. `evaluate_run`,
 `Pretrained.predict` and `predict_volume(periodic=False)` keep every
 prediction crop inside the box (a crop at a face is moved inward) and smooth
@@ -382,7 +382,7 @@ and 12, as in the paper. `model.depth`, `conditioning`,
 
 Differences from the paper:
 
-- **Position embedding.** Attention compares tokens by their contents
+- Position embedding: Attention compares tokens by their contents
   only, so each token gets a vector added that encodes where it sits in
   the crop. The paper learns one vector per token position, which ties the
   model to one crop size. Here the vector is fixed: along each axis, token
@@ -397,20 +397,20 @@ Differences from the paper:
   sizes, or a learned bias on the attention scores that depends on the
   offset between tokens (as in Swin), are the main alternatives and have
   not been tried.
-- **Prediction crop.** The model has only seen the token positions of a
+- Prediction crop: The model has only seen the token positions of a
   training crop, so `evaluate.crop` may not exceed `training.crop`.
   `configs/research/vit/C_mixed_smooth2ch_unetr.yaml` predicts on 96-cell
   crops with a 24-cell margin, a 48-cell core per crop
   ($11^3 = 1331$ crops for a 512-cell box, against $8^3 = 512$ for the
   default 128-cell crops with a 32-cell margin).
-- **Size.** The paper uses 16-cell patches and 12 blocks of width 768
+- Size: The paper uses 16-cell patches and 12 blocks of width 768
   (92.6M weights in total). The default here is 8-cell patches ($3.2\,h^{-1}$
   Mpc on the TNG grid; a 96-cell crop is 1728 tokens) and 9 blocks of width
   240 with 8 heads: 7.4M weights, 6.2M of them in the transformer, against
   5.6M for the depth-5 U-Net with two input channels.
-- **Learning rate.** The paper trains with AdamW at $10^{-4}$; the research
+- Learning rate: The paper trains with AdamW at $10^{-4}$; the research
   config does the same, against $10^{-3}$ for the U-Net.
-- **Stem (optional).** With `vit.stem: conv`, the single patch convolution
+- Stem (optional): With `vit.stem: conv`, the single patch convolution
   is replaced by a stack of stride-2 $3^3$ convolutions (one per halving,
   three for 8-cell patches; channels doubling up to `dim`, each with batch
   normalization and ReLU) and a $1^3$ convolution to `dim`, following Xiao
@@ -467,10 +467,10 @@ control. At spacing $10\,h^{-1}\,\mathrm{Mpc}$ the two agree within the errors
 
 ## Watching a run
 
-- **`log.csv`** in the run folder gets a row per epoch with the training loss
+- `log.csv` in the run folder gets a row per epoch with the training loss
   and accuracy, the validation scores and the learning rate. The whole file
   is rewritten each epoch, so the copy on Google Drive stays current.
-- **TensorBoard** shows the same numbers as curves, plus a validation slice
+- TensorBoard shows the same numbers as curves, plus a validation slice
   each epoch with the truth above and the prediction below. Logs are written
   to local disk and copied to `tensorboard/` in the run folder each epoch.
   In Colab, start it before training:

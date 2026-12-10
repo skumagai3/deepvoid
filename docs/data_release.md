@@ -9,9 +9,9 @@ Gridded density fields and cosmic-web class masks used to train and test
 [DeepVoid](https://github.com/skumagai3/deepvoid), a 3D U-Net that labels
 each cell of a simulated volume as void, wall, filament or halo.
 
-**These grids are derived from simulation data produced and released by
+These grids are derived from simulation data produced and released by
 others: the IllustrisTNG project (TNG300-3-Dark) and the Bolshoi
-simulation (via the CosmoSim database).** We only gridded the particles and
+simulation (via the CosmoSim database). We only gridded the particles and
 halos and computed the class masks. Please credit the simulations as listed
 below whenever you use these files.
 
@@ -30,7 +30,7 @@ order $(x, y, z)$ and lengths in $h^{-1}\,\mathrm{Mpc}$.
 
 Grid point $i$ is at $i \times$ cell along each axis.
 
-**Changes in version 1.1.** In version 1.0 the Bolshoi files were
+Changes in version 1.1: In version 1.0 the Bolshoi files were
 $624^3$ grids padded to $640^3$ by copying the first 16 cells onto the high
 end of each axis, and the T-web classes were computed on the padded grid.
 Version 1.1 replaces them with the $624^3$ grids: the density and halo grids
@@ -39,7 +39,7 @@ T-web classes are recomputed on the $624^3$ density (they differ from the
 cropped version 1.0 classes on 1.7% of voxels). The TNG files are
 unchanged.
 
-**Format.** Each `.npz` opens with NumPy alone:
+Format: Each `.npz` opens with NumPy alone:
 
 ```python
 import numpy as np
@@ -54,14 +54,14 @@ original file, which can be rebuilt byte for byte as `fvol_header` followed
 by `data` as float32. The Bolshoi density and halo grids are crops of their
 original files: `data` equals the original's first $624^3$ cells exactly.
 
-**Cosmologies.** TNG300: $\Omega_m = 0.3089$, $\Omega_\Lambda = 0.6911$,
+Cosmologies: TNG300: $\Omega_m = 0.3089$, $\Omega_\Lambda = 0.6911$,
 $\Omega_b = 0.0486$, $\sigma_8 = 0.8159$, $n_s = 0.9667$, $h = 0.6774$.
 Bolshoi: $\Omega_m = 0.27$, $\Omega_\Lambda = 0.73$, $\Omega_b = 0.0469$,
 $\sigma_8 = 0.82$, $n_s = 0.95$, $h = 0.70$.
 
 ## Credit
 
-**IllustrisTNG.** Any use of the TNG300 data should cite the data release
+IllustrisTNG: Any use of the TNG300 data should cite the data release
 paper and the introductory papers:
 
 - Nelson, D., et al. 2019, Computational Astrophysics and Cosmology, 6, 2
@@ -73,7 +73,7 @@ paper and the introductory papers:
 
 The data come from https://www.tng-project.org.
 
-**Bolshoi.** Cite the simulation, the CosmoSim Bolshoi dataset, the
+Bolshoi: Cite the simulation, the CosmoSim Bolshoi dataset, the
 database and, for the halo grids, the halo finder:
 
 - Klypin, A. A., Trujillo-Gomez, S., & Primack, J. R. 2011, ApJ, 740, 102
@@ -98,7 +98,7 @@ acknowledgment:
 > of California High-Performance AstroComputing Center (UC-HiPACC) and were
 > run at the NASA Ames Research Center.
 
-**DeepVoid.** If these grids are useful to you, please also cite
+DeepVoid: If these grids are useful to you, please also cite
 
 - Kumagai, S., Vogeley, M. S., Aragon-Calvo, M. A., Douglass, K. A.,
   BenZvi, S., & Neyrinck, M. 2026, DeepVoid: A Deep Learning Void Detector,

@@ -20,20 +20,20 @@ explains the whole problem from the physics up.
 
 ## Status
 
-- **Ready:** training on your own simulation, scoring, figures, and a trained
+- Ready: training on your own simulation, scoring, figures, and a trained
   model you can use without training
   ([doi:10.5281/zenodo.24261832](https://doi.org/10.5281/zenodo.24261832);
   `notebooks/03_use_trained_model.ipynb`).
-- **Tested on:** IllustrisTNG TNG300-3-Dark at redshift 0, in real space,
+- Tested on: IllustrisTNG TNG300-3-Dark at redshift 0, in real space,
   with subhalos as tracers; and, without retraining, Bolshoi halos and SMDPL
   halos (`notebooks/research/16_smdpl_scoring.ipynb`).
-- **Not tested on:** other simulations or cosmologies, survey masks and
+- Not tested on: other simulations or cosmologies, survey masks and
   selection (a first survey-shaped test, `notebooks/research/24_survey.ipynb`,
   is written but not yet run), or real galaxy surveys. In redshift space the trained model's
   scores drop sharply; training on redshift-space inputs is in progress. A
   model trained here should not be assumed to carry over to new data without
   checking.
-- **Not included:** a void catalog. The output is a class for each cell;
+- Not included: a void catalog. The output is a class for each cell;
   turning void cells into a list of voids with centers and sizes is future
   work.
 
@@ -56,7 +56,7 @@ config is `configs/research/subhalo/C_mixed_smooth2ch_depth5.yaml`. At a
 separation of 10, about 27% of wall cells are still labelled void; that is
 the main remaining error.
 
-**On a simulation it never saw.** The same model, with no retraining, on the
+On a simulation it never saw: The same model, with no retraining, on the
 whole Bolshoi box: Bolshoi halos selected the same way as the TNG subhalos,
 scored against T-web labels computed from Bolshoi's own dark matter. Bolshoi
 differs from TNG300-3 in cosmology, box size, mass resolution and halo
@@ -83,7 +83,7 @@ scores against separation in
 [docs/figures/bolshoi_scores_vs_spacing.png](docs/figures/bolshoi_scores_vs_spacing.png).
 The code is `notebooks/research/12_cross_simulation.ipynb`.
 
-**In redshift space.** A survey sees galaxies at their redshift-space
+In redshift space: A survey sees galaxies at their redshift-space
 positions, shifted along the line of sight by their peculiar velocities. The
 same model, trained on subhalo positions moved along z by their velocities
 (`SubhaloVel`, $s = x + v_z / 100\ \mathrm{km\,s^{-1}}$ in

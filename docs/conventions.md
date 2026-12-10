@@ -57,17 +57,17 @@ Cloud-in-cell, grid points at integer multiples of the cell size
 ## Model outputs: class scores, not probabilities
 
 - For each voxel the network outputs the softmax of its last layer: four
-  non-negative numbers summing to 1. These are **class scores**; the first
-  is the **void score**. Training makes them small for wrong classes, but
+  non-negative numbers summing to 1. These are class scores; the first
+  is the void score. Training makes them small for wrong classes, but
   nothing makes them probabilities, and the code and docs do not call them
   that.
-- **Predicted class**: the class with the highest score (the default and
+- Predicted class: the class with the highest score (the default and
   the standard for multi-class segmentation), or, optionally, with a void
   threshold $t$, void wherever the void score is at least $t$ and otherwise the
   non-void class with the highest score. A threshold needs only that a
   higher void score means "more void-like"; it does not need the scores to
   be probabilities. It is chosen on the validation slab, never the test slab.
-- **Calibration** is an empirical property of a model on a given set of
+- Calibration is an empirical property of a model on a given set of
   voxels. Bin the voxels by void score; in each bin compare the mean void
   score with the fraction of those voxels labelled void in the T-web mask.
   If these agree, the void score can be read as the frequency with which
@@ -80,16 +80,16 @@ Cloud-in-cell, grid points at integer multiples of the cell size
   labelled void and $\bar s_b$ is their mean void score. The same holds for
   the top-class version, which compares the highest score with the fraction
   of voxels whose predicted class is correct.
-- **Entropy** of the class scores, $H = -\sum_c s_c \log_2 s_c$ (0 to 2 bits),
+- Entropy of the class scores, $H = -\sum_c s_c \log_2 s_c$ (0 to 2 bits),
   describes how evenly the scores are spread. It is not a probabilistic
   uncertainty unless the scores have been shown to be calibrated.
-- **IoU** for a class, with $P$ the predicted and $T$ the true voxels of that class:
+- IoU for a class, with $P$ the predicted and $T$ the true voxels of that class:
 
   $$\mathrm{IoU} = \frac{|P \cap T|}{|P \cup T|} = \frac{TP}{TP + FP + FN}, \qquad
   F_1 = \frac{2\,TP}{2\,TP + FP + FN}, \qquad
   \mathrm{IoU} = \frac{F_1}{2 - F_1}.$$
 
-  $F_1$ is the Dice coefficient. **MCC** for one class against the rest uses
+  $F_1$ is the Dice coefficient. MCC for one class against the rest uses
   the same $TP$, $FP$, $FN$, $TN$:
 
   $$\mathrm{MCC} = \frac{TP \cdot TN - FP \cdot FN}{\sqrt{(TP+FP)(TP+FN)(TN+FP)(TN+FN)}}.$$

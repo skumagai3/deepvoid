@@ -53,12 +53,12 @@ Contents
 
 On scales of tens of megaparsecs (1 Mpc ≈ 3.26 million light years), matter
 in the universe is not spread evenly. Galaxies sit in a network called the
-**cosmic web**:
+cosmic web:
 
-- **halos**: dense, roughly spherical clumps where galaxies and clusters live;
-- **filaments**: long threads connecting halos;
-- **walls** (or sheets): thin, flat structures between filaments;
-- **voids**: large underdense regions, typically $10\text{–}50\,h^{-1}\,\mathrm{Mpc}$ across, that
+- halos: dense, roughly spherical clumps where galaxies and clusters live;
+- filaments: long threads connecting halos;
+- walls (or sheets): thin, flat structures between filaments;
+- voids: large underdense regions, typically $10\text{–}50\,h^{-1}\,\mathrm{Mpc}$ across, that
   fill most of the volume.
 
 ![Map of galaxies observed by the Sloan Digital Sky Survey, in two wedges out to redshift 0.14.](figures/sdss_galaxy_map.jpg)
@@ -82,11 +82,11 @@ Generation"; https://www.tng-project.org/media/).*
 
 ### Why voids are interesting
 
-**They fill most of the volume.** Depending on the definition, voids take up
+They fill most of the volume. Depending on the definition, voids take up
 roughly 60–80% of the volume of the universe (Pan et al. 2012; Cautun et al.
 2014; Cai & Neyrinck 2025).
 
-**They keep the imprint of the early universe.** Voids grow from troughs in
+They keep the imprint of the early universe. Voids grow from troughs in
 the primordial field of density fluctuations (Sheth & van de Weygaert 2004).
 In groups and clusters, gravitational collapse folds the matter flow back on
 itself (shell-crossing) and the memory of the initial conditions is
@@ -95,7 +95,7 @@ Szalay 2012), so the initial density profile, and even the pattern of
 primordial fluctuations, is partly preserved inside them (Aragon-Calvo &
 Szalay 2013; Cai & Neyrinck 2025).
 
-**Voids only get emptier.** Write the density contrast as
+Voids only get emptier. Write the density contrast as
 
 $$
 \delta(\mathbf{x}) = \frac{\rho(\mathbf{x}) - \bar\rho}{\bar\rho}.
@@ -105,7 +105,7 @@ Since $\rho \ge 0$, $\delta \ge -1$, and $\delta = -1$ is perfect emptiness. In 
 perturbation grows in place as $\delta \propto D(t)$, where $D(t)$ is the linear growth
 factor, so an initial underdensity ($\delta < 0$) simply becomes more negative.
 The Zel'dovich approximation (Zel'dovich 1970) extends this past the linear
-regime. It maps the initial (Lagrangian) position **q** to the later
+regime. It maps the initial (Lagrangian) position $\mathbf{q}$ to the later
 (Eulerian) position
 
 $$
@@ -144,7 +144,7 @@ Weygaert 2004; van de Weygaert & Platen 2011). The Zel'dovich approximation
 fails once flows cross, but it describes the basic structure of the cosmic
 web well (Bond, Kofman & Pogosyan 1996).
 
-**Their dynamics are simple.** Voids are regions of single-stream flow,
+Their dynamics are simple. Voids are regions of single-stream flow,
 unlike the multistream flow in dense regions (Aragon-Calvo & Szalay 2013;
 Falck & Neyrinck 2015). The mean outflow around a void follows linear theory
 closely (Hamaus et al. 2014). As a void expands it becomes more spherical
@@ -152,7 +152,7 @@ closely (Hamaus et al. 2014). As a void expands it becomes more spherical
 from surrounding structure (van de Weygaert & Platen 2011). Averaged over
 many voids, the shape is spherical, which is what the tests below rely on.
 
-**They are small universes of their own.** A void interior behaves like a
+They are small universes of their own. A void interior behaves like a
 patch of a lower-density universe that expands faster than its surroundings
 (Goldberg & Vogeley 2004). Dark energy has the same density everywhere, so
 where there is little matter it dominates earlier and more strongly: voids
@@ -180,14 +180,14 @@ Geller 2025).
 
 All of these tests need a catalog of voids.
 
-- **Void size function** (number of voids against size). It depends on the
+- Void size function (number of voids against size). It depends on the
   growth of structure and on the dark energy equation of state (Sheth & van
   de Weygaert 2004; Pisani et al. 2015; Verza et al. 2019; Contarini et al.
   2022), usually written $w(z) = w_0 + w_a\, z/(1+z)$ (Chevallier & Polarski
   2001; Linder 2003). It also responds to neutrino mass (Massara et al.
   2015; Kreisch et al. 2019) and to modifications of gravity (Cai, Padilla &
   Li 2015).
-- **Alcock–Paczynski (AP) test** (Alcock & Paczynski 1979; Ryden 1995).
+- Alcock–Paczynski (AP) test (Alcock & Paczynski 1979; Ryden 1995).
   Stacked voids are spherically symmetric in real space. A survey measures
   redshifts, and turning them into distances needs a cosmological model. If
   the assumed model is wrong, the stack looks stretched or squashed along
@@ -202,7 +202,7 @@ All of these tests need a catalog of voids.
   z = 0.57 from voids in the Baryon Oscillation Spectroscopic Survey (BOSS;
   Eisenstein et al. 2011; Dawson et al. 2013) to 1%, about 3.5 times tighter than BAO in the same sample,
   using the void–galaxy correlation function (see also Hamaus et al. 2020).
-- **Integrated Sachs–Wolfe (ISW) effect** (Sachs & Wolfe 1967). Dark energy
+- Integrated Sachs–Wolfe (ISW) effect (Sachs & Wolfe 1967). Dark energy
   makes the gravitational potential of a void decay while a photon of the cosmic microwave background (CMB, the light
   left over from the early universe) is
   crossing it, so the photon does not regain the energy it lost on the way
@@ -213,12 +213,12 @@ All of these tests need a catalog of voids.
   cold dark matter). Later work is mixed:
   some analyses confirm an excess (Kovács 2018), others agree with
   $\Lambda\mathrm{CDM}$ (Nadathur & Crittenden 2016). All agree on the sign.
-- **Gravitational lensing.** Voids deflect light slightly outward. The
+- Gravitational lensing: Voids deflect light slightly outward. The
   lensing shear of background galaxies (Melchior et al. 2014; Clampitt &
   Jain 2015) and the lensing of the CMB (Cai et al. 2017) measure the total
   matter profile of voids, which tests gravity and neutrino mass (Baker et
   al. 2018).
-- **Galaxy formation.** The low-density, undisturbed environment of a void
+- Galaxy formation: The low-density, undisturbed environment of a void
   is a clean setting for studying how environment shapes galaxies (Kreckel
   et al. 2011; van de Weygaert & Platen 2011).
 
@@ -286,7 +286,7 @@ upcoming surveys will map voids to much greater depth:
 data, so redshift space and survey effects are outside what the models here
 have been tested on.
 
-**Units.** Distances are in $h^{-1}\,\mathrm{Mpc}$. Here $h$ is the Hubble constant in units
+Units: Distances are in $h^{-1}\,\mathrm{Mpc}$. Here $h$ is the Hubble constant in units
 of 100 $\mathrm{km\,s^{-1}\,Mpc^{-1}}$. Its value depends on the cosmological model you adopt,
 so writing distances in $h^{-1}\,\mathrm{Mpc}$ keeps results independent of that choice.
 IllustrisTNG uses h = 0.6774, from a cosmology consistent with the Planck
@@ -297,24 +297,24 @@ $205\,h^{-1}\,\mathrm{Mpc}$ is about 303 Mpc on a side.
 ## 2. Simulations, tracers and tracer spacing
 
 We cannot see dark matter, which is about 85% of the matter, so we use
-**cosmological simulations**. An N-body simulation follows billions of
+cosmological simulations. An N-body simulation follows billions of
 particles under gravity in a periodic cube (a box whose opposite faces are
 identified, so there are no edges) from nearly uniform initial conditions to
 today.
 
-DeepVoid uses **IllustrisTNG** (Marinacci et al. 2018; Naiman et al. 2018;
+DeepVoid uses IllustrisTNG (Marinacci et al. 2018; Naiman et al. 2018;
 Nelson et al. 2018; Pillepich et al. 2018; Springel et al. 2018; data
 release: Nelson et al. 2019), specifically its largest box, TNG300: a periodic box of side
 $L = 205\,h^{-1}\,\mathrm{Mpc}$.
 
-- **Dark matter (DM)** particles sample the matter field densely. Their mean
+- Dark matter (DM) particles sample the matter field densely. Their mean
   spacing is about $0.33\,h^{-1}\,\mathrm{Mpc}$.
-- **Subhalos** are gravitationally bound clumps found in the simulation.
+- Subhalos are gravitationally bound clumps found in the simulation.
   Each one is roughly where a galaxy would be. In a real survey we only see
   galaxies, so subhalos stand in for them.
 
 A survey sees far fewer galaxies than a simulation has particles. We
-describe how sparse a sample is by its **mean tracer spacing**
+describe how sparse a sample is by its mean tracer spacing
 
 $$
 \lambda = n^{-1/3},
@@ -347,7 +347,7 @@ $$
 \Delta = \frac{L}{N_g} = 0.40\ h^{-1}\,\mathrm{Mpc}.
 $$
 
-**Cloud-in-cell (CIC) assignment.** Each point of mass m at position x
+Cloud-in-cell (CIC) assignment: Each point of mass m at position x
 spreads its mass over the 8 nearest grid points, with weight
 
 $$
@@ -363,7 +363,7 @@ $$
 
 with periodic wrapping at the box faces.
 
-**Overdensity.** We usually work with the density relative to the mean
+Overdensity: We usually work with the density relative to the mean
 $\bar\rho$:
 
 $$
@@ -378,12 +378,12 @@ empty. This is the central difficulty: most of the input is zeros.
 
 ## 4. The labels: the tidal tensor (T-web)
 
-The labels come from the **tidal tensor** of the full dark-matter field,
+The labels come from the tidal tensor of the full dark-matter field,
 following Hahn et al. (2007) and Forero-Romero et al. (2009). The idea is to
 ask, at each point, in how many directions gravity is squeezing matter
 together.
 
-**Gravitational potential.** In comoving coordinates (coordinates that
+Gravitational potential: In comoving coordinates (coordinates that
 expand with the universe), the peculiar gravitational potential $\phi$ obeys
 Poisson's equation
 
@@ -398,10 +398,10 @@ $$
 \nabla^2 \phi = \delta .
 $$
 
-**Smoothing.** The field is first smoothed with a Gaussian of width $\sigma$, so the
+Smoothing: The field is first smoothed with a Gaussian of width $\sigma$, so the
 classification reflects structure on a chosen scale rather than grid noise.
 The grid itself acts as a smoothing of about one cell, $\sigma_G = \Delta$, so we fix
-the **effective** smoothing
+the effective smoothing
 
 $$
 \sigma_\mathrm{eff}^2 = \sigma^2 + \sigma_G^2 = (1\ h^{-1}\,\mathrm{Mpc})^2 .
@@ -409,7 +409,7 @@ $$
 
 For TNG300 at $512^3$ this gives $\sigma = 2.4$ cells.
 
-**Tidal tensor.** The tidal tensor is the Hessian of the potential:
+Tidal tensor: The tidal tensor is the Hessian of the potential:
 
 $$
 T_{ij}(\mathbf{x}) = \frac{\partial^2 \phi}{\partial x_i\, \partial x_j} .
@@ -442,7 +442,7 @@ is for display only; bright regions are highs of the potential, where voids
 form. Right: the T-web labels ("tidal mask") computed from the potential's
 second derivatives. Figure from Kumagai et al. (2026).*
 
-**Eigenvalues and classes.** T is a real symmetric 3 × 3 matrix at every
+Eigenvalues and classes: T is a real symmetric 3 × 3 matrix at every
 point, with eigenvalues $\lambda_1 \ge \lambda_2 \ge \lambda_3$ (these $\lambda$'s are unrelated to the tracer
 spacing $\lambda$; the notation clash is standard, unfortunately). A positive
 eigenvalue means matter is being compressed along that eigenvector; a
@@ -473,7 +473,7 @@ different color scheme from the other figures.*
 In TNG300 this gives roughly 65% void, 26% wall, 9% filament and 0.5% halo
 by volume. The classes are strongly imbalanced.
 
-**Important:** the labels always come from the full dark-matter field, even
+Important: the labels always come from the full dark-matter field, even
 when the input is a sparse set of subhalos. The task is to infer the true
 structure from incomplete data.
 
@@ -481,21 +481,21 @@ structure from incomplete data.
 
 Formally: given an input field $x \in \mathbb{R}^{512^3 \times C}$ (C input
 channels), predict a label $y_v \in \{0, 1, 2, 3\}$ (void, wall, filament,
-halo) for every voxel v. In computer vision this is **semantic
-segmentation**: every pixel (here, voxel) gets a class, but separate
+halo) for every voxel v. In computer vision this is semantic
+segmentation: every pixel (here, voxel) gets a class, but separate
 objects of the same class are not told apart. Turning void voxels into
 separate voids is a later step (Section 13).
 
 Why it is hard:
 
-- **Sparse input.** At $\lambda = 10$ a typical void voxel is $5\text{–}10\,h^{-1}\,\mathrm{Mpc}$ from the
+- Sparse input: At $\lambda = 10$ a typical void voxel is $5\text{–}10\,h^{-1}\,\mathrm{Mpc}$ from the
   nearest subhalo. Walls are thin (about $1\text{–}2\,h^{-1}\,\mathrm{Mpc}$) and often contain no
   subhalo at all. The input simply does not contain enough information to
   locate every wall, so some error is unavoidable.
-- **Non-local labels.** $\phi$ depends on $\delta$ everywhere through Poisson's equation,
+- Non-local labels: $\phi$ depends on $\delta$ everywhere through Poisson's equation,
   so the label at a point depends on matter well away from it. The network
   needs to see a large neighborhood.
-- **Imbalance.** Halo voxels are 0.5% of the volume.
+- Imbalance: Halo voxels are 0.5% of the volume.
 
 ## 6. The network: a 3D U-Net
 
@@ -509,7 +509,7 @@ voxel. Figure by M. A. Aragon-Calvo for Kumagai et al. (2026), adapted from
 Aragon-Calvo (2019). It shows 3 levels and $128^3$ inputs; the current default
 is 4 or 5 levels.*
 
-A **convolutional neural network (CNN)** applies the same small filter at
+A convolutional neural network (CNN) applies the same small filter at
 every position. One 3D convolution layer with $C_\mathrm{in}$ input and
 $C_\mathrm{out}$ output channels computes
 
@@ -519,10 +519,10 @@ $$
 
 for a 3 × 3 × 3 filter. The weights w and biases b are learned. Because the
 same weights apply everywhere, a CNN responds the same way to a structure
-wherever it appears (translation equivariance). It is **not** automatically
+wherever it appears (translation equivariance). It is not automatically
 rotation equivariant: a rotated input generally gives a different response.
 
-Each convolution is followed by **batch normalization** and a **ReLU** (rectified linear
+Each convolution is followed by batch normalization and a ReLU (rectified linear
 unit):
 
 $$
@@ -535,30 +535,30 @@ where $\mu_B$ and $\sigma_B^2$ are the mean and variance over the current batch 
 $\beta$ are learned. At prediction time, running averages of $\mu$ and $\sigma^2$ collected
 during training are used instead (momentum 0.99).
 
-**U-Net structure** (Ronneberger et al. 2015, 3D version by Çiçek et al.
+U-Net structure (Ronneberger et al. 2015, 3D version by Çiçek et al.
 2016):
 
-- The **encoder** applies two convolutions, then halves the resolution with
+- The encoder applies two convolutions, then halves the resolution with
   2 × 2 × 2 max pooling (keep the largest of 8 values). It repeats this,
   doubling the number of filters at each level: 16, 32, 64, 128 (depth 4)
   or up to 256 (depth 5).
-- The **decoder** doubles the resolution again with transposed convolutions
+- The decoder doubles the resolution again with transposed convolutions
   and, at each level, concatenates the encoder features from the same
-  resolution (**skip connections**). These carry back the fine detail that
+  resolution (skip connections). These carry back the fine detail that
   pooling discarded.
 - A final 1 × 1 × 1 convolution gives four numbers per voxel, the logits
-  $z_c$, and a **softmax** turns them into class scores:
+  $z_c$, and a softmax turns them into class scores:
 
 $$
 s_c = \frac{e^{z_c}}{\sum_{c'} e^{z_{c'}}}, \qquad s_c \ge 0, \quad \sum_c s_c = 1 .
 $$
 
-We call these **class scores**, not probabilities. Nothing in training
+We call these class scores, not probabilities. Nothing in training
 guarantees that a score of 0.7 means "void 70% of the time"; whether it does
 is something we measure (calibration, Section 11). The predicted class is
 the one with the highest score, $\hat y = \arg\max_c s_c$.
 
-**Receptive field.** The output at one voxel depends only on inputs within
+Receptive field: The output at one voxel depends only on inputs within
 some distance, its receptive field. Each $3^3$ convolution adds one cell on each
 side, and each pooling doubles the size of everything after it. Each extra
 level of depth therefore roughly doubles how far the network can see. In
@@ -574,7 +574,7 @@ data it was not trained on and that played no part in choosing the model.
 Otherwise the score measures how well it fits the training data, not how
 well it generalizes.
 
-The box is cut along x into three **slabs**, before anything else happens:
+The box is cut along x into three slabs, before anything else happens:
 
 | Part | x cells | Thickness | Used for |
 |---|---|---|---|
@@ -593,7 +593,7 @@ Limitations: the slabs come from one box, and a large void can span two
 slabs, so the test set is unseen but not statistically independent of the
 training set. A second simulation is the real independence test.
 
-**How the first DeepVoid paper split the data.** The paper cut the box into
+How the first DeepVoid paper split the data: The paper cut the box into
 $128^3$ subcubes, stored each with three rotated copies (90°, 180°, 270° about
 one axis), and split all copies 80/20 at random into training and
 validation. Rotated copies of the same region therefore usually ended up on
@@ -624,7 +624,7 @@ the curriculum models.
 
 ## 8. Inputs: normalization and the smoothed channel
 
-**Normalization.** Densities span many orders of magnitude, and most cells
+Normalization: Densities span many orders of magnitude, and most cells
 at large $\lambda$ are empty. We use
 
 $$
@@ -636,7 +636,7 @@ standard deviation of $\log_{10}(\rho/\bar\rho + 10^{-3})$ over the training
 slab only. The same $\mu$ and $s$ are saved with the model and used at prediction
 time.
 
-**Smoothed second channel.** A sparse field is mostly zeros, so a $3^3$ filter
+Smoothed second channel: A sparse field is mostly zeros, so a $3^3$ filter
 almost never sees a tracer. We add a second channel: the same tracer field
 smoothed with a Gaussian of width proportional to the spacing,
 
@@ -652,20 +652,20 @@ improvement at $\lambda = 10$.
 
 ## 9. Training
 
-**Crops and batches.** Each step draws $B = 8$ crops of $96^3$ cells
+Crops and batches: Each step draws $B = 8$ crops of $96^3$ cells
 ($38\,h^{-1}\,\mathrm{Mpc}$) at random positions in the training slab. For each crop, the
 tracer spacing is drawn at random from {3, 5, 7, 10}, so one model learns
 all spacings. Mixing spacings within a batch matters: batch normalization
 statistics computed on a batch of a single spacing would not match the
 running averages used at prediction time.
 
-**Augmentation.** A cube has 48 symmetries: 6 permutations of the axes
+Augmentation: A cube has 48 symmetries: 6 permutations of the axes
 times 8 combinations of axis reflections (the octahedral group). One is
 applied at random to each batch. The physics has no preferred direction, so
 this effectively multiplies the training data, and it pushes the network to
 treat a structure the same way in any orientation.
 
-**Loss.** For one voxel with true class y and scores s, the cross-entropy is
+Loss: For one voxel with true class y and scores s, the cross-entropy is
 $-\log s_y$: zero for a perfect, confident prediction, large for a confident
 wrong one. Because the classes are imbalanced, each class gets a weight
 
@@ -683,15 +683,15 @@ $$
 
 Two optional terms exist:
 
-- **Void-vs-rest term.** Adds $w_v$ times the binary cross-entropy of the
+- Void-vs-rest term: Adds $w_v$ times the binary cross-entropy of the
   void score: $-[\,\mathbb{1}(y = \mathrm{void}) \log s_\mathrm{void} + (1 - \mathbb{1}(y = \mathrm{void})) \log(1 - s_\mathrm{void})\,]$.
   In practice it shifted the void boundary rather than improving it.
-- **Deep supervision.** Extra outputs at 1/2, 1/4, … resolution, trained
+- Deep supervision: Extra outputs at 1/2, 1/4, … resolution, trained
   against the labels averaged over $2^\ell \times 2^\ell \times 2^\ell$ blocks (so a block that
   straddles a boundary has fractional targets), with weights proportional
   to $2^{-\ell}$. This gives the deep layers a direct training signal.
 
-**Optimizer.** Weights $\theta$ are updated by AdamW (the Adam optimizer with
+Optimizer: Weights $\theta$ are updated by AdamW (the Adam optimizer with
 decoupled weight decay; Loshchilov & Hutter 2019). With gradient $g_t$ at step $t$:
 
 $$
@@ -712,7 +712,7 @@ $$
 \eta(t) = \eta_\mathrm{min} + \tfrac12 (\eta_\mathrm{max} - \eta_\mathrm{min}) \left[ 1 + \cos\left( \pi\, \frac{t - t_w}{T - t_w} \right) \right] .
 $$
 
-**Weight averaging (EMA).** Alongside the trained weights we keep an
+Weight averaging (EMA): Alongside the trained weights we keep an
 exponential moving average,
 
 $$
@@ -722,7 +722,7 @@ $$
 which smooths out step-to-step noise. The averaged weights are the ones
 validated, saved and used for prediction.
 
-**Model selection and early stopping.** An epoch is 200 steps. After each
+Model selection and early stopping: An epoch is 200 steps. After each
 epoch the averaged weights are scored on fixed $64^3$ crops from the validation
 slab. The best epoch is saved. Training stops when the score has not
 improved by at least 0.002 for 15 epochs.
@@ -745,11 +745,11 @@ with 16 cells, seams between tiles were visible.
 
 Every score is computed on the test slab only.
 
-**Confusion matrix.** $C_{kl}$ counts voxels of true class k predicted as l.
+Confusion matrix: $C_{kl}$ counts voxels of true class k predicted as l.
 Normalizing each row by its sum gives, for example, the fraction of true
 wall voxels predicted as void.
 
-**Per-class scores.** For one class treated against the rest, with true
+Per-class scores: For one class treated against the rest, with true
 positives TP, false positives FP, false negatives FN and true negatives TN:
 
 $$
@@ -764,7 +764,7 @@ is completeness (of the true void voxels, how many were found). IoU is the inter
 void voxels divided by their union. F1 is the harmonic mean of precision and
 recall. The two are related by $\mathrm{IoU} = F_1/(2 - F_1)$.
 
-**Matthews correlation coefficient (MCC).** For a two-class problem,
+Matthews correlation coefficient (MCC): For a two-class problem,
 
 $$
 \mathrm{MCC} = \frac{TP \cdot TN - FP \cdot FN}{\sqrt{(TP+FP)(TP+FN)(TN+FP)(TN+FN)}} .
@@ -773,7 +773,7 @@ $$
 It is the Pearson correlation between the true and predicted binary labels:
 1 for perfect, 0 for no better than chance, $-1$ for perfectly wrong. Unlike
 accuracy, it is not fooled by imbalance. A model that calls everything void
-gets 65% accuracy here but MCC 0. **Void MCC** treats void against
+gets 65% accuracy here but MCC 0. Void MCC treats void against
 everything else and is our headline score.
 
 For K classes we use Gorodkin's (2004) generalization:
@@ -788,11 +788,11 @@ count of k). It is still 1 for perfect and 0 for chance, but with more than
 two classes it cannot reach $-1$: its lowest possible value lies between $-1$
 and 0 and depends on how the true classes are distributed.
 
-**Balanced accuracy** is the mean of the per-class recalls.
+Balanced accuracy is the mean of the per-class recalls.
 
-**Precision–recall curves.** Instead of argmax, call a voxel void when
+Precision–recall curves: Instead of argmax, call a voxel void when
 $s_\mathrm{void} \ge t$, and sweep t from 0 to 1. Each t gives a (recall,
-precision) pair. The **average precision** summarizes the curve:
+precision) pair. The average precision summarizes the curve:
 
 $$
 \mathrm{AP} = \sum_k (R_k - R_{k+1})\, P_k .
@@ -802,7 +802,7 @@ A threshold can be tuned on the validation slab and reported alongside the
 argmax scores. It trades purity for completeness, which matters when
 building a catalog.
 
-**Calibration.** Group test voxels into 10 bins of void score. In bin b,
+Calibration: Group test voxels into 10 bins of void score. In bin b,
 compare the mean void score $\bar s_b$ with the fraction of voxels that
 really are void, $\bar f_b$. The expected calibration error is
 
@@ -845,11 +845,11 @@ different random seeds changes the scores by at most 0.002.
 
 ## 13. From voxels to a void catalog
 
-Cosmology needs **individual voids** (positions, sizes, shapes), not just
+Cosmology needs individual voids (positions, sizes, shapes), not just
 void voxels. The planned approach:
 
 1. Take the predicted void voxels (or those with $s_\mathrm{void} \ge t$).
-2. Group touching voxels into **connected components**: two void voxels
+2. Group touching voxels into connected components: two void voxels
    belong to the same void if they share a face (6-connectivity) or also an
    edge or corner (18- or 26-connectivity).
 3. For each void, compute its volume V, effective radius
@@ -859,7 +859,7 @@ void voxels. The planned approach:
    distribution of $R_\mathrm{eff}$, center offsets, and overlap of matched
    voids.
 
-The main risk is **merging**: if the thin wall between two voids is missed,
+The main risk is merging: if the thin wall between two voids is missed,
 connected components joins them into one large void. The predicted void
 surfaces currently have about a third less area than the true ones, which
 suggests this happens. Weighting the loss near void boundaries, and

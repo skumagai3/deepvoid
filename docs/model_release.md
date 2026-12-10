@@ -27,7 +27,7 @@ release, https://doi.org/10.5281/zenodo.24233069.
 | `log.csv` | Training and validation scores for each epoch |
 | `MANIFEST.txt` | Size and SHA-256 checksum of every file |
 
-**Use.** With the `deepvoid` package:
+Use: With the `deepvoid` package:
 
 ```python
 from deepvoid import pretrained
@@ -41,7 +41,7 @@ The input must be a periodic box gridded like the training data: cells of
 $0.40\,h^{-1}\,\mathrm{Mpc}$, and the mass of the most massive tracers,
 enough of them for the given mean separation, assigned by cloud-in-cell.
 
-**Scores.** Matthews correlation coefficient (MCC) on a slab of the TNG box
+Scores: Matthews correlation coefficient (MCC) on a slab of the TNG box
 never used for training, model selection or tuning, and on the whole
 Bolshoi box (Bolshoi halos selected the same way, scored against Bolshoi's
 own T-web labels; nothing from Bolshoi was used in training):
