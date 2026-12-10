@@ -1,0 +1,48 @@
+# Coarse-grid screen of survey-mask training (notebook 32): the r-hat conditioned radial model on
+# 256^3 grids (as n256_subhalo_C_mixed_smooth2ch_depth4_rsd_radial_cond_all_nodist_wedges_middle) trained
+# through the SDSS DR7 mask, as the 512^3 survey runs (configs/research/survey/): random rotation and
+# survey depth r_max per crop, tracers thinned by completeness, unobserved voxels left out of the loss.
+# Empty fill: nothing outside the observed volume.
+# No coverage channel.
+# One of four: fill (empty, random) x coverage channel (on, off). Scores on this grid compare only
+# with other 256^3 scores.
+
+name: n256_subhalo_survey_empty_nocoverage
+output: /content/drive/MyDrive/deepvoid_runs/coarse
+seed: 12
+
+data:
+  inputs: [tng300-3/n256/subhalos/L3/rsd-radial, tng300-3/n256/subhalos/L5/rsd-radial,
+           tng300-3/n256/subhalos/L7/rsd-radial, tng300-3/n256/subhalos/L10/rsd-radial,
+           tng300-3/n256/subhalos/L3/rsd-radial-shift, tng300-3/n256/subhalos/L5/rsd-radial-shift,
+           tng300-3/n256/subhalos/L7/rsd-radial-shift, tng300-3/n256/subhalos/L10/rsd-radial-shift]
+  labels: tng300-3/n256/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+  survey:
+    mask_dir: SDSS/training_masks
+    mask_mix: {dr7: 1.0}
+    validation_mix: {dr7: 1.0}
+    fill: empty
+    coverage_channel: false
+    r_max: [100.0, 355.0]
+    min_observed: 0.1
+    score_views: {dr7: 4, synthetic: 0}
+
+model:
+  depth: 4
+  base_filters: 16
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  crop: 48
+  val_crop: 32
+  epochs: 60
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss: {name: scce, class_weights: auto}
+  early_stopping: {monitor: val_mcc, patience: 8, min_delta: 0.002}
+
+evaluate: {crop: 64, margin: 16}
