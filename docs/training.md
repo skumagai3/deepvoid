@@ -175,7 +175,8 @@ notebook 25 section 1d), and the masks of notebook 30 must be in
 (`survey_sampler.py`, NumPy reference in `survey_inputs.py`):
 
 1. A mask is drawn (`mask_mix`: DR7 or one of the synthetic training
-   masks), turned by a uniformly random rotation, with a survey depth r_max
+   masks; the configs in `configs/research/survey/` use DR7 only for now),
+   turned by a uniformly random rotation, with a survey depth r_max
    uniform in `r_max`. The view is drawn again until at least
    `min_observed` of the crop is observed.
 2. The tracers that can reach the crop padded by 4 sigma of the smoothing

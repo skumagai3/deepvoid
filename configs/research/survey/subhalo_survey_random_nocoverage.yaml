@@ -4,8 +4,8 @@
 # C_mixed_smooth2ch_depth5_rsd_radial_cond_all_nodist_wedges_middle.yaml: line-of-sight
 # conditioning in every block, no distance channel, wedge split, layout middle)
 # trained through survey masks (project doc 13). Each crop is gridded from the
-# view's tracer catalog (notebook 25 section 1d): a mask from notebook 30 (DR7 or
-# a synthetic one, half each), turned by a random rotation, a survey depth r_max
+# view's tracer catalog (notebook 25 section 1d): the SDSS DR7 mask from notebook 30
+# (synthetic masks on hold), turned by a random rotation, a survey depth r_max
 # uniform in 100-355 h^-1 Mpc, tracers thinned by completeness and weighted by
 # 1/completeness. Unobserved voxels are left out of the loss and the scores.
 # Random fill: Poisson tracers at the mean density wherever unobserved, masses
@@ -29,13 +29,13 @@ data:
   line_of_sight: {observer: [0, 0, 0], distance: false}
   survey:
     mask_dir: SDSS/training_masks
-    mask_mix: {dr7: 0.5, synthetic: 0.5}
-    validation_mix: {dr7: 0.5, synthetic: 0.5}
+    mask_mix: {dr7: 1.0}
+    validation_mix: {dr7: 1.0}
     fill: random
     coverage_channel: false
     r_max: [100.0, 355.0]
     min_observed: 0.1
-    score_views: {dr7: 2, synthetic: 2}
+    score_views: {dr7: 4, synthetic: 0}
 
 model:
   depth: 5
