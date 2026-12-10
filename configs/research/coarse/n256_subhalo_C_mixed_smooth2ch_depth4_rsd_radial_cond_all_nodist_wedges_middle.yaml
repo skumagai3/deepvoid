@@ -1,0 +1,39 @@
+# Coarse-grid calibration (notebook 32): the r-hat conditioned radial model on 256^3 grids (0.80 h^-1 Mpc cells),
+# depth 4, 16 base filters. At these cells depth 4 reaches about as far as depth 5 at 512^3
+# (+-37 vs +-38 h^-1 Mpc), so the physical reach matches the 512^3 runs; the depth and the grid change
+# together. Crops 48^3 (validation 32^3, prediction 64^3 with 16-cell margins): the same volumes as
+# 96^3 / 64^3 / 128^3 at 512^3. Shorter runs for screening: at most 60 epochs, patience 8.
+# Scores on this grid compare only with other 256^3 scores (the labels change with the grid).
+# The question: does the gap between this pair match the 512^3 gap (r-hat conditioning over no
+# line of sight, +0.045 to +0.067 on the validation wedge)?
+
+name: n256_subhalo_C_mixed_smooth2ch_depth4_rsd_radial_cond_all_nodist_wedges_middle
+output: /content/drive/MyDrive/deepvoid_runs/coarse
+seed: 12
+
+data:
+  inputs: [tng300-3/n256/subhalos/L3/rsd-radial, tng300-3/n256/subhalos/L5/rsd-radial,
+           tng300-3/n256/subhalos/L7/rsd-radial, tng300-3/n256/subhalos/L10/rsd-radial,
+           tng300-3/n256/subhalos/L3/rsd-radial-shift, tng300-3/n256/subhalos/L5/rsd-radial-shift,
+           tng300-3/n256/subhalos/L7/rsd-radial-shift, tng300-3/n256/subhalos/L10/rsd-radial-shift]
+  labels: tng300-3/n256/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+
+model:
+  depth: 4
+  base_filters: 16
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  crop: 48
+  val_crop: 32
+  epochs: 60
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss: {name: scce, class_weights: auto}
+  early_stopping: {monitor: val_mcc, patience: 8, min_delta: 0.002}
+
+evaluate: {crop: 64, margin: 16}
