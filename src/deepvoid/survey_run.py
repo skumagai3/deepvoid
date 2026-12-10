@@ -11,6 +11,7 @@ Requires TensorFlow (through ``survey_sampler``).
 from __future__ import annotations
 
 import json
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -319,6 +320,14 @@ def _save_prediction(path: Path, pred: np.ndarray, region: np.ndarray) -> None:
                         shape=np.array(pred.shape))
 
 
+def _scores(cm) -> dict:
+    """``evaluate.scores``, quiet for an empty subset (no voxels: every score is NaN)."""
+    from .evaluate import scores
+    with warnings.catch_warnings(), np.errstate(invalid="ignore", divide="ignore"):
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return scores(cm)
+
+
 def score_survey(out, split: str = "test", catalog=None, model=None, inputs: list[str] | None = None,
                  cfg: dict | None = None, save_predictions: bool = True) -> dict:
     """Score a survey run on ``split`` ("test" or "val") through its fixed scoring views.
@@ -335,7 +344,7 @@ def score_survey(out, split: str = "test", catalog=None, model=None, inputs: lis
     """
     from .catalog import Catalog
     from .config import input_label, load_config
-    from .evaluate import confusion_matrix, scores
+    from .evaluate import confusion_matrix
     from .inputs import shifted_labels
     from .labels import IGNORE
     from .models import load_model
@@ -385,20 +394,20 @@ def score_survey(out, split: str = "test", catalog=None, model=None, inputs: lis
             bands = {}
             for key, m in boundary_subsets(scored, dist).items():
                 bcm = confusion_matrix(y, np.where(observed, pred, 0), mask=m)
-                bands[key] = {**scores(bcm), "confusion_matrix": bcm.tolist(),
+                bands[key] = {**_scores(bcm), "confusion_matrix": bcm.tolist(),
                               "share_of_scored_voxels": float(m.sum() / max(scored.sum(), 1))}
                 total_bands[key] = total_bands.get(key, 0) + bcm
             if save_predictions:
                 _save_prediction(out / "predictions" / f"{split}_{input_label(name)}_{label}.npz", pred, region)
-            per_view[label] = {**scores(cm), "confusion_matrix": cm.tolist(),
+            per_view[label] = {**_scores(cm), "confusion_matrix": cm.tolist(),
                                "observed_share_of_region": float(scored.sum() / region.sum()),
                                "mask": view.mask, "rotation": np.asarray(view.rotation).tolist(),
                                "r_max": view.r_max, "subsets": bands}
             total = total + cm
             print(f"{name}, {label}: MCC {per_view[label]['mcc']:.3f} on "
                   f"{per_view[label]['observed_share_of_region']:.0%} of the {split} region", flush=True)
-        per_view["all views"] = {**scores(total), "confusion_matrix": total.tolist(),
-                                 "subsets": {k: {**scores(v), "confusion_matrix": v.tolist()}
+        per_view["all views"] = {**_scores(total), "confusion_matrix": total.tolist(),
+                                 "subsets": {k: {**_scores(v), "confusion_matrix": v.tolist()}
                                              for k, v in total_bands.items()}}
         results[name] = per_view
     return results
