@@ -38,6 +38,7 @@ in `configs/research/`.
 | `27_data.ipynb` | All simulation data in one place, skipping what is on Drive: TNG grids (Zenodo fallback), the TNG300-1 subhalo catalog and TNG300-3-Dark particles from the TNG API, SMDPL density and halos from CosmoSim with T-web labels, Bolshoi grids and BDM halos with the 624³ density, labels and the halo check read by notebook 18 (needs `TNG_API_KEY` / `COSMOSIM_TOKEN` Colab secrets only for downloads) |
 | `28_data_diagnostics.ipynb` | Data diagnostics kept for reruns: the Bolshoi padding and halo-alignment checks of 2026-11-25 and the diagnostics used while the alignment failed (scale, flips, axis order, translation, CosmoSim's own density, Bolshoi-Planck), each switched on by hand |
 | `29_survey_masks.ipynb` | SDSS DR7 survey masks compared: the VAST mask (1° RA/Dec grid) and the NYU-VAGC dr72 large-scale-structure polygons (window, bright star mask, combined); footprint areas and 1° coverage maps, hole radii and their size in h⁻¹ Mpc against the training voxel, two patches at fine resolution |
+| `30_survey_training_masks.ipynb` | Masks for training with survey geometry: the SDSS DR7 completeness map at 1 arcmin (NYU-VAGC dr72 window, checked against the polygons), bright-star holes, sector sizes and completeness, and synthetic masks drawn from those statistics (training and validation sets) |
 
 Planned:
 
