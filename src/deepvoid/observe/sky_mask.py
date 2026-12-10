@@ -162,6 +162,33 @@ class SkyMask:
 
 # ----------------------------------------------------------------------------- mangle polygons
 
+def fill_enclosed_gaps(mask: SkyMask) -> SkyMask:
+    """The mask with every gap enclosed by the footprint filled: its outer footprint.
+
+    A gap is a connected set of unobserved map cells (completeness 0) that
+    does not reach the edge of the map; on a map spanning all longitudes the
+    longitude seam is not an edge. Filled cells get completeness 1; star
+    holes are dropped. Used to measure distances to the footprint's outer
+    edge separately from distances to gaps inside it.
+    """
+    from scipy import ndimage
+    covered = mask.values > 0
+    if mask.full_lon:
+        # Put the seam at a longitude column with no coverage, if there is one,
+        # so a gap crossing the seam is not mistaken for one touching the edge.
+        empty = np.flatnonzero(~covered.any(axis=1))
+        shift = -int(empty[0]) if len(empty) else 0
+        if len(empty):
+            filled = np.roll(ndimage.binary_fill_holes(np.roll(covered, shift, axis=0)), -shift, axis=0)
+        else:
+            nlon = covered.shape[0]
+            filled = ndimage.binary_fill_holes(np.concatenate([covered] * 3))[nlon:2 * nlon]
+    else:
+        filled = ndimage.binary_fill_holes(covered)
+    values = np.where(filled & ~covered, 255, mask.values).astype(np.uint8)
+    return SkyMask(values, mask.lon0, mask.lat0, mask.step, meta={**mask.meta, "enclosed_gaps_filled": True})
+
+
 def read_polygons(path: str | os.PathLike, columns=()) -> dict:
     """Caps, weights, areas and centers of a mangle polygon file in FITS form (NYU-VAGC / idlutils).
 

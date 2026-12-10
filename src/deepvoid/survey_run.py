@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from .inputs import smoothing_cells
-from .observe.sky_mask import SkyMask
+from .observe.sky_mask import SkyMask, fill_enclosed_gaps
 from .survey_inputs import TracerIndex, star_fraction
 
 SPLITS = ("train", "val", "test")
@@ -103,7 +103,7 @@ def samplers(cfg: dict, catalog, out: Path, regions: dict, names: list[str], lab
 # ----------------------------------------------------------------------------- scoring
 
 SCORE_MIN_SHARE = 0.2            # a scoring view observes at least this share of the scored region
-EDGE_BANDS = (0, 10, 20)         # h^-1 Mpc, bands of distance to the nearest unobserved point
+EDGE_BANDS = (0, 10, 20)         # h^-1 Mpc, bands of distance to a survey boundary (boundary_distances)
 
 
 def scoring_views(masks: dict, groups: dict, region_mask: np.ndarray, box: float, r_max, counts: dict,
@@ -196,27 +196,145 @@ def predict_view(model, sampler, view, thin_seed: int, region_mask: np.ndarray, 
     return pred
 
 
-def edge_distance(observed: np.ndarray, cell: float) -> np.ndarray:
-    """Distance (h^-1 Mpc) from each grid point to the nearest unobserved one; outside the box counts as unobserved."""
+def boundary_distances(region: np.ndarray, observed: np.ndarray, footprint_mask, view, box: float,
+                       observer=(0.0, 0.0, 0.0), reach: float | None = None) -> dict:
+    """Distances (h^-1 Mpc) from the region's grid points to each kind of survey boundary.
+
+    ``observed``: the view's observed grid points (bool, n^3). ``footprint_mask``:
+    the view's mask with its enclosed gaps filled (:func:`fill_enclosed_gaps`).
+    The outer volume is what the view would observe without those gaps:
+    inside the box, 0 < r <= r_max, inside the outer footprint. Returns arrays
+    of shape n^3, meaningful on ``region``:
+
+    - ``outer``: to the nearest grid point outside the outer volume (Euclidean
+      distance transform; points beyond the box count as outside);
+    - ``sphere``: r_max - r; ``box_face``: to the nearest box face, in the
+      same convention as ``outer`` (one cell beyond the last grid point);
+    - ``gap``: to the nearest unobserved grid point inside the outer volume
+      (gaps and zero-completeness sectors); inf if none is within ``reach``;
+    - ``nearest``: int8, which outer boundary is nearest: 0 sphere, 1 box face,
+      2 footprint edge (the angular edge: neither of the others is within one
+      cell of ``outer``).
+
+    Computed on the region's bounding box widened by ``reach`` (default the
+    last edge band plus two cells), so a distance beyond ``reach`` is only
+    known to be beyond it.
+    """
     from scipy import ndimage
-    padded = np.pad(observed, 1, constant_values=False)
-    return ndimage.distance_transform_edt(padded)[1:-1, 1:-1, 1:-1] * cell
+    from .survey_inputs import View, _grid_points, observed_voxels
+    n = region.shape[0]
+    cell = box / n
+    reach = reach if reach is not None else EDGE_BANDS[-1] + 2 * cell
+    pad = int(np.ceil(reach / cell))
+    lo, hi = [], []
+    for a in range(3):
+        idx = np.flatnonzero(region.any(axis=tuple(b for b in range(3) if b != a)))
+        lo.append(max(int(idx[0]) - pad, 0))
+        hi.append(min(int(idx[-1]) + 1 + pad, n))
+    shape = tuple(h - l for l, h in zip(lo, hi))
+    sl = tuple(slice(l, h) for l, h in zip(lo, hi))
+    filled_view = View(mask="filled", rotation=view.rotation, r_max=view.r_max)
+    outer = np.zeros(shape, bool)
+    for i in range(0, shape[0], 16):
+        sub = min(16, shape[0] - i)
+        pts = _grid_points((lo[0] + i, lo[1], lo[2]), (sub, shape[1], shape[2]), cell)
+        outer[i:i + sub] = observed_voxels(pts, {"filled": footprint_mask}, filled_view, box, observer)
+
+    def padded(a, inner_value):
+        # One cell of padding: beyond the box is outside (False); a crop side inside the box is not a boundary.
+        p = np.pad(a, 1, constant_values=inner_value)
+        for ax in range(3):
+            if lo[ax] == 0:
+                p[(slice(None),) * ax + (0,)] = False
+            if hi[ax] == n:
+                p[(slice(None),) * ax + (-1,)] = False
+        return p
+
+    core = (slice(1, -1),) * 3
+    d_outer = (ndimage.distance_transform_edt(padded(outer, True))[core] * cell).astype(np.float32)
+    no_gap = observed[sl] | ~outer
+    if no_gap.all():
+        d_gap = np.full(shape, np.inf, np.float32)
+    else:
+        d_gap = (ndimage.distance_transform_edt(np.pad(no_gap, 1, constant_values=True))[core] * cell)
+        d_gap = d_gap.astype(np.float32)
+        d_gap[d_gap > reach] = np.inf
+    axes = [l + np.arange(s) for l, s in zip(lo, shape)]
+    face = [np.minimum(ax + 1, n - ax) * cell for ax in axes]
+    d_box = np.minimum(np.minimum(face[0][:, None, None], face[1][None, :, None]), face[2][None, None, :])
+    o = np.asarray(observer, np.float64)
+    r = np.sqrt((axes[0][:, None, None] * cell - o[0]) ** 2 + (axes[1][None, :, None] * cell - o[1]) ** 2
+                + (axes[2][None, None, :] * cell - o[2]) ** 2)
+    d_sphere = view.r_max - r
+    is_box = d_box <= d_outer + cell
+    is_sphere = d_sphere <= d_outer + cell
+    nearest = np.full(shape, 2, np.int8)
+    nearest[is_box] = 1
+    nearest[is_sphere & (~is_box | (d_sphere <= d_box))] = 0
+    out = {}
+    for key, v, fill in (("outer", d_outer, np.inf), ("gap", d_gap, np.inf), ("sphere", d_sphere, np.nan),
+                         ("box_face", d_box, np.nan), ("nearest", nearest, -1)):
+        full = np.full((n, n, n), fill, np.int8 if key == "nearest" else np.float32)
+        full[sl] = v
+        out[key] = full
+    return out
+
+
+BOUNDARY_KINDS = ("sphere", "box_face", "footprint_edge")    # order of boundary_distances' "nearest"
+
+
+def boundary_subsets(scored: np.ndarray, dist: dict) -> dict:
+    """Named subsets of the ``scored`` voxels by distance to the survey boundaries (``EDGE_BANDS``).
+
+    ``outer_edge_<band>``: by distance to the nearest outer boundary (the
+    r_max sphere, a box face or the footprint's outer edge);
+    ``outer_edge_<band>_<kind>``: the same, split by which one is nearest;
+    ``gap_<band>_outer>=<last band>``: by distance to the nearest gap inside
+    the footprint, only voxels at least the last band from every outer boundary.
+    """
+    edges = list(EDGE_BANDS) + [np.inf]
+    bands = [(a, b, f"{a}-{b}" if np.isfinite(b) else f">={a}") for a, b in zip(edges[:-1], edges[1:])]
+
+    def within(d, a, b):            # the last band is open: it also holds inf (nothing within reach)
+        return (d >= a) & (d < b) if np.isfinite(b) else d >= a
+
+    out = {}
+    for a, b, band in bands:
+        m = scored & within(dist["outer"], a, b)
+        out[f"outer_edge_{band}"] = m
+        for k, kind in enumerate(BOUNDARY_KINDS):
+            out[f"outer_edge_{band}_{kind}"] = m & (dist["nearest"] == k)
+    far = scored & (dist["outer"] >= EDGE_BANDS[-1])
+    for a, b, band in bands:
+        out[f"gap_{band}_outer>={EDGE_BANDS[-1]}"] = far & within(dist["gap"], a, b)
+    return out
+
+
+def _save_prediction(path: Path, pred: np.ndarray, region: np.ndarray) -> None:
+    """The predicted classes on the region's bounding box (uint8, IGNORE outside), compressed."""
+    lo = [int(np.flatnonzero(region.any(axis=tuple(b for b in range(3) if b != a)))[0]) for a in range(3)]
+    hi = [int(np.flatnonzero(region.any(axis=tuple(b for b in range(3) if b != a)))[-1]) + 1 for a in range(3)]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(path, classes=pred[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]], origin=np.array(lo),
+                        shape=np.array(pred.shape))
 
 
 def score_survey(out, split: str = "test", catalog=None, model=None, inputs: list[str] | None = None,
-                 cfg: dict | None = None) -> dict:
+                 cfg: dict | None = None, save_predictions: bool = True) -> dict:
     """Score a survey run on ``split`` ("test" or "val") through its fixed scoring views.
 
     For each input and view: the region's voxels that the view observes are
     predicted (tiles of ``evaluate.crop`` cells, ``evaluate.margin`` cut from
-    each side) and scored, also by distance to the nearest unobserved point
-    (``EDGE_BANDS``). Per input, the views are also pooled. Returns
-    {input: {view label or "all views": result}}; ``evaluate_run`` writes it
-    to ``test_scores.json``. ``cfg``: the run's config with any overrides
-    (default: read from the run folder).
+    each side) and scored, also on subsets by distance to the survey
+    boundaries (:func:`boundary_subsets`). Per input, the views are also
+    pooled. Returns {input: {view label or "all views": result}};
+    ``evaluate_run`` writes it to ``test_scores.json``. ``cfg``: the run's
+    config with any overrides (default: read from the run folder).
+    ``save_predictions``: also save each view's predicted classes to
+    ``predictions/<split>_<input>_<view>.npz`` in the run folder.
     """
     from .catalog import Catalog
-    from .config import load_config
+    from .config import input_label, load_config
     from .evaluate import confusion_matrix, scores
     from .inputs import shifted_labels
     from .labels import IGNORE
@@ -235,6 +353,7 @@ def score_survey(out, split: str = "test", catalog=None, model=None, inputs: lis
     regions = load_split(json.loads((out / "split.json").read_text()))
     norms = json.loads((out / "normalization.json").read_text())
     masks, groups = load_masks(cfg, catalog)
+    footprints = {name: fill_enclosed_gaps(m) for name, m in masks.items()}
     stars = {name: star_fraction(m) for name, m in masks.items()}
     indexes, norm_list, rho_bar, sigma = tracer_parts(cfg, catalog, names, norms, n, box)
     los = _line_of_sight(cfg, out)
@@ -262,16 +381,15 @@ def score_survey(out, split: str = "test", catalog=None, model=None, inputs: lis
             observed = pred != IGNORE
             scored = region & observed
             cm = confusion_matrix(y, np.where(observed, pred, 0), mask=scored)
-            dist = edge_distance(observed, box / n)
+            dist = boundary_distances(region, observed, footprints[view.mask], view, box, observer)
             bands = {}
-            edges = list(EDGE_BANDS) + [np.inf]
-            for a, b in zip(edges[:-1], edges[1:]):
-                key = f"survey_edge_{a}-{b}" if np.isfinite(b) else f"survey_edge_>={a}"
-                m = scored & (dist >= a) & (dist < b)
+            for key, m in boundary_subsets(scored, dist).items():
                 bcm = confusion_matrix(y, np.where(observed, pred, 0), mask=m)
                 bands[key] = {**scores(bcm), "confusion_matrix": bcm.tolist(),
                               "share_of_scored_voxels": float(m.sum() / max(scored.sum(), 1))}
                 total_bands[key] = total_bands.get(key, 0) + bcm
+            if save_predictions:
+                _save_prediction(out / "predictions" / f"{split}_{input_label(name)}_{label}.npz", pred, region)
             per_view[label] = {**scores(cm), "confusion_matrix": cm.tolist(),
                                "observed_share_of_region": float(scored.sum() / region.sum()),
                                "mask": view.mask, "rotation": np.asarray(view.rotation).tolist(),
