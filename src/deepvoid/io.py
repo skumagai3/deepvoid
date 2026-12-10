@@ -86,6 +86,29 @@ def load_volume(path: str | os.PathLike, dtype: str | None = "float32") -> Volum
     return Volume(data=data, box_size=header["box_size"], meta=header["meta"])
 
 
+def save_tracers(tracers, path: str | os.PathLike) -> None:
+    """Save tracer positions and masses (float64) with their box size and metadata.
+
+    Velocities are not kept. ``meta["cosmology"]`` is dropped (not JSON);
+    the catalog entry's simulation supplies it.
+    """
+    meta = {k: v for k, v in tracers.meta.items() if k != "cosmology"}
+    header = json.dumps({"box_size": tracers.box_size, "meta": meta})
+    arrays = {"pos": np.asarray(tracers.pos, np.float64), "header": np.array(header)}
+    if tracers.mass is not None:
+        arrays["mass"] = np.asarray(tracers.mass, np.float64)
+    _atomic_write(path, lambda f: np.savez_compressed(f, **arrays))
+
+
+def load_tracers(path: str | os.PathLike):
+    """Load tracers written by :func:`save_tracers`."""
+    from .sources import Tracers
+    with np.load(path) as f:
+        header = json.loads(str(f["header"]))
+        return Tracers(pos=f["pos"], box_size=header["box_size"],
+                       mass=f["mass"] if "mass" in f.files else None, meta=header["meta"])
+
+
 def _atomic_write(path, write_fn) -> None:
     """Write to a temporary file, then rename, so a crash never leaves a partial file."""
     path = Path(path)

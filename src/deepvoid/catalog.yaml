@@ -210,6 +210,7 @@ datasets:
     spacing: 3.0
     rsd: radial
     observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/subhalos/L3/rsd-radial/tracers
   tng300-3/subhalos/L3/rsd-radial-shift:
     file: TNG/rsd/subhalos_L3_rsd_radial_shift.npz
     sim: tng300-3
@@ -219,6 +220,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     grid_shift_cells: [0, 256, 256]
+    tracers: tng300-3/subhalos/L3/rsd-radial-shift/tracers
   tng300-3/subhalos/L5/rsd-radial:
     file: TNG/rsd/subhalos_L5_rsd_radial.npz
     sim: tng300-3
@@ -227,6 +229,7 @@ datasets:
     spacing: 5.0
     rsd: radial
     observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/subhalos/L5/rsd-radial/tracers
   tng300-3/subhalos/L5/rsd-radial-shift:
     file: TNG/rsd/subhalos_L5_rsd_radial_shift.npz
     sim: tng300-3
@@ -236,6 +239,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     grid_shift_cells: [0, 256, 256]
+    tracers: tng300-3/subhalos/L5/rsd-radial-shift/tracers
   tng300-3/subhalos/L7/rsd-radial:
     file: TNG/rsd/subhalos_L7_rsd_radial.npz
     sim: tng300-3
@@ -244,6 +248,7 @@ datasets:
     spacing: 7.0
     rsd: radial
     observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/subhalos/L7/rsd-radial/tracers
   tng300-3/subhalos/L7/rsd-radial-shift:
     file: TNG/rsd/subhalos_L7_rsd_radial_shift.npz
     sim: tng300-3
@@ -253,6 +258,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     grid_shift_cells: [0, 256, 256]
+    tracers: tng300-3/subhalos/L7/rsd-radial-shift/tracers
   tng300-3/subhalos/L10/rsd-radial:
     file: TNG/rsd/subhalos_L10_rsd_radial.npz
     sim: tng300-3
@@ -261,6 +267,7 @@ datasets:
     spacing: 10.0
     rsd: radial
     observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/subhalos/L10/rsd-radial/tracers
   tng300-3/subhalos/L10/rsd-radial-shift:
     file: TNG/rsd/subhalos_L10_rsd_radial_shift.npz
     sim: tng300-3
@@ -269,6 +276,86 @@ datasets:
     spacing: 10.0
     rsd: radial
     observer: [0.0, 0.0, 0.0]
+    grid_shift_cells: [0, 256, 256]
+    tracers: tng300-3/subhalos/L10/rsd-radial-shift/tracers
+
+  # Tracer catalogs of the corner and shifted views above (redshift-space positions and masses,
+  # notebook 25 section 1d), for training with survey masks: each crop is gridded from its tracers.
+  tng300-3/subhalos/L3/rsd-radial/tracers:
+    file: TNG/rsd/subhalos_L3_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: subhalos
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/subhalos/L3/rsd-radial
+  tng300-3/subhalos/L3/rsd-radial-shift/tracers:
+    file: TNG/rsd/subhalos_L3_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: subhalos
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/subhalos/L3/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/subhalos/L5/rsd-radial/tracers:
+    file: TNG/rsd/subhalos_L5_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: subhalos
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/subhalos/L5/rsd-radial
+  tng300-3/subhalos/L5/rsd-radial-shift/tracers:
+    file: TNG/rsd/subhalos_L5_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: subhalos
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/subhalos/L5/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/subhalos/L7/rsd-radial/tracers:
+    file: TNG/rsd/subhalos_L7_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: subhalos
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/subhalos/L7/rsd-radial
+  tng300-3/subhalos/L7/rsd-radial-shift/tracers:
+    file: TNG/rsd/subhalos_L7_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: subhalos
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/subhalos/L7/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/subhalos/L10/rsd-radial/tracers:
+    file: TNG/rsd/subhalos_L10_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: subhalos
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/subhalos/L10/rsd-radial
+  tng300-3/subhalos/L10/rsd-radial-shift/tracers:
+    file: TNG/rsd/subhalos_L10_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: subhalos
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/subhalos/L10/rsd-radial-shift
     grid_shift_cells: [0, 256, 256]
 
   # More radial views of the TNG subhalos: the box shifted by grid_shift_cells

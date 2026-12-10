@@ -89,6 +89,27 @@ class Catalog:
         box_size = info.pop("box_size")
         return Volume(data=data, box_size=box_size, meta={"name": name, **info})
 
+    def load_tracers(self, name: str):
+        """Load a tracer catalog (an entry with ``field: tracers``) as :class:`~deepvoid.sources.Tracers`.
+
+        The entry's metadata is merged into ``meta``, under the file's own.
+        """
+        from .io import load_tracers
+        info = self.info(name)
+        if info.get("field") != "tracers":
+            raise ValueError(f"{name!r} is not a tracer catalog (field: {info.get('field')})")
+        t = load_tracers(self.path(name))
+        info.pop("box_size", None)
+        t.meta = {"name": name, **info, **t.meta}
+        return t
+
+    def tracers_for(self, name: str) -> str:
+        """The tracer catalog of a grid: the entry's ``tracers`` setting."""
+        info = self.info(name)
+        if "tracers" not in info:
+            raise KeyError(f"{name!r} has no tracer catalog ('tracers' in its catalog entry)")
+        return info["tracers"]
+
     @classmethod
     def for_config(cls, cfg: dict, catalog: "Catalog | None" = None) -> "Catalog":
         """The catalog a config asks for: ``catalog`` if given, else the file
