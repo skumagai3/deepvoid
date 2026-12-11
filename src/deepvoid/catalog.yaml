@@ -758,6 +758,573 @@ datasets:
     rsd: true
     los_axis: 1
 
+  # ---- TNG300-1 galaxy samples for the selection comparison (project doc 13, December 2026) ----
+  # Three selections of the TNG300-1 catalog, all with SubhaloFlag = 1 (subhalos the TNG team
+  # flags as non-cosmological removed), at the usual spacings, seen from the corner (radial
+  # redshift space, corner and shifted views, as tng300-3/subhalos/L*/rsd-radial*):
+  #   mass-flag       ranked by SubhaloMass, weighted by SubhaloMass (the rule of every earlier
+  #                   subhalo sample, plus the flag)
+  #   lum-flag        ranked by 0.1r luminosity (catalog k: dust, 30 kpc aperture), weighted by
+  #                   SubhaloMass: differs from mass-flag in which galaxies are kept only
+  #   lum-flag-count  the lum-flag galaxies, each weighted 1 (number counts, what a survey measures):
+  #                   differs from lum-flag in the weights only
+  # Tracer catalogs (512^3 frame, positions in h^-1 Mpc; for the count sample the saved `mass` is 1)
+  # from notebook 25 section 6; 256^3 mass-weighted CIC grids of them from notebook 32 section 1
+  # (for the count sample, the grid counts galaxies). Labels: the T-web of TNG300-3-Dark, as for
+  # every other TNG input.
+  tng300-3/galaxies/mass-flag/L3/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/mass_flag_L3_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: top SubhaloMass among SubhaloFlag = 1
+    weights: mass
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/mass-flag/L3/rsd-radial
+  tng300-3/n256/galaxies/mass-flag/L3/rsd-radial:
+    file: TNG/n256/galaxies/rsd/mass_flag_L3_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: top SubhaloMass among SubhaloFlag = 1
+    weights: mass
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/mass-flag/L3/rsd-radial/tracers
+  tng300-3/galaxies/mass-flag/L3/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/mass_flag_L3_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: top SubhaloMass among SubhaloFlag = 1
+    weights: mass
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/mass-flag/L3/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/mass-flag/L3/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/mass_flag_L3_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: top SubhaloMass among SubhaloFlag = 1
+    weights: mass
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/mass-flag/L3/rsd-radial-shift/tracers
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/galaxies/mass-flag/L5/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/mass_flag_L5_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: top SubhaloMass among SubhaloFlag = 1
+    weights: mass
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/mass-flag/L5/rsd-radial
+  tng300-3/n256/galaxies/mass-flag/L5/rsd-radial:
+    file: TNG/n256/galaxies/rsd/mass_flag_L5_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: top SubhaloMass among SubhaloFlag = 1
+    weights: mass
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/mass-flag/L5/rsd-radial/tracers
+  tng300-3/galaxies/mass-flag/L5/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/mass_flag_L5_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: top SubhaloMass among SubhaloFlag = 1
+    weights: mass
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/mass-flag/L5/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/mass-flag/L5/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/mass_flag_L5_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: top SubhaloMass among SubhaloFlag = 1
+    weights: mass
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/mass-flag/L5/rsd-radial-shift/tracers
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/galaxies/mass-flag/L7/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/mass_flag_L7_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: top SubhaloMass among SubhaloFlag = 1
+    weights: mass
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/mass-flag/L7/rsd-radial
+  tng300-3/n256/galaxies/mass-flag/L7/rsd-radial:
+    file: TNG/n256/galaxies/rsd/mass_flag_L7_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: top SubhaloMass among SubhaloFlag = 1
+    weights: mass
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/mass-flag/L7/rsd-radial/tracers
+  tng300-3/galaxies/mass-flag/L7/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/mass_flag_L7_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: top SubhaloMass among SubhaloFlag = 1
+    weights: mass
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/mass-flag/L7/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/mass-flag/L7/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/mass_flag_L7_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: top SubhaloMass among SubhaloFlag = 1
+    weights: mass
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/mass-flag/L7/rsd-radial-shift/tracers
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/galaxies/mass-flag/L10/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/mass_flag_L10_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: top SubhaloMass among SubhaloFlag = 1
+    weights: mass
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/mass-flag/L10/rsd-radial
+  tng300-3/n256/galaxies/mass-flag/L10/rsd-radial:
+    file: TNG/n256/galaxies/rsd/mass_flag_L10_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: top SubhaloMass among SubhaloFlag = 1
+    weights: mass
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/mass-flag/L10/rsd-radial/tracers
+  tng300-3/galaxies/mass-flag/L10/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/mass_flag_L10_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: top SubhaloMass among SubhaloFlag = 1
+    weights: mass
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/mass-flag/L10/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/mass-flag/L10/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/mass_flag_L10_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: top SubhaloMass among SubhaloFlag = 1
+    weights: mass
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/mass-flag/L10/rsd-radial-shift/tracers
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/galaxies/lum-flag/L3/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/lum_flag_L3_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: mass
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-flag/L3/rsd-radial
+  tng300-3/n256/galaxies/lum-flag/L3/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_flag_L3_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: mass
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-flag/L3/rsd-radial/tracers
+  tng300-3/galaxies/lum-flag/L3/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/lum_flag_L3_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: mass
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-flag/L3/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/lum-flag/L3/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_flag_L3_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: mass
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-flag/L3/rsd-radial-shift/tracers
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/galaxies/lum-flag/L5/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/lum_flag_L5_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: mass
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-flag/L5/rsd-radial
+  tng300-3/n256/galaxies/lum-flag/L5/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_flag_L5_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: mass
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-flag/L5/rsd-radial/tracers
+  tng300-3/galaxies/lum-flag/L5/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/lum_flag_L5_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: mass
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-flag/L5/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/lum-flag/L5/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_flag_L5_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: mass
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-flag/L5/rsd-radial-shift/tracers
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/galaxies/lum-flag/L7/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/lum_flag_L7_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: mass
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-flag/L7/rsd-radial
+  tng300-3/n256/galaxies/lum-flag/L7/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_flag_L7_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: mass
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-flag/L7/rsd-radial/tracers
+  tng300-3/galaxies/lum-flag/L7/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/lum_flag_L7_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: mass
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-flag/L7/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/lum-flag/L7/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_flag_L7_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: mass
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-flag/L7/rsd-radial-shift/tracers
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/galaxies/lum-flag/L10/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/lum_flag_L10_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: mass
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-flag/L10/rsd-radial
+  tng300-3/n256/galaxies/lum-flag/L10/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_flag_L10_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: mass
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-flag/L10/rsd-radial/tracers
+  tng300-3/galaxies/lum-flag/L10/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/lum_flag_L10_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: mass
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-flag/L10/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/lum-flag/L10/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_flag_L10_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: mass
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-flag/L10/rsd-radial-shift/tracers
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/galaxies/lum-flag-count/L3/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/lum_flag_count_L3_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: count
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-flag-count/L3/rsd-radial
+  tng300-3/n256/galaxies/lum-flag-count/L3/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_flag_count_L3_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: count
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-flag-count/L3/rsd-radial/tracers
+  tng300-3/galaxies/lum-flag-count/L3/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/lum_flag_count_L3_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: count
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-flag-count/L3/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/lum-flag-count/L3/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_flag_count_L3_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: count
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-flag-count/L3/rsd-radial-shift/tracers
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/galaxies/lum-flag-count/L5/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/lum_flag_count_L5_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: count
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-flag-count/L5/rsd-radial
+  tng300-3/n256/galaxies/lum-flag-count/L5/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_flag_count_L5_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: count
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-flag-count/L5/rsd-radial/tracers
+  tng300-3/galaxies/lum-flag-count/L5/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/lum_flag_count_L5_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: count
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-flag-count/L5/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/lum-flag-count/L5/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_flag_count_L5_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: count
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-flag-count/L5/rsd-radial-shift/tracers
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/galaxies/lum-flag-count/L7/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/lum_flag_count_L7_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: count
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-flag-count/L7/rsd-radial
+  tng300-3/n256/galaxies/lum-flag-count/L7/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_flag_count_L7_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: count
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-flag-count/L7/rsd-radial/tracers
+  tng300-3/galaxies/lum-flag-count/L7/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/lum_flag_count_L7_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: count
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-flag-count/L7/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/lum-flag-count/L7/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_flag_count_L7_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: count
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-flag-count/L7/rsd-radial-shift/tracers
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/galaxies/lum-flag-count/L10/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/lum_flag_count_L10_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: count
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-flag-count/L10/rsd-radial
+  tng300-3/n256/galaxies/lum-flag-count/L10/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_flag_count_L10_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: count
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-flag-count/L10/rsd-radial/tracers
+  tng300-3/galaxies/lum-flag-count/L10/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/lum_flag_count_L10_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: count
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-flag-count/L10/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/lum-flag-count/L10/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_flag_count_L10_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: count
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-flag-count/L10/rsd-radial-shift/tracers
+    grid_shift_cells: [0, 128, 128]
+
   # ---- Bolshoi, 624^3 (0.401 h^-1 Mpc cells) ----
   # The dissertation-era Bolshoi files are 624^3 grids padded to 640^3 by
   # copying the first 16 cells onto the high end of each axis (found

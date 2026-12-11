@@ -17,6 +17,12 @@ BOX_SIZE = 205.0  # h^-1 Mpc
 COSMOLOGY = Cosmology(omega_m=0.3089, h=0.6774)  # Planck 2015
 API = "https://www.tng-project.org/api"
 SUBHALO_FIELDS = ("SubhaloPos", "SubhaloMass", "SubhaloVel")
+# Galaxy properties for luminosity-selected samples (notebook 27 section 1c), saved apart
+# from the subhalo file. Same row order as every group-catalog field (subhalo index).
+# SubhaloFlag: 1 = cosmological origin; 0 = likely a baryonic clump (Nelson et al. 2019,
+# section 5.2; the TNG team asks users to drop flag 0 by default).
+GALAXY_FIELDS = ("SubhaloFlag", "SubhaloMassType", "SubhaloStellarPhotometrics")
+DUST_PHOTOMETRY = "Subhalo_StellarPhot_p07c_cf00dust_res_conv_ns1_rad30pkpc"
 DM_FIELDS = ("Coordinates", "Velocities")
 
 
@@ -75,6 +81,86 @@ def fetch_subhalos(path: str | os.PathLike, api_key: str, sim: str = "TNG300-1",
     np.savez(path, sim=sim, snapshot=snapshot, **data)
     for field in fields:
         (Path(tmp_dir) / f"{sim}_snap{snapshot}_{field}.npy").unlink(missing_ok=True)
+    return path
+
+
+def fetch_stellar_photometry(path: str | os.PathLike, api_key: str, sim: str = "TNG300-1",
+                             snapshot: int = 99, url: str | None = None, projection: int = 0,
+                             tmp_dir: str | os.PathLike = "/tmp", chunk: int = 2_000_000) -> Path:
+    """Download TNG supplementary catalog (k), SDSS photometry with dust, and keep one projection.
+
+    Catalog (k) (Nelson et al. 2018, model C: dust from the simulated gas and
+    metals, stars within a 3D aperture of 30 physical kpc) is one HDF5 file per
+    snapshot under ``/api/{sim}/files/stellar_photometry/``, with datasets
+    ``subhaloIDs`` (0 .. N-1, the group-catalog order) and
+    ``Subhalo_StellarPhot_p07c_cf00dust_res_conv_ns1_rad30pkpc`` of shape
+    (N, 8, 12): 8 bands (sdss_u, g, r, i, z, then three bands the TNG
+    documentation says not to use) by 12 viewing directions. Rest-frame AB
+    magnitudes. Only the first five bands of direction ``projection`` are
+    kept (Nelson et al. found one direction or all twelve give the same
+    population statistics), as float32 ``mag_u`` .. ``mag_z`` with
+    ``subhalo_ids``, so the saved file is about 20 bytes per subhalo.
+
+    The file name inside the directory is found from the directory listing
+    (the entry for ``snapshot``); pass ``url`` to give it directly. The full
+    file is downloaded to ``tmp_dir`` first (several GB for TNG300-1) and
+    deleted afterwards. Not run against the server from this repository's
+    tests (no network there): check the listing the first time.
+    """
+    import re
+
+    import h5py
+    import requests
+
+    path = Path(path)
+    headers = {"api-key": api_key}
+    if url is None:
+        listing = f"{API}/{sim}/files/stellar_photometry/"
+        r = requests.get(listing, headers=headers, timeout=300)
+        r.raise_for_status()
+        if "json" in r.headers.get("content-type", ""):
+            found = []
+
+            def walk(x):
+                if isinstance(x, str):
+                    found.append(x)
+                elif isinstance(x, dict):
+                    for v in x.values():
+                        walk(v)
+                elif isinstance(x, list):
+                    for v in x:
+                        walk(v)
+            walk(r.json())
+        else:
+            found = re.findall(r'href="([^"]+)"', r.text)
+        snap = re.compile(rf"(^|[^0-9]){snapshot:03d}([^0-9]|$)")
+        matches = [u for u in found if u.endswith(".hdf5") and snap.search(u.rsplit("/", 1)[-1])]
+        if len(matches) != 1:
+            raise RuntimeError(f"expected one file for snapshot {snapshot} in {listing}, found "
+                               f"{matches or found[:20]}; pass url= explicitly")
+        url = matches[0] if matches[0].startswith("http") else requests.compat.urljoin(listing, matches[0])
+    tmp = Path(tmp_dir) / f"{sim}_stellar_photometry_{snapshot:03d}.hdf5"
+    if not tmp.exists():
+        part = tmp.with_suffix(".part")
+        with requests.get(url, headers=headers, stream=True, timeout=900) as r:
+            r.raise_for_status()
+            with open(part, "wb") as f:
+                for block in r.iter_content(chunk_size=1 << 22):
+                    f.write(block)
+        part.rename(tmp)
+    with h5py.File(tmp, "r") as h:
+        ids = h["subhaloIDs"][:]
+        ds = h[DUST_PHOTOMETRY]
+        n = ds.shape[0]
+        mags = np.empty((n, 5), dtype=np.float32)
+        for start in range(0, n, chunk):
+            mags[start:start + chunk] = ds[start:start + chunk, :5, projection]
+    if not np.array_equal(ids, np.arange(len(ids))):
+        raise RuntimeError("subhaloIDs are not 0 .. N-1: the rows do not follow the group catalog")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(path, sim=sim, snapshot=snapshot, projection=projection, subhalo_ids=ids,
+             **{f"mag_{b}": mags[:, i] for i, b in enumerate("ugriz")})
+    tmp.unlink()
     return path
 
 

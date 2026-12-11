@@ -10,6 +10,11 @@ record the change in a dataset's metadata.
 - Densities are stored as $\rho/\bar\rho$.
 - Mean tracer separation: $\lambda = n^{-1/3}$, with tracers selected as the $N$
   most massive, $N = (L_\mathrm{box}/\lambda)^3$.
+  Every subhalo input made before December 2026 is the $N$ TNG300-1 subhalos
+  with the largest `SubhaloMass` (no `SubhaloFlag`), gridded weighted by that
+  mass. The galaxy samples (`tng300-3/galaxies/...` in `catalog.yaml`) apply
+  `SubhaloFlag` = 1 and say their ranking (mass, or $^{0.1}r$ luminosity) and
+  weights (mass, or 1 per galaxy) in their catalog entries.
 
 ## Classes
 

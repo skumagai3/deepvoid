@@ -7,19 +7,71 @@ import numpy as np
 from ..sources import Tracers
 
 
-def select_by_spacing(tracers: Tracers, spacing: float) -> Tracers:
-    """Keep the most massive tracers so that the mean separation is ``spacing``.
+def select_by_spacing(tracers: Tracers, spacing: float, rank: np.ndarray | None = None,
+                      keep: np.ndarray | None = None, rank_name: str | None = None,
+                      return_index: bool = False):
+    """Keep the top-ranked tracers so that the mean separation is ``spacing``.
 
     The number kept is N = (box_size / spacing)^3, the convention used in the
     DeepVoid papers (lambda = n^(-1/3)).
+
+    By default the ranking is by ``tracers.mass`` (the most massive kept), as
+    in every sample made before December 2026. Two optional arguments change
+    the selection:
+
+    ``rank``
+        One value per tracer; the largest are kept. For a luminosity
+        selection pass minus the absolute magnitude (brightest first).
+        ``rank_name`` names it in ``meta["selection"]``.
+    ``keep``
+        Boolean, one per tracer: only tracers with ``True`` can be selected,
+        and N is then counted among them. Used for TNG's ``SubhaloFlag``
+        (keep = flag == 1) and to drop subhalos without stars.
+
+    With neither argument the result is exactly the original top-mass
+    selection (same code path), so existing grids rebuild identically.
+    The masses of the kept tracers are returned unchanged whatever the
+    ranking; gridding weights are a separate choice.
+
+    Returns the selected tracers (and their indices into ``tracers`` if
+    ``return_index``, to compare two selections of the same catalog).
     """
-    if tracers.mass is None:
-        raise ValueError("selection by spacing needs tracer masses")
     n_keep = round((tracers.box_size / spacing) ** 3)
-    if n_keep > len(tracers):
-        raise ValueError(f"spacing {spacing} needs {n_keep} tracers, only {len(tracers)} exist")
-    keep = np.argsort(tracers.mass)[-n_keep:]
-    out = tracers.subset(keep)
+    if rank is None and keep is None:
+        if tracers.mass is None:
+            raise ValueError("selection by spacing needs tracer masses")
+        if n_keep > len(tracers):
+            raise ValueError(f"spacing {spacing} needs {n_keep} tracers, only {len(tracers)} exist")
+        keep_idx = np.argsort(tracers.mass)[-n_keep:]
+        out = tracers.subset(keep_idx)
+        out.meta["spacing"] = spacing
+        out.meta["selection"] = "top mass"
+        return (out, keep_idx) if return_index else out
+
+    if rank is None:
+        if tracers.mass is None:
+            raise ValueError("selection by spacing needs tracer masses or a rank")
+        rank, rank_name = tracers.mass, "mass"
+    rank = np.asarray(rank, dtype=np.float64)
+    if rank.shape != (len(tracers),):
+        raise ValueError(f"rank has shape {rank.shape}, expected ({len(tracers)},)")
+    if keep is None:
+        candidates = np.arange(len(tracers))
+    else:
+        keep = np.asarray(keep, dtype=bool)
+        if keep.shape != (len(tracers),):
+            raise ValueError(f"keep has shape {keep.shape}, expected ({len(tracers)},)")
+        candidates = np.flatnonzero(keep)
+    if not np.all(np.isfinite(rank[candidates])):
+        raise ValueError("rank must be finite for every tracer that can be selected "
+                         "(exclude the others with keep)")
+    if n_keep > len(candidates):
+        raise ValueError(f"spacing {spacing} needs {n_keep} tracers, only {len(candidates)} can be selected")
+    order = np.argsort(rank[candidates], kind="stable")
+    keep_idx = candidates[order[-n_keep:]]
+    out = tracers.subset(keep_idx)
     out.meta["spacing"] = spacing
-    out.meta["selection"] = "top mass"
-    return out
+    out.meta["selection"] = f"top {rank_name or 'rank'}"
+    out.meta["selection_pool"] = int(len(candidates))
+    out.meta["selection_threshold"] = float(rank[keep_idx].min())
+    return (out, keep_idx) if return_index else out

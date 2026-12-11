@@ -334,6 +334,16 @@ $$
 | 7 | 25,117 |
 | 10 | 8,615 |
 
+The subhalos come from TNG300-1, the run with gas and stars, and the
+dark matter and the true classes from TNG300-3-Dark, a run of the same
+initial conditions with dark matter only. Ranking by subhalo mass is a
+stand-in for how a survey selects galaxies, which is by brightness. Since
+December 2026 the repository also builds galaxy samples ranked by
+luminosity (`observe.select_by_spacing` with `rank`, magnitudes from TNG's
+photometry with dust), with TNG's `SubhaloFlag` applied to drop subhalos
+that are not of cosmological origin (Nelson et al. 2019), to measure
+whether the choice of selection changes the results.
+
 For comparison, DESI's luminous red galaxies (Zhou et al. 2023) and
 emission-line galaxies (Raichoor et al. 2023) have $\lambda \approx 11\text{–}13\,h^{-1}\,\mathrm{Mpc}$. $\lambda = 10$ is the regime that matters for real surveys, and
 the hardest one.

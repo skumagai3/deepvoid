@@ -1,0 +1,38 @@
+# Selection comparison (notebook 32 section 6; plan in project doc 13): the r-hat conditioned radial model
+# on 256^3 grids, identical to n256_subhalo_C_mixed_smooth2ch_depth4_rsd_radial_cond_all_nodist_wedges_middle
+# except for the tracers:
+# TNG300-1 subhalos ranked by SubhaloMass and weighted by it, as every earlier sample, but with
+# SubhaloFlag = 1 (flag-0 subhalos removed). Against the conditioned run: the effect of the flag.
+# Inputs: the tracer catalogs of notebook 25 section 6, gridded on 256^3 by notebook 32 section 6a.
+# Scores on this grid compare only with other 256^3 scores.
+
+name: n256_galaxies_mass_flag_cond_all_nodist_wedges_middle
+output: /content/drive/MyDrive/deepvoid_runs/coarse
+seed: 12
+
+data:
+  inputs: [tng300-3/n256/galaxies/mass-flag/L3/rsd-radial, tng300-3/n256/galaxies/mass-flag/L5/rsd-radial,
+           tng300-3/n256/galaxies/mass-flag/L7/rsd-radial, tng300-3/n256/galaxies/mass-flag/L10/rsd-radial,
+           tng300-3/n256/galaxies/mass-flag/L3/rsd-radial-shift, tng300-3/n256/galaxies/mass-flag/L5/rsd-radial-shift,
+           tng300-3/n256/galaxies/mass-flag/L7/rsd-radial-shift, tng300-3/n256/galaxies/mass-flag/L10/rsd-radial-shift]
+  labels: tng300-3/n256/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+
+model:
+  depth: 4
+  base_filters: 16
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  crop: 48
+  val_crop: 32
+  epochs: 60
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss: {name: scce, class_weights: auto}
+  early_stopping: {monitor: val_mcc, patience: 8, min_delta: 0.002}
+
+evaluate: {crop: 64, margin: 16}
