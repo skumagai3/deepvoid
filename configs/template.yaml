@@ -58,6 +58,14 @@ data:
   # full dark matter, leave it null.
   smoothing: {sigma_spacing: 0.5, keep_raw: true}
 
+  # Extra channels from other grids of the same galaxies, named in each
+  # input's catalog entry under "extra" (see deepvoid/inputs.py):
+  #   counts   the galaxies counted, weight 1 each (raw and smoothed, like the input)
+  #   color    the luminosity-weighted mean color around each cell; needs a
+  #            luminosity-weighted input and data.smoothing
+  # Default: null (none). Not available with data.survey or data.subcubes.
+  extra_channels: null
+
   # How each channel is scaled before the network sees it.
   #   log_standard   log10(rho/rho_bar + 0.001), then (x - mean) / std, with the
   #                  mean and std taken from the training slab and saved with the run

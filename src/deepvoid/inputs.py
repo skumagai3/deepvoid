@@ -26,6 +26,20 @@ face (in the periodic box) is seen from far away. Their smoothed channel is
 divided by the smoothed all-ones box, so near a face the average uses only
 the tracers on the near side, with the right weight, instead of wrapping in
 the far side or reading the outside as empty.
+
+Extra channels (``data.extra_channels`` in the config) add grids of the same
+galaxies next to an input, named in the input's catalog entry under ``extra``:
+
+- ``counts``: the galaxies counted (weight 1 each), handled like the input
+  itself (raw and smoothed channels, log-standardized);
+- ``color``: the luminosity-weighted mean color around each cell, the
+  smoothed grid of luminosity x color divided by the smoothed luminosity
+  grid (the input itself, which must be luminosity-weighted). Smoothing
+  before dividing keeps it defined between galaxies; where the smoothed
+  luminosity is exactly zero (beyond the kernel's 4 sigma from any galaxy) it
+  takes the sample's luminosity-weighted mean color. Standardized without a
+  logarithm (``preprocess.Standard``). The face correction of radial views
+  is the same in both smoothed grids and cancels in the ratio.
 """
 
 from __future__ import annotations
@@ -36,7 +50,7 @@ from scipy import ndimage
 from .catalog import Catalog
 from .config import los_swap, n_los_channels
 from .observe import los_to_z
-from .preprocess import MinMax, Normalizer, normalizer
+from .preprocess import MinMax, Normalizer, Standard, normalizer
 
 
 def smoothing_cells(smoothing: dict, spacing: float | None, cell_size: float) -> float:
@@ -79,53 +93,119 @@ def smoothing_edges(meta: dict) -> str:
     return "normalized" if meta.get("rsd") == "radial" else "wrap"
 
 
-def channels(catalog: Catalog, name: str, smoothing: dict | None) -> dict[str, np.ndarray]:
-    """The un-normalized channels for one input, keyed by channel name."""
+EXTRA_CHANNELS = ("counts", "color")
+
+
+def _density_channels(key: str, data: np.ndarray, smoothing: dict | None, sigma, edges) -> dict:
+    out = {key: data}
+    if smoothing:
+        out[f"{key}#smooth"] = smooth_field(data, sigma, edges)
+        if not smoothing.get("keep_raw", True):
+            del out[key]
+    return out
+
+
+def channels(catalog: Catalog, name: str, smoothing: dict | None,
+             extra: list[str] | None = None) -> dict[str, np.ndarray]:
+    """The un-normalized channels for one input, keyed by channel name.
+
+    ``extra``: extra channels from ``data.extra_channels`` (see the module
+    docstring), in the order given; keys ``<name>#counts`` (and
+    ``<name>#counts#smooth``) and ``<name>#color``.
+    """
     vol = catalog.load(name)
-    out = {name: vol.data}
+    sigma, edges = None, smoothing_edges(vol.meta)
     if smoothing:
         unknown = set(smoothing) - {"sigma_mpc", "sigma_spacing", "keep_raw"}
         if unknown:
             raise KeyError(f"unknown data.smoothing settings {sorted(unknown)}")
         sigma = smoothing_cells(smoothing, vol.meta.get("spacing"), vol.cell_size)
-        out[f"{name}#smooth"] = smooth_field(vol.data, sigma, smoothing_edges(vol.meta))
-        if not smoothing.get("keep_raw", True):
-            del out[name]
+    out = _density_channels(name, vol.data, smoothing, sigma, edges)
+    if not extra:
+        return out
+    info = catalog.info(name)
+    links = info.get("extra") or {}
+    for kind in extra:
+        if kind not in EXTRA_CHANNELS:
+            raise ValueError(f"unknown extra channel {kind!r}; known: {EXTRA_CHANNELS}")
+        if kind not in links:
+            raise KeyError(f"{name} has no extra grid {kind!r} in the catalog (its 'extra' entry)")
+        grid = catalog.load(links[kind]).data
+        if grid.shape != vol.data.shape:
+            raise ValueError(f"{links[kind]} has shape {grid.shape}, {name} has {vol.data.shape}")
+        if kind == "counts":
+            out.update(_density_channels(f"{name}#counts", grid, smoothing, sigma, edges))
+        else:
+            if not smoothing:
+                raise ValueError("the color channel needs data.smoothing (it is a ratio of smoothed grids)")
+            if info.get("weights") != "luminosity":
+                raise ValueError(f"the color channel needs a luminosity-weighted input; {name} has "
+                                 f"weights {info.get('weights')!r}")
+            out[f"{name}#color"] = weighted_mean(grid, vol.data, sigma, edges)
+        del grid
     return out
 
 
+def weighted_mean(weighted: np.ndarray, weights: np.ndarray, sigma_cells: float,
+                  edges: str = "wrap") -> np.ndarray:
+    """smooth(weighted) / smooth(weights); where smooth(weights) is 0, the overall mean.
+
+    ``weighted`` is the grid of weight x value (e.g. luminosity x color) and
+    ``weights`` the grid of the weights, so the result is the weighted mean
+    value within about ``sigma_cells`` of each cell.
+    """
+    num = smooth_field(weighted, sigma_cells, edges).astype(np.float64)
+    den = smooth_field(weights, sigma_cells, edges).astype(np.float64)
+    total = float(np.sum(weights, dtype=np.float64))
+    if not total > 0:
+        raise ValueError("the weights grid is empty")
+    fill = float(np.sum(weighted, dtype=np.float64)) / total
+    out = np.full(den.shape, fill, np.float64)
+    np.divide(num, den, out=out, where=den > 0)
+    return out.astype(np.float32)
+
+
 def build(catalog: Catalog, name: str, smoothing: dict | None, norms: dict,
-          train_mask: np.ndarray | None = None, kind: str = "log_standard") -> np.ndarray:
+          train_mask: np.ndarray | None = None, kind: str = "log_standard",
+          extra: list[str] | None = None) -> np.ndarray:
     """Normalized input of shape (n, n, n, channels).
 
     ``norms`` maps channel names to saved :class:`Normalizer` settings (as
     dicts); a channel missing from it is fit on ``train_mask`` and added.
     ``kind`` chooses what is fit: ``"log_standard"`` (:class:`Normalizer`) or
-    ``"minmax"`` (:class:`MinMax`, the first paper's scaling).
+    ``"minmax"`` (:class:`MinMax`, the first paper's scaling). A color
+    channel (``extra``) is always fit with :class:`Standard`.
     """
     if kind not in ("log_standard", "minmax"):
         raise ValueError("data.normalization must be 'log_standard' or 'minmax'")
     parts = []
-    for key, data in channels(catalog, name, smoothing).items():
+    for key, data in channels(catalog, name, smoothing, extra).items():
         if key not in norms:
             if train_mask is None:
                 raise ValueError(f"no saved normalization for {key!r}")
-            fit = MinMax.fit if kind == "minmax" else Normalizer.fit
+            if key.endswith("#color"):
+                fit = Standard.fit
+            else:
+                fit = MinMax.fit if kind == "minmax" else Normalizer.fit
             norms[key] = fit(data, train_mask).to_dict()
         parts.append(normalizer(norms[key])(data))
     return np.stack(parts, axis=-1)
 
 
-def n_channels(smoothing: dict | None, line_of_sight: dict | None = None, survey: dict | None = None) -> int:
-    """Input channels: density (raw and/or smoothed), the coverage channel, the line-of-sight channels.
+def n_channels(smoothing: dict | None, line_of_sight: dict | None = None, survey: dict | None = None,
+               extra: list[str] | None = None) -> int:
+    """Input channels: density (raw and/or smoothed), extra channels, coverage, line of sight.
 
     ``line_of_sight`` is the config's ``data.line_of_sight``: 4 channels,
     3 with ``distance: false``, none with ``channels: false``. ``survey`` is
     ``data.survey``: one coverage channel with ``coverage_channel: true``.
+    ``extra`` is ``data.extra_channels``: ``counts`` adds as many channels as
+    the density, ``color`` one.
     """
     density = 1 if not smoothing else (2 if smoothing.get("keep_raw", True) else 1)
+    extras = sum(density if k == "counts" else 1 for k in (extra or ()))
     coverage = 1 if survey and survey.get("coverage_channel", True) else 0
-    return density + coverage + n_los_channels(line_of_sight)
+    return density + extras + coverage + n_los_channels(line_of_sight)
 
 
 def shifted_labels(catalog: Catalog, names, labels_list):

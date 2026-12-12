@@ -234,6 +234,9 @@ def describe_run(run, inputs: list[str] | None = None) -> dict:
         raise ValueError("models told the spacing (FiLM) are not packaged yet")
     if cfg["data"]["normalization"] != "log_standard":
         raise ValueError("only log_standard normalization is packaged")
+    if cfg["data"].get("extra_channels"):
+        raise ValueError("models with data.extra_channels are not packaged yet; "
+                         "predict with runs.Run(...).predict(name) instead")
     saved = json.loads((run.path / "normalization.json").read_text())
     normalization, cell_sizes, source = {}, set(), {}
     names = cfg["data"]["inputs"] if inputs is None else list(inputs)

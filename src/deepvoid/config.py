@@ -31,6 +31,9 @@ DEFAULTS: dict[str, Any] = {
                   "axis": 0, "train_fraction": 1.0,   # < 1: train on the first part of the training slab only
                   "train_part": None, "z_layer": 128},
         "smoothing": None,
+        # Extra channels from grids of the same galaxies, named in each input's
+        # catalog entry under "extra": a list of "counts" and/or "color" (see inputs.py).
+        "extra_channels": None,
         "normalization": "log_standard",
         "subcubes": None,
         # Inputs seen in redshift space from one observer (catalog rsd: radial):
@@ -130,7 +133,32 @@ def load_config(source: str | Path | dict) -> dict[str, Any]:
     check_line_of_sight_setting(cfg)
     check_los_conditioning(cfg)
     check_survey(cfg)
+    check_extra_channels(cfg)
     return cfg
+
+
+def check_extra_channels(cfg: dict) -> None:
+    """Validate ``data.extra_channels``: None or a list of distinct "counts" / "color"."""
+    extra = cfg["data"]["extra_channels"]
+    if extra is None:
+        return
+    if not isinstance(extra, (list, tuple)) or not extra:
+        raise ValueError("data.extra_channels must be null or a non-empty list")
+    known = ("counts", "color")
+    bad = [k for k in extra if k not in known]
+    if bad:
+        raise ValueError(f"unknown data.extra_channels {bad}; known: {list(known)}")
+    if len(set(extra)) != len(extra):
+        raise ValueError("data.extra_channels lists a channel twice")
+    if "color" in extra and not cfg["data"]["smoothing"]:
+        raise ValueError("the color channel needs data.smoothing (a ratio of smoothed grids)")
+    if cfg["data"]["survey"]:
+        raise ValueError("data.extra_channels does not work with data.survey yet "
+                         "(survey crops are gridded from one tracer catalog per input)")
+    if cfg["data"]["subcubes"]:
+        raise ValueError("data.extra_channels does not work with data.subcubes")
+    if cfg["model"].get("conditioning"):
+        raise ValueError("data.extra_channels does not work with model.conditioning (FiLM)")
 
 
 def check_survey(cfg: dict) -> None:

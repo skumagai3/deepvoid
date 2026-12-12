@@ -93,7 +93,7 @@ class Run:
         if any(shift):                # a shifted view: the region moves with its labels
             train = np.roll(train, shift, axis=(0, 1, 2))
         return build(self.catalog, name, self.config["data"]["smoothing"], norms, train,
-                     self.config["data"]["normalization"])
+                     self.config["data"]["normalization"], self.config["data"].get("extra_channels"))
 
     def labels(self) -> np.ndarray:
         """The T-web mask the run was trained on."""
@@ -103,11 +103,17 @@ class Run:
         """Class scores (n, n, n, 4) for a whole box, as in evaluation.
 
         ``evaluate`` overrides the run's evaluate settings (crop, margin,
-        batch_size, tta).
+        batch_size, tta, out_dtype). Line-of-sight channels, if the run has
+        them, come from its saved observer and distance statistics.
         """
         from .models import is_conditioned
         from .predict import predict_volume
+        from .train import _extra_channels
+        out_dtype = evaluate.pop("out_dtype", np.float32)
         ev = {**self.config["evaluate"], **evaluate}
+        norms = json.loads((self.path / "normalization.json").read_text())
+        los = norms.get("#line_of_sight")
+        los = los if los is not None and los.get("channels", True) else None
         name = name or self.config["data"]["inputs"][0]
         model = self.model
         if is_conditioned(model):
@@ -119,7 +125,8 @@ class Run:
         else:
             fn = model.predict_on_batch
         return predict_volume(fn, self.input(name), crop=ev["crop"], margin=ev["margin"],
-                              batch_size=ev["batch_size"], tta=ev["tta"],
+                              batch_size=ev["batch_size"], tta=ev["tta"], out_dtype=out_dtype,
+                              extra_channels=_extra_channels(los),
                               periodic=smoothing_edges(self.catalog.info(name)) == "wrap")
 
 

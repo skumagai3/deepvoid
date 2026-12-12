@@ -162,7 +162,8 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
         optimizer = model.optimizer
     else:
         model = build_model(cfg["model"], in_channels=n_channels(cfg["data"]["smoothing"],
-                                                                 cfg["data"]["line_of_sight"], survey),
+                                                                 cfg["data"]["line_of_sight"], survey,
+                                                                 cfg["data"].get("extra_channels")),
                             n_los=n_los_channels(cfg["data"]["line_of_sight"]))
         if tr["init_from"]:
             _init_from(model, tr["init_from"], cfg["output"])
@@ -378,7 +379,8 @@ def _test_setup(out, cfg, catalog):
 
     def make_x(name):
         train_mask = _rolled(regions["train"].mask(n), _shift(catalog, name))
-        return build_input(catalog, name, cfg["data"]["smoothing"], norms, train_mask)
+        return build_input(catalog, name, cfg["data"]["smoothing"], norms, train_mask,
+                           cfg["data"]["normalization"], cfg["data"].get("extra_channels"))
 
     factor = 1
     if cfg["evaluate"]["labels"]:
@@ -576,7 +578,8 @@ def _normalized_inputs(cfg, catalog, train_mask, out, resuming, train_region=Non
     path = out / "normalization.json"
     norms = json.loads(path.read_text()) if resuming and path.exists() else {}
     arrays = [build_input(catalog, name, cfg["data"]["smoothing"], norms,
-                          _rolled(train_mask, _shift(catalog, name)), cfg["data"]["normalization"])
+                          _rolled(train_mask, _shift(catalog, name)), cfg["data"]["normalization"],
+                          cfg["data"].get("extra_channels"))
               for name in cfg["data"]["inputs"]]
     los = cfg["data"]["line_of_sight"]
     if los and "#line_of_sight" not in norms:

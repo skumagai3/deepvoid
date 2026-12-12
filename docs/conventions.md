@@ -18,6 +18,13 @@ record the change in a dataset's metadata.
   The flag is applied to every sample from December 2026 on
   (`observe.select_by_spacing(..., flag=...)`); the first three galaxy samples
   have `flag` in their names, later ones (`lum-light` onward) do not.
+- Extra input channels (`data.extra_channels`, `inputs.py`): grids of the same
+  galaxies named under `extra` in an input's catalog entry. `counts` adds the
+  count grid (raw and smoothed, log-standardized like the input); `color`
+  adds the luminosity-weighted mean $^{0.1}(g-r)$, the smoothed
+  luminosity × color grid divided by the smoothed luminosity grid,
+  standardized without a logarithm. Channel order: input (raw, smoothed),
+  counts (raw, smoothed), color, then coverage and line-of-sight channels.
 
 ## Classes
 

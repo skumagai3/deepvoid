@@ -771,8 +771,13 @@ datasets:
   #   lum-light       the lum-flag galaxies, each weighted by its 0.1r luminosity, 10^(-0.4 (M_r + 20.44))
   #                   (also measurable in a survey): differs from lum-flag-count in the weights only.
   #                   The flag is applied to every sample from here on; names no longer mention it.
+  #   lum-light-color the lum-flag galaxies, each weighted by luminosity x 0.1(g - r) (catalog k, dust).
+  #                   Not an input by itself: smoothed and divided by the smoothed lum-light grid it is
+  #                   the color channel (inputs.py, data.extra_channels: [color]).
+  # The lum-light 256^3 grids name their extra grids under `extra` (counts: the lum-flag-count grid of
+  # the same galaxies; color: the lum-light-color grid), used by data.extra_channels.
   # Tracer catalogs (512^3 frame, positions in h^-1 Mpc; the saved `mass` is the weight: 1 for the count
-  # sample, the luminosity for lum-light)
+  # sample, the luminosity for lum-light, luminosity x color for lum-light-color)
   # from notebook 25 section 6; 256^3 CIC grids of them, weighted by the saved `mass`, from notebook 32
   # section 6a (for the count sample, the grid counts galaxies). Labels: the T-web of TNG300-3-Dark, as for
   # every other TNG input.
@@ -1350,6 +1355,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L3/rsd-radial/tracers
+    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L3/rsd-radial, color: tng300-3/n256/galaxies/lum-light-color/L3/rsd-radial}
   tng300-3/galaxies/lum-light/L3/rsd-radial-shift/tracers:
     file: TNG/galaxies/rsd/lum_light_L3_rsd_radial_shift_tracers.npz
     sim: tng300-3
@@ -1373,6 +1379,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L3/rsd-radial-shift/tracers
+    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L3/rsd-radial-shift, color: tng300-3/n256/galaxies/lum-light-color/L3/rsd-radial-shift}
     grid_shift_cells: [0, 128, 128]
   tng300-3/galaxies/lum-light/L5/rsd-radial/tracers:
     file: TNG/galaxies/rsd/lum_light_L5_rsd_radial_tracers.npz
@@ -1396,6 +1403,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L5/rsd-radial/tracers
+    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L5/rsd-radial, color: tng300-3/n256/galaxies/lum-light-color/L5/rsd-radial}
   tng300-3/galaxies/lum-light/L5/rsd-radial-shift/tracers:
     file: TNG/galaxies/rsd/lum_light_L5_rsd_radial_shift_tracers.npz
     sim: tng300-3
@@ -1419,6 +1427,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L5/rsd-radial-shift/tracers
+    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L5/rsd-radial-shift, color: tng300-3/n256/galaxies/lum-light-color/L5/rsd-radial-shift}
     grid_shift_cells: [0, 128, 128]
   tng300-3/galaxies/lum-light/L7/rsd-radial/tracers:
     file: TNG/galaxies/rsd/lum_light_L7_rsd_radial_tracers.npz
@@ -1442,6 +1451,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L7/rsd-radial/tracers
+    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L7/rsd-radial, color: tng300-3/n256/galaxies/lum-light-color/L7/rsd-radial}
   tng300-3/galaxies/lum-light/L7/rsd-radial-shift/tracers:
     file: TNG/galaxies/rsd/lum_light_L7_rsd_radial_shift_tracers.npz
     sim: tng300-3
@@ -1465,6 +1475,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L7/rsd-radial-shift/tracers
+    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L7/rsd-radial-shift, color: tng300-3/n256/galaxies/lum-light-color/L7/rsd-radial-shift}
     grid_shift_cells: [0, 128, 128]
   tng300-3/galaxies/lum-light/L10/rsd-radial/tracers:
     file: TNG/galaxies/rsd/lum_light_L10_rsd_radial_tracers.npz
@@ -1488,6 +1499,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L10/rsd-radial/tracers
+    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L10/rsd-radial, color: tng300-3/n256/galaxies/lum-light-color/L10/rsd-radial}
   tng300-3/galaxies/lum-light/L10/rsd-radial-shift/tracers:
     file: TNG/galaxies/rsd/lum_light_L10_rsd_radial_shift_tracers.npz
     sim: tng300-3
@@ -1511,6 +1523,191 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L10/rsd-radial-shift/tracers
+    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L10/rsd-radial-shift, color: tng300-3/n256/galaxies/lum-light-color/L10/rsd-radial-shift}
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/galaxies/lum-light-color/L3/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/lum_light_color_L3_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: luminosity x 0.1(g - r)
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-light-color/L3/rsd-radial
+  tng300-3/n256/galaxies/lum-light-color/L3/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_color_L3_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: luminosity x 0.1(g - r)
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-light-color/L3/rsd-radial/tracers
+  tng300-3/galaxies/lum-light-color/L3/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/lum_light_color_L3_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: luminosity x 0.1(g - r)
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-light-color/L3/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/lum-light-color/L3/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_color_L3_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: luminosity x 0.1(g - r)
+    spacing: 3.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-light-color/L3/rsd-radial-shift/tracers
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/galaxies/lum-light-color/L5/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/lum_light_color_L5_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: luminosity x 0.1(g - r)
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-light-color/L5/rsd-radial
+  tng300-3/n256/galaxies/lum-light-color/L5/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_color_L5_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: luminosity x 0.1(g - r)
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-light-color/L5/rsd-radial/tracers
+  tng300-3/galaxies/lum-light-color/L5/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/lum_light_color_L5_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: luminosity x 0.1(g - r)
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-light-color/L5/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/lum-light-color/L5/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_color_L5_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: luminosity x 0.1(g - r)
+    spacing: 5.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-light-color/L5/rsd-radial-shift/tracers
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/galaxies/lum-light-color/L7/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/lum_light_color_L7_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: luminosity x 0.1(g - r)
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-light-color/L7/rsd-radial
+  tng300-3/n256/galaxies/lum-light-color/L7/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_color_L7_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: luminosity x 0.1(g - r)
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-light-color/L7/rsd-radial/tracers
+  tng300-3/galaxies/lum-light-color/L7/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/lum_light_color_L7_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: luminosity x 0.1(g - r)
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-light-color/L7/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/lum-light-color/L7/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_color_L7_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: luminosity x 0.1(g - r)
+    spacing: 7.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-light-color/L7/rsd-radial-shift/tracers
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/galaxies/lum-light-color/L10/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/lum_light_color_L10_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: luminosity x 0.1(g - r)
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-light-color/L10/rsd-radial
+  tng300-3/n256/galaxies/lum-light-color/L10/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_color_L10_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: luminosity x 0.1(g - r)
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-light-color/L10/rsd-radial/tracers
+  tng300-3/galaxies/lum-light-color/L10/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/lum_light_color_L10_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: luminosity x 0.1(g - r)
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-light-color/L10/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/lum-light-color/L10/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_color_L10_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: same galaxies as lum-flag
+    weights: luminosity x 0.1(g - r)
+    spacing: 10.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-light-color/L10/rsd-radial-shift/tracers
     grid_shift_cells: [0, 128, 128]
 
   # ---- Bolshoi, 624^3 (0.401 h^-1 Mpc cells) ----

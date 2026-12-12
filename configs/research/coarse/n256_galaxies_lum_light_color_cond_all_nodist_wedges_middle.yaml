@@ -1,0 +1,38 @@
+# Selection comparison (notebook 32 section 6; plan in project doc 21): the r-hat conditioned radial model
+# on 256^3 grids, identical to n256_galaxies_lum_light_cond_all_nodist_wedges_middle except for:
+# The lum-light inputs plus a color channel: the luminosity-weighted mean 0.1(g - r) around each cell,
+# the smoothed lum-light-color grid divided by the smoothed lum-light grid (data.extra_channels: [color]).
+# Against lum-light: whether galaxy color adds information.
+# Inputs: the tracer catalogs of notebook 25 section 6, gridded on 256^3 by notebook 32 section 6a.
+# Scores on this grid compare only with other 256^3 scores.
+name: n256_galaxies_lum_light_color_cond_all_nodist_wedges_middle
+output: /content/drive/MyDrive/deepvoid_runs/coarse
+seed: 12
+
+data:
+  inputs: [tng300-3/n256/galaxies/lum-light/L3/rsd-radial, tng300-3/n256/galaxies/lum-light/L5/rsd-radial,
+           tng300-3/n256/galaxies/lum-light/L7/rsd-radial, tng300-3/n256/galaxies/lum-light/L10/rsd-radial,
+           tng300-3/n256/galaxies/lum-light/L3/rsd-radial-shift, tng300-3/n256/galaxies/lum-light/L5/rsd-radial-shift,
+           tng300-3/n256/galaxies/lum-light/L7/rsd-radial-shift, tng300-3/n256/galaxies/lum-light/L10/rsd-radial-shift]
+  labels: tng300-3/n256/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  extra_channels: [color]
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+
+model:
+  depth: 4
+  base_filters: 16
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  crop: 48
+  val_crop: 32
+  epochs: 60
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss: {name: scce, class_weights: auto}
+  early_stopping: {monitor: val_mcc, patience: 8, min_delta: 0.002}
+
+evaluate: {crop: 64, margin: 16}

@@ -77,10 +77,37 @@ class MinMax:
         return asdict(self)
 
 
+@dataclass
+class Standard:
+    """x -> (x - mean) / std, on the values themselves (no logarithm).
+
+    For input channels that are not densities, such as a mean galaxy color
+    (``inputs`` extra channel ``color``). Fit on the training region.
+    """
+
+    mean: float
+    std: float
+    kind: str = "standard"
+
+    @classmethod
+    def fit(cls, values: np.ndarray, region_mask: np.ndarray | None = None) -> "Standard":
+        sample = values if region_mask is None else values[region_mask]
+        std = float(sample.std())
+        return cls(mean=float(sample.mean()), std=std if std > 0 else 1.0)
+
+    def __call__(self, values: np.ndarray) -> np.ndarray:
+        return ((values - self.mean) / self.std).astype(np.float32)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
 def normalizer(settings: dict):
     """The normalizer saved as ``settings`` (a ``to_dict()`` result)."""
     if settings.get("kind") == "minmax":
         return MinMax(**settings)
+    if settings.get("kind") == "standard":
+        return Standard(**settings)
     return Normalizer(**settings)
 
 
