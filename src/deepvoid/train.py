@@ -288,11 +288,12 @@ def evaluate_run(out: str | Path, catalog: Catalog | None = None, **overrides) -
         results[name], pred = _score(model, x, y, m, cfg["evaluate"], spacing, factor,
                                      keep=(axis, mid), extra=extra, subsets=subsets,
                                      periodic=_periodic(catalog, name))
+        smooth = cfg["data"]["smoothing"]
+        shown = 1 if smooth and smooth.get("keep_raw", True) else 0     # the input's own smoothed channel
         rows.append(dict(name=name, result=results[name], pred=pred,
-                         input_label=("smoothed tracer field" if cfg["data"]["smoothing"]
-                                      else "tracer field"),
+                         input_label=_input_label(catalog.info(name), smooth),
                          truth=np.take(y, mid, axis=axis),
-                         input=np.take(x[..., -1], mid // factor, axis=axis)))
+                         input=np.take(x[..., shown], mid // factor, axis=axis)))
         _print_scores(name, results[name])
     # Settings that change the argmax scores get their own file; the optional void
     # threshold only adds results, so it does not.
@@ -536,6 +537,22 @@ def _score(model, x, labels, masks, ev, spacing=None, factor=1, keep=None, extra
         del pred_t
     del class_scores, void_score
     return result, kept
+
+
+WEIGHT_WORDS = {"mass": "weighted by subhalo mass", "count": "galaxy counts",
+                "luminosity": "weighted by r-band luminosity"}
+
+
+def _input_label(info: dict, smoothing: dict | None) -> str:
+    """Figure title for an input panel: what the tracers are, how they are weighted, smoothing."""
+    tracer = info.get("tracer", "tracers")
+    weights = info.get("weights")
+    text = f"{tracer}, {WEIGHT_WORDS.get(weights, weights)}" if weights else tracer
+    if smoothing:
+        sigma = (f"σ = {smoothing['sigma_spacing']} λ" if "sigma_spacing" in smoothing
+                 else f"σ = {smoothing.get('sigma_mpc')} h⁻¹ Mpc")
+        text += f", smoothed ({sigma})"
+    return text + "; log, standardized"
 
 
 def _print_scores(name, result):
