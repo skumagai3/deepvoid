@@ -53,6 +53,7 @@ as `config.yaml` in the run folder.
 | `training.loss.class_weights` | null | `null`, `auto`, or a list of 4 weights |
 | `training.loss.dice_weight` | 1.0 | Weight of the Dice term in `dice_scce` |
 | `training.loss.void_weight` | 0 | Weight of an added void-vs-rest term; see below |
+| `training.loss.thin_wall` | null | Weight thin walls and filaments more: `{thickness_mpc: T, weight: 3.0, classes: [wall, filament]}`; see below |
 | `training.early_stopping` | `val_void_mcc`, patience 15, min_delta 0.002 | Score to track (`val_void_mcc`: void against everything else; `val_mcc`: all four classes), and epochs to wait without a gain of at least `min_delta` |
 | `training.mixed_precision` | true | float16 compute, float32 weights |
 | `training.xla` | true | Compile the training step with XLA (TensorFlow's Accelerated Linear Algebra compiler) |
@@ -234,7 +235,26 @@ mean score, the fraction labelled void, and the expected calibration error.
 The test figure shows the argmax prediction, the test-slab void curve and
 this reliability curve.
 
-## Void-vs-rest loss and deep supervision
+## Thin-wall weighting, void-vs-rest loss and deep supervision
+
+Thin-wall weighting: With `training.loss.thin_wall: {thickness_mpc: T, weight: w}`,
+wall and filament voxels (or the classes in `classes`) that belong to thin
+structure get $w$ times their class weight in the loss. A voxel is thin if,
+along at least one grid axis, the unbroken run of non-void voxels through it
+is at most T long (`thin.thin_structure`, converted to whole cells of the
+label grid, at least one; periodic box). A layer at most T thick along an
+axis is tagged in full and a thicker one not at all; a layer tilted against
+the grid counts as up to $\sqrt{3}$ times thicker along the axis closest to
+its normal. The run counts every non-void class, so it measures how far apart
+the voids on either side are. The tags are computed once on each whole label
+grid and cut and turned with the labels, so crop edges do not matter; the
+crop sampler hands Keras a per-voxel sample weight of $w$ at thin voxels and 1
+elsewhere. Validation and test scores are unweighted. The run folder gets
+`thin_wall.json` with the settings, the thickness in cells and the share of
+each class's voxels tagged. T has no default; notebook 32 section 6d measures
+how much of a model's wall-to-void error lies in thin structure at several
+thicknesses. Not available with distillation, deep supervision, survey masks
+or the first paper's subcubes.
 
 Void-vs-rest loss: With `training.loss.void_weight: w`, every voxel's
 loss gains $w$ times the binary cross-entropy of its void score $s_v$ against

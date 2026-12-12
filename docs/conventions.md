@@ -110,6 +110,12 @@ Cloud-in-cell, grid points at integer multiples of the cell size
   $$\mathrm{MCC} = \frac{TP \cdot TN - FP \cdot FN}{\sqrt{(TP+FP)(TP+FN)(TN+FP)(TN+FN)}}.$$
 
   The four-class MCC is Gorodkin's (2004) generalization.
+- Thin structure at thickness T: a wall or filament voxel whose unbroken run
+  of non-void voxels along at least one grid axis is at most T long
+  (`thin.thin_structure`). Thin recall is the fraction of thin voxels of a
+  class predicted as that class; thin → void is the fraction predicted void.
+  T is given in $h^{-1}\,\mathrm{Mpc}$ and converted to whole cells of the
+  label grid, so 256³ and 512³ runs tag the same structure up to rounding.
 
 ## Files
 

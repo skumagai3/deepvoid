@@ -1,0 +1,41 @@
+# Thin-wall loss weighting (notebook 32 section 6; plan in project doc 13): identical to
+# n256_galaxies_lum_light_cond_all_nodist_wedges_middle except for training.loss.thin_wall.
+# Wall and filament voxels in a run of non-void voxels at most thickness_mpc long along some
+# axis (thin.py) get 3 times their class weight in the loss; validation and test scores are
+# unweighted. thickness_mpc is chosen from notebook 32 section 6d (validation wedge,
+# lum-light models); the config is refused until it is set.
+# Scores on this grid compare only with other 256^3 scores.
+
+name: n256_galaxies_lum_light_thinwall_cond_all_nodist_wedges_middle
+output: /content/drive/MyDrive/deepvoid_runs/coarse
+seed: 12
+
+data:
+  inputs: [tng300-3/n256/galaxies/lum-light/L3/rsd-radial, tng300-3/n256/galaxies/lum-light/L5/rsd-radial,
+           tng300-3/n256/galaxies/lum-light/L7/rsd-radial, tng300-3/n256/galaxies/lum-light/L10/rsd-radial,
+           tng300-3/n256/galaxies/lum-light/L3/rsd-radial-shift, tng300-3/n256/galaxies/lum-light/L5/rsd-radial-shift,
+           tng300-3/n256/galaxies/lum-light/L7/rsd-radial-shift, tng300-3/n256/galaxies/lum-light/L10/rsd-radial-shift]
+  labels: tng300-3/n256/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+
+model:
+  depth: 4
+  base_filters: 16
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  crop: 48
+  val_crop: 32
+  epochs: 60
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss:
+    name: scce
+    class_weights: auto
+    thin_wall: {thickness_mpc: null, weight: 3.0, classes: [wall, filament]}
+  early_stopping: {monitor: val_mcc, patience: 8, min_delta: 0.002}
+
+evaluate: {crop: 64, margin: 16}

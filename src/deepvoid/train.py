@@ -44,7 +44,7 @@ from .evaluate import (best_void_threshold, confusion_matrix, decide, scores,
 from .inputs import build as build_input
 from .inputs import align_line_of_sight, n_channels, shifted_labels, smoothing_edges
 from .geometry import distance_stats, face_distance_masks, line_of_sight_channels
-from .labels import IGNORE
+from .labels import CLASS_NAMES, IGNORE
 from .losses import (DeepSupervisionLoss, DistillLoss, build_loss, deep_supervision_weights,
                      label_accuracy, observed_accuracy)
 from .models import build_model, copy_weights, is_conditioned, load_model, main_output
@@ -102,6 +102,14 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
     if class_weights == "auto":
         class_weights = auto_class_weights(labels.data[train_mask])
     (out / "class_weights.json").write_text(json.dumps(class_weights))
+    thin_wall = None
+    if tr["loss"]["thin_wall"]:
+        # Thin walls and filaments weighted more (thin.py); the thickness in cells of this grid.
+        from .thin import class_ids, thickness_cells
+        tw = tr["loss"]["thin_wall"]
+        cell = float(labels.box_size) / labels.n
+        thin_wall = {"weight": float(tw["weight"]), "classes": class_ids(tw["classes"]),
+                     "thickness_cells": thickness_cells(tw["thickness_mpc"], cell)}
 
     names = cfg["data"]["inputs"]
     conditioned = cfg["model"]["conditioning"] is not None
@@ -132,8 +140,14 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                                  rotate=tr["rotate"], seed=cfg["seed"], spacings=spacings,
                                  curriculum=tr["curriculum"], label_copies=n_outputs, soft=soft,
                                  line_of_sight=los, shifts=[_shift(catalog, n) for n in names],
-                                 data_device=tr["data_device"])
+                                 data_device=tr["data_device"], thin_wall=thin_wall)
         del soft
+        if thin_wall is not None:
+            (out / "thin_wall.json").write_text(json.dumps({
+                **tr["loss"]["thin_wall"], "cell_mpc": cell,
+                "thickness_cells": thin_wall["thickness_cells"],
+                "share_tagged": {CLASS_NAMES[c]: v for c, v in train_data.thin_share.items()}},
+                indent=1))
         # Fixed validation crops, the same number for each input, scored per input.
         # They can be smaller than training crops: the validation slab is thinner
         # than the training slab, and the network takes any size.

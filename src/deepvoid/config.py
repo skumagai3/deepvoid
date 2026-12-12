@@ -82,7 +82,10 @@ DEFAULTS: dict[str, Any] = {
                      # read only by the "plateau" schedule (data.subcubes runs)
                      "factor": 0.25, "patience": 10, "min_lr": 1.0e-7},
         "ema": 0.999,
-        "loss": {"name": "scce", "class_weights": None, "dice_weight": 1.0, "void_weight": 0.0},
+        # thin_wall: null, or {thickness_mpc, weight, classes}: thin walls and filaments
+        # weighted more in the loss (see thin.py and check_thin_wall).
+        "loss": {"name": "scce", "class_weights": None, "dice_weight": 1.0, "void_weight": 0.0,
+                 "thin_wall": None},
         "early_stopping": {"monitor": "val_void_mcc", "patience": 15, "min_delta": 0.002},
         "mixed_precision": True,
         "xla": True,
@@ -134,7 +137,50 @@ def load_config(source: str | Path | dict) -> dict[str, Any]:
     check_los_conditioning(cfg)
     check_survey(cfg)
     check_extra_channels(cfg)
+    check_thin_wall(cfg)
     return cfg
+
+
+THIN_WALL_DEFAULTS = {"weight": 3.0, "classes": ["wall", "filament"]}
+
+
+def check_thin_wall(cfg: dict) -> None:
+    """Validate ``training.loss.thin_wall`` and fill in its defaults.
+
+    None, or {thickness_mpc: T, weight: w, classes: [...]}: voxels of ``classes``
+    in a run of non-void voxels at most T h^-1 Mpc long along some axis
+    (``thin.py``) get loss weight w times their class weight; every other
+    voxel keeps its class weight. T has no default.
+    """
+    tw = cfg["training"]["loss"]["thin_wall"]
+    if tw is None:
+        return
+    known = {"thickness_mpc", "weight", "classes"}
+    if not isinstance(tw, dict) or set(tw) - known:
+        raise ValueError("training.loss.thin_wall must be null or {thickness_mpc: T, weight: w, "
+                         "classes: [wall, filament]}")
+    for key, value in THIN_WALL_DEFAULTS.items():
+        tw.setdefault(key, copy.deepcopy(value))
+    t = tw.get("thickness_mpc")
+    if isinstance(t, bool) or not isinstance(t, (int, float)) or not t > 0:
+        raise ValueError("training.loss.thin_wall.thickness_mpc must be a positive number "
+                         "(h^-1 Mpc); it has no default")
+    w = tw["weight"]
+    if isinstance(w, bool) or not isinstance(w, (int, float)) or not w > 0:
+        raise ValueError("training.loss.thin_wall.weight must be a positive number")
+    classes = tw["classes"]
+    if not isinstance(classes, (list, tuple)) or not classes or len(set(classes)) != len(classes):
+        raise ValueError("training.loss.thin_wall.classes must be a non-empty list of distinct names")
+    if any(c not in ("wall", "filament", "halo") for c in classes):
+        raise ValueError("training.loss.thin_wall.classes may hold wall, filament and halo only")
+    if cfg["training"]["distill"]:
+        raise ValueError("training.loss.thin_wall does not work with training.distill yet")
+    if cfg["model"]["deep_supervision"]:
+        raise ValueError("training.loss.thin_wall does not work with model.deep_supervision yet")
+    if cfg["data"]["survey"]:
+        raise ValueError("training.loss.thin_wall does not work with data.survey yet")
+    if cfg["data"]["subcubes"] is not None:
+        raise ValueError("training.loss.thin_wall does not work with data.subcubes")
 
 
 def check_extra_channels(cfg: dict) -> None:

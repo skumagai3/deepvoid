@@ -86,6 +86,13 @@ class CropSampler(keras.utils.PyDataset):
         so it still points along the crop's own lines of sight. Every input
         shares the observer (an input's own frame; a shifted view has its own
         shifted labels).
+    thin_wall:
+        ``{"weight": w, "thickness_cells": T, "classes": [ids]}``: each batch is
+        ``(x, y, sample_weight)`` with sample_weight (batch, c, c, c) equal to
+        w at thin voxels of the labels (``thin.thin_structure``, computed once
+        on each whole label array, periodic) and 1 elsewhere, cut and turned
+        with the labels. Keras multiplies each voxel's loss by it. Not with
+        ``soft`` or ``label_copies`` > 1.
     shifts:
         With a wedge, each input's ``grid_shift_cells`` (catalog): the wedge
         is rolled with that input's labels. Slabs are not shifted along the
@@ -104,7 +111,8 @@ class CropSampler(keras.utils.PyDataset):
                  rotate: bool = True, seed: int = 0, spacings: list[float] | None = None,
                  curriculum: dict | None = None, label_copies: int = 1,
                  soft: np.ndarray | None = None, line_of_sight: dict | None = None,
-                 shifts: list | None = None, data_device: str = "auto", **kwargs):
+                 shifts: list | None = None, data_device: str = "auto",
+                 thin_wall: dict | None = None, **kwargs):
         super().__init__(**kwargs)
         if len(inputs) != len(labels):
             raise ValueError("need one label array per input array")
@@ -113,10 +121,14 @@ class CropSampler(keras.utils.PyDataset):
         self.spacings, self.curriculum = spacings, curriculum
         self.label_copies = label_copies
         self.n_inputs = len(inputs)
+        if thin_wall is not None and (soft is not None or label_copies > 1):
+            raise ValueError("thin_wall weights do not work with teacher scores or several outputs")
         self.device = "/GPU:0" if tf.config.list_physical_devices("GPU") else "/CPU:0"
-        # float16 inputs, uint8 labels (each distinct array once), float16 teacher scores
+        # float16 inputs, uint8 labels and thin-structure tags (each distinct label
+        # array once), float16 teacher scores
+        n_label_arrays = len({id(a) for a in labels}) * (2 if thin_wall is not None else 1)
         stack_bytes = (sum(int(np.prod(np.shape(a))) * 2 for a in inputs)
-                       + len({id(a) for a in labels}) * int(np.prod(np.shape(labels[0])))
+                       + n_label_arrays * int(np.prod(np.shape(labels[0])))
                        + (int(np.prod(np.shape(soft))) * 2 if soft is not None else 0))
         self.data_device = resolve_data_device(data_device, stack_bytes, self.device)
         # All inputs stacked into one (inputs, n, n, n) tensor so a batch can mix
@@ -124,17 +136,30 @@ class CropSampler(keras.utils.PyDataset):
         # per distinct array and each input points at its labels.
         label_ids = list(dict.fromkeys(id(a) for a in labels))
         by_id = {id(a): a for a in labels}
+        self.thin_weight, self.thin_share = None, None
+        tags = None
+        if thin_wall is not None:
+            from .thin import thin_structure
+            tags = [thin_structure(np.asarray(by_id[i]), thin_wall["thickness_cells"],
+                                   thin_wall["classes"]).astype(np.uint8) for i in label_ids]
+            first = np.asarray(by_id[label_ids[0]])
+            # share of each chosen class's voxels tagged, whole first label array
+            self.thin_share = {int(c): float(tags[0][first == c].mean()) if (first == c).any()
+                               else float("nan") for c in thin_wall["classes"]}
+            self.thin_weight = float(thin_wall["weight"])
         with tf.device(self.data_device):
             self.x = tf.identity(tf.constant(np.stack([_with_channels(np.asarray(a, np.float16))
                                                        for a in inputs])))
             self.y = tf.identity(tf.constant(np.stack([np.asarray(by_id[i], np.uint8)
                                                        for i in label_ids])))
+            self.thin = None if tags is None else tf.identity(tf.constant(np.stack(tags)))
             self.soft = None
             if soft is not None:
                 if soft.shape[:3] != np.shape(labels[0]):
                     raise ValueError(f"teacher scores {soft.shape} do not match the labels "
                                      f"{np.shape(labels[0])}")
                 self.soft = tf.identity(tf.constant(np.asarray(soft, np.float16)[None]))
+        del tags
         if soft is not None and len(label_ids) != 1:
             raise ValueError("distillation needs one label array shared by all inputs")
         self.label_of = tf.constant([label_ids.index(id(a)) for a in labels], tf.int32)
@@ -245,6 +270,8 @@ class CropSampler(keras.utils.PyDataset):
         y = _gather_crops(self.y, tf.gather(self.label_of, v), origins, self.offsets)
         q = (_gather_crops(self.soft, tf.zeros_like(v), origins, self.offsets)
              if self.soft is not None else None)
+        tw = (_gather_crops(self.thin, tf.gather(self.label_of, v), origins, self.offsets)
+              if self.thin is not None else None)
         p = flips = None
         if self.rotate:
             if self.rotate == "z":           # permutations 0 and 5 leave axis 2 in place
@@ -253,9 +280,9 @@ class CropSampler(keras.utils.PyDataset):
             else:
                 p = tf.random.stateless_uniform([], keys[2], 0, 6, dtype=tf.int32)
             flips = tf.random.stateless_uniform([3], keys[3], 0, 2, dtype=tf.int32)
-        return v, origins, x, y, q, p, flips
+        return v, origins, x, y, q, tw, p, flips
 
-    def _finish(self, v, origins, x, y, q, p, flips):
+    def _finish(self, v, origins, x, y, q, tw, p, flips):
         """Line-of-sight channels, the turn, types and the batch's final form."""
         if self.los is not None:
             g = _line_of_sight(origins, self.offsets, self.los["cell"], self.los["box"],
@@ -269,15 +296,20 @@ class CropSampler(keras.utils.PyDataset):
                 x = _turn_vectors(x, p, flips, self.n_density)
             if self.soft is not None:
                 q = _symmetry(q, p, flips)
+            if tw is not None:
+                tw = _symmetry(tw, p, flips)
         x, y = tf.cast(x, tf.float32), tf.cast(y, tf.int32)
         if self.soft is not None:
             y = tf.concat([tf.cast(y, tf.float32)[..., None], tf.cast(q, tf.float32)], axis=-1)
         if self.label_copies > 1:
             y = (y,) * self.label_copies
-        if self.spacings is None:
+        if self.spacings is not None:
+            s = tf.reshape(tf.gather(self.spacing_of, v), [-1, 1, 1, 1, 1])
+            x = {"density": x, "spacing": s}
+        if tw is None:
             return x, y
-        s = tf.reshape(tf.gather(self.spacing_of, v), [-1, 1, 1, 1, 1])
-        return {"density": x, "spacing": s}, y
+        w = 1.0 + (self.thin_weight - 1.0) * tf.cast(tw, tf.float32)
+        return x, y, w
 
 
 AUTO_GPU_SHARE = 0.2   # "auto": data on the GPU if it takes at most this share of its memory

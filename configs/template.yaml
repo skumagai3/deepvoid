@@ -176,6 +176,13 @@ training:
     class_weights: auto
     dice_weight: 1.0               # weight of the Dice term, for dice_scce
     void_weight: 0.0               # weight of an extra void-vs-rest term
+    # Thin walls and filaments weighted more. A voxel of `classes` is thin if,
+    # along some grid axis, the run of non-void voxels through it is at most
+    # thickness_mpc long (thin.py); its loss is multiplied by `weight` on top of
+    # its class weight. Scores stay unweighted. null (the default) or e.g.
+    #   thin_wall: {thickness_mpc: 2.4, weight: 3.0, classes: [wall, filament]}
+    # thickness_mpc has no default; weight and classes default as shown.
+    thin_wall: null
 
   early_stopping:
     # The validation score that picks the saved model:
