@@ -545,8 +545,8 @@ WEIGHT_WORDS = {"mass": "weighted by subhalo mass", "count": "galaxy counts",
 
 def _input_label(info: dict, smoothing: dict | None) -> str:
     """Figure title for an input panel: what the tracers are, how they are weighted, smoothing."""
-    tracer = info.get("tracer", "tracers")
-    weights = info.get("weights")
+    tracer = {"dm": "dark matter"}.get(info.get("tracer"), info.get("tracer", "tracers"))
+    weights = info.get("weights") or ("mass" if info.get("tracer") in ("subhalos", "halos") else None)
     text = f"{tracer}, {WEIGHT_WORDS.get(weights, weights)}" if weights else tracer
     if smoothing:
         sigma = (f"σ = {smoothing['sigma_spacing']} λ" if "sigma_spacing" in smoothing
