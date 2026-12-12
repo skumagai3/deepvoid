@@ -14,7 +14,10 @@ record the change in a dataset's metadata.
   with the largest `SubhaloMass` (no `SubhaloFlag`), gridded weighted by that
   mass. The galaxy samples (`tng300-3/galaxies/...` in `catalog.yaml`) apply
   `SubhaloFlag` = 1 and say their ranking (mass, or $^{0.1}r$ luminosity) and
-  weights (mass, or 1 per galaxy) in their catalog entries.
+  weights (mass, 1 per galaxy, or $^{0.1}r$ luminosity) in their catalog entries.
+  The flag is applied to every sample from December 2026 on
+  (`observe.select_by_spacing(..., flag=...)`); the first three galaxy samples
+  have `flag` in their names, later ones (`lum-light` onward) do not.
 
 ## Classes
 

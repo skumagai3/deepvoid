@@ -48,6 +48,20 @@ def test_keep_applies_before_ranking():
     np.testing.assert_array_equal(np.sort(s.mass), np.sort(t.mass[ref]))
 
 
+def test_flag_equals_keep_and_combines_with_it():
+    t = _tracers()
+    flag = (rng.uniform(size=len(t)) > 0.1).astype(np.int8)
+    mag = -18.0 - rng.uniform(0, 4, len(t))
+    stars = rng.uniform(size=len(t)) > 0.05
+    _, by_flag = select_by_spacing(t, 10.0, rank=-mag, keep=stars, flag=flag, return_index=True)
+    _, by_keep = select_by_spacing(t, 10.0, rank=-mag, keep=stars & (flag == 1), return_index=True)
+    np.testing.assert_array_equal(by_flag, by_keep)
+    s, idx = select_by_spacing(t, 10.0, flag=flag, return_index=True)     # mass ranking, flag only
+    assert (flag[idx] == 1).all() and s.meta["flag"] == "SubhaloFlag == 1"
+    with pytest.raises(ValueError):
+        select_by_spacing(t, 10.0, flag=flag[:10])
+
+
 def test_rank_must_be_finite_where_selectable():
     t = _tracers()
     mag = np.full(len(t), -20.0)

@@ -9,7 +9,7 @@ from ..sources import Tracers
 
 def select_by_spacing(tracers: Tracers, spacing: float, rank: np.ndarray | None = None,
                       keep: np.ndarray | None = None, rank_name: str | None = None,
-                      return_index: bool = False):
+                      return_index: bool = False, flag: np.ndarray | None = None):
     """Keep the top-ranked tracers so that the mean separation is ``spacing``.
 
     The number kept is N = (box_size / spacing)^3, the convention used in the
@@ -26,9 +26,15 @@ def select_by_spacing(tracers: Tracers, spacing: float, rank: np.ndarray | None 
     ``keep``
         Boolean, one per tracer: only tracers with ``True`` can be selected,
         and N is then counted among them. Used for TNG's ``SubhaloFlag``
-        (keep = flag == 1) and to drop subhalos without stars.
+        and to drop subhalos without stars.
+    ``flag``
+        TNG's ``SubhaloFlag``, one per tracer. When given, only tracers with
+        flag 1 can be selected (the TNG team's default; Nelson et al. 2019),
+        combined with ``keep``, and ``meta["flag"]`` records it. Every galaxy
+        sample from December 2026 on passes it; sample names do not mention
+        it. Same as ``keep=flag == 1``.
 
-    With neither argument the result is exactly the original top-mass
+    With none of ``rank``, ``keep``, ``flag`` the result is exactly the original top-mass
     selection (same code path), so existing grids rebuild identically.
     The masses of the kept tracers are returned unchanged whatever the
     ranking; gridding weights are a separate choice.
@@ -37,6 +43,11 @@ def select_by_spacing(tracers: Tracers, spacing: float, rank: np.ndarray | None 
     ``return_index``, to compare two selections of the same catalog).
     """
     n_keep = round((tracers.box_size / spacing) ** 3)
+    if flag is not None:
+        flag = np.asarray(flag)
+        if flag.shape != (len(tracers),):
+            raise ValueError(f"flag has shape {flag.shape}, expected ({len(tracers)},)")
+        keep = flag == 1 if keep is None else np.asarray(keep, dtype=bool) & (flag == 1)
     if rank is None and keep is None:
         if tracers.mass is None:
             raise ValueError("selection by spacing needs tracer masses")
@@ -74,4 +85,6 @@ def select_by_spacing(tracers: Tracers, spacing: float, rank: np.ndarray | None 
     out.meta["selection"] = f"top {rank_name or 'rank'}"
     out.meta["selection_pool"] = int(len(candidates))
     out.meta["selection_threshold"] = float(rank[keep_idx].min())
+    if flag is not None:
+        out.meta["flag"] = "SubhaloFlag == 1"
     return (out, keep_idx) if return_index else out
