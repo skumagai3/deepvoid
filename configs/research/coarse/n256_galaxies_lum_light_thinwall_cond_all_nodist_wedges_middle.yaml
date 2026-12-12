@@ -2,8 +2,10 @@
 # n256_galaxies_lum_light_cond_all_nodist_wedges_middle except for training.loss.thin_wall.
 # Wall and filament voxels in a run of non-void voxels at most thickness_mpc long along some
 # axis (thin.py) get 3 times their class weight in the loss; validation and test scores are
-# unweighted. thickness_mpc is chosen from notebook 32 section 6d (validation wedge,
-# lum-light models); the config is refused until it is set.
+# unweighted. thickness_mpc = 2.4 h^-1 Mpc (3 cells at 256^3, 6 at 512^3): the FWHM of the
+# labels' smoothing (2.35 for sigma_eff = 1) and the most common wall thickness in the 256^3
+# labels; walls this thin are 22% of wall voxels and hold about half of the lum-light models'
+# wall -> void errors on the validation wedge (notebook 33 section 2).
 # Scores on this grid compare only with other 256^3 scores.
 
 name: n256_galaxies_lum_light_thinwall_cond_all_nodist_wedges_middle
@@ -35,7 +37,7 @@ training:
   loss:
     name: scce
     class_weights: auto
-    thin_wall: {thickness_mpc: null, weight: 3.0, classes: [wall, filament]}
+    thin_wall: {thickness_mpc: 2.4, weight: 3.0, classes: [wall, filament]}
   early_stopping: {monitor: val_mcc, patience: 8, min_delta: 0.002}
 
 evaluate: {crop: 64, margin: 16}
