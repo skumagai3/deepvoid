@@ -170,10 +170,13 @@ training:
 
   loss:
     name: scce                     # cross-entropy over the four classes; dice_scce adds a Dice term
-    # Halo cells are about 0.5% of a box. `auto` weights each class by
-    # (its fraction)^(-1/2), scaled to average 1, so rare classes count for
-    # more. null (the default) weights every cell equally.
-    class_weights: auto
+    # null (the default, used for all runs from 2026-12-12) weights every cell
+    # equally, so the scores are probabilities under the training labels' own
+    # class shares. `auto` weights each class by (its fraction)^(-1/2), scaled
+    # to average 1, which tilts the decision toward rare classes (halos are
+    # about 0.5% of a box); the same tilt can be applied after training by
+    # dividing the scores by w^alpha (notebook 33 section 4).
+    class_weights: null
     dice_weight: 1.0               # weight of the Dice term, for dice_scce
     void_weight: 0.0               # weight of an extra void-vs-rest term
     # Thin walls and filaments weighted more. A voxel of `classes` is thin if,

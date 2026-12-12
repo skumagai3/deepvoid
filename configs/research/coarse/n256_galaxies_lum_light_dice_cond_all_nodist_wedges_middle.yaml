@@ -1,7 +1,8 @@
 # Cross-entropy plus soft Dice (notebook 32 section 6; plan in project doc 13): identical to
-# n256_galaxies_lum_light_cond_all_nodist_wedges_middle except for the loss: the same weighted
-# cross-entropy plus 1 minus the mean soft Dice score over the four classes, computed over each
-# batch (losses.DiceSCCE, dice_weight 1).
+# n256_galaxies_lum_light_noweights_cond_all_nodist_wedges_middle except for the loss: the same
+# unweighted cross-entropy plus 1 minus the mean soft Dice score over the four classes, computed over
+# each batch (losses.DiceSCCE, dice_weight 1). The mean over classes counts each class equally,
+# whatever its share of voxels.
 # Scores on this grid compare only with other 256^3 scores.
 
 name: n256_galaxies_lum_light_dice_cond_all_nodist_wedges_middle
@@ -30,7 +31,7 @@ training:
   rotate: true
   val_batches: 16                        # per input
   optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
-  loss: {name: dice_scce, class_weights: auto, dice_weight: 1.0}
+  loss: {name: dice_scce, class_weights: null, dice_weight: 1.0}
   early_stopping: {monitor: val_mcc, patience: 8, min_delta: 0.002}
 
 evaluate: {crop: 64, margin: 16}
