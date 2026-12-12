@@ -20,6 +20,7 @@ prediction and confusion matrix use the highest-score class (argmax).
 
 from __future__ import annotations
 
+import textwrap
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +31,12 @@ MASK_COLORS = ["#2b6cb0", "#9ae6b4", "#f6ad55", "#c53030"]   # void, wall, filam
 
 
 # ---------------------------------------------------------------- building blocks
+
+def wrap_title(text: str, width: int = 46) -> str:
+    """Break a panel title into lines of at most ``width`` characters (about one
+    4.4-inch panel at the default font size), so it does not run into its neighbor."""
+    return "\n".join(textwrap.wrap(text, width)) or text
+
 
 def take_slice(volume: np.ndarray, index: int, axis: int = 0, thickness: int = 1) -> np.ndarray:
     """A 2D slice; with ``thickness`` > 1, the mean over that many cells (periodic)."""
@@ -157,7 +164,7 @@ def prediction_figure(inp: np.ndarray, truth: np.ndarray, scores: np.ndarray, in
     lo, hi = np.percentile(img, [1, 99.7])
     axes[0].imshow(img.T, origin="lower", extent=ext, cmap="magma", vmin=lo,
                    vmax=hi if hi > lo else img.max())
-    axes[0].set_title(input_label)
+    axes[0].set_title(wrap_title(input_label, 50))
     show_mask(axes[1], tru, box_size, "T-web classes (truth)")
     show_mask(axes[2], pred, box_size,
               "predicted classes" + (f" (void if score ≥ {threshold:.2f})" if threshold else ""))
@@ -263,17 +270,17 @@ def evaluation_figure(rows: list[dict], title: str, box_size: float | None = Non
         if hi <= lo:                                  # a sparse raw field is mostly one value
             hi = img.max() if img.max() > lo else lo + 1
         axes[r, 0].imshow(img.T, origin="lower", extent=ext, cmap="magma", vmin=lo, vmax=hi)
-        axes[r, 0].set_title(f"{label} input: {row.get('input_label', 'input')}")
+        axes[r, 0].set_title(wrap_title(f"{label} input: {row.get('input_label', 'input')}"))
         pred_title = "predicted classes (highest score)"
         for c, (key, name) in enumerate((("truth", "truth"), ("pred", pred_title)), start=1):
             axes[r, c].imshow(row[key].T, origin="lower", extent=ext, cmap=cmap,
                               vmin=-0.5, vmax=3.5, interpolation="nearest")
-            axes[r, c].set_title(name)
+            axes[r, c].set_title(wrap_title(name))
         wrong = np.where(row["pred"] != row["truth"], row["truth"], np.nan)
         axes[r, 3].imshow(wrong.T, origin="lower", extent=ext, cmap=cmap, vmin=-0.5, vmax=3.5,
                           interpolation="nearest")
         axes[r, 3].set_facecolor("#eeeeee")
-        axes[r, 3].set_title("misclassified voxels, colored by true class")
+        axes[r, 3].set_title(wrap_title("misclassified voxels, colored by true class"))
         f1 = "  ".join(f"{k[0]} {res[f'{k}_f1']:.2f}" for k in CLASS_NAMES)
         axes[r, 2].set_xlabel(f"void MCC {res['void_mcc']:.3f}   MCC {res['mcc']:.3f}\n"
                               f"F1: {f1}", fontsize=10)
@@ -302,7 +309,7 @@ def evaluation_figure(rows: list[dict], title: str, box_size: float | None = Non
                            label=f"tuned threshold {tuned:.2f} (optional)")
             ax.set_xlim(0, 1); ax.set_ylim(0, 1); ax.grid(alpha=0.3)
             ax.set_xlabel("threshold on void score")
-            ax.set_title("void vs rest: scores against threshold")
+            ax.set_title(wrap_title("void vs rest: scores against threshold"))
             ax.legend(fontsize=8, loc="lower left")
 
         rel = row["result"].get("void_reliability")
