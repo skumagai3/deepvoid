@@ -40,6 +40,17 @@ galaxies next to an input, named in the input's catalog entry under ``extra``:
   takes the sample's luminosity-weighted mean color. Standardized without a
   logarithm (``preprocess.Standard``). The face correction of radial views
   is the same in both smoothed grids and cancels in the ratio.
+- ``color_wide``: the same luminosity-weighted color with twice the smoothing
+  (``WIDE_FACTOR``; sigma = lambda with ``sigma_spacing: 0.5``), which averages
+  over more galaxies, so fewer cells are set by one galaxy.
+- ``wide``: the input itself smoothed with twice the smoothing, handled like a
+  density (log-standardized). It is the control for ``color_wide``: a field
+  smoothed wider also carries environment on larger scales, whatever it is a
+  field of.
+- ``red``: the luminosity of red galaxies only (catalog link ``red``, the
+  input's galaxies weighted by luminosity if red, else 0; red by
+  ``observe.photometry.zehavi_red``), handled like the input (raw and smoothed
+  channels, log-standardized).
 """
 
 from __future__ import annotations
@@ -93,7 +104,12 @@ def smoothing_edges(meta: dict) -> str:
     return "normalized" if meta.get("rsd") == "radial" else "wrap"
 
 
-EXTRA_CHANNELS = ("counts", "color")
+EXTRA_CHANNELS = ("counts", "color", "color_wide", "wide", "red")
+# kinds handled like the input (raw and smoothed channels), each with its own catalog grid
+DENSITY_EXTRAS = ("counts", "red")
+# kinds standardized without a logarithm
+RATIO_EXTRAS = ("color", "color_wide")
+WIDE_FACTOR = 2.0       # color_wide and wide: this many times the data.smoothing sigma
 
 
 def _density_channels(key: str, data: np.ndarray, smoothing: dict | None, sigma, edges) -> dict:
@@ -110,8 +126,9 @@ def channels(catalog: Catalog, name: str, smoothing: dict | None,
     """The un-normalized channels for one input, keyed by channel name.
 
     ``extra``: extra channels from ``data.extra_channels`` (see the module
-    docstring), in the order given; keys ``<name>#counts`` (and
-    ``<name>#counts#smooth``) and ``<name>#color``.
+    docstring), in the order given; keys ``<name>#counts`` and ``<name>#red``
+    (each with ``#smooth``), ``<name>#color``, ``<name>#color_wide`` and
+    ``<name>#wide``.
     """
     vol = catalog.load(name)
     sigma, edges = None, smoothing_edges(vol.meta)
@@ -128,20 +145,27 @@ def channels(catalog: Catalog, name: str, smoothing: dict | None,
     for kind in extra:
         if kind not in EXTRA_CHANNELS:
             raise ValueError(f"unknown extra channel {kind!r}; known: {EXTRA_CHANNELS}")
-        if kind not in links:
-            raise KeyError(f"{name} has no extra grid {kind!r} in the catalog (its 'extra' entry)")
-        grid = catalog.load(links[kind]).data
-        if grid.shape != vol.data.shape:
-            raise ValueError(f"{links[kind]} has shape {grid.shape}, {name} has {vol.data.shape}")
-        if kind == "counts":
-            out.update(_density_channels(f"{name}#counts", grid, smoothing, sigma, edges))
-        else:
+        if kind != "wide" and not smoothing and kind not in DENSITY_EXTRAS:
+            raise ValueError(f"the {kind} channel needs data.smoothing")
+        if kind == "wide":
             if not smoothing:
-                raise ValueError("the color channel needs data.smoothing (it is a ratio of smoothed grids)")
+                raise ValueError("the wide channel needs data.smoothing")
+            out[f"{name}#wide"] = smooth_field(vol.data, WIDE_FACTOR * sigma, edges)
+            continue
+        link = "color" if kind == "color_wide" else kind
+        if link not in links:
+            raise KeyError(f"{name} has no extra grid {link!r} in the catalog (its 'extra' entry)")
+        grid = catalog.load(links[link]).data
+        if grid.shape != vol.data.shape:
+            raise ValueError(f"{links[link]} has shape {grid.shape}, {name} has {vol.data.shape}")
+        if kind in DENSITY_EXTRAS:
+            out.update(_density_channels(f"{name}#{kind}", grid, smoothing, sigma, edges))
+        else:
             if info.get("weights") != "luminosity":
-                raise ValueError(f"the color channel needs a luminosity-weighted input; {name} has "
+                raise ValueError(f"the {kind} channel needs a luminosity-weighted input; {name} has "
                                  f"weights {info.get('weights')!r}")
-            out[f"{name}#color"] = weighted_mean(grid, vol.data, sigma, edges)
+            scale = WIDE_FACTOR if kind == "color_wide" else 1.0
+            out[f"{name}#{kind}"] = weighted_mean(grid, vol.data, scale * sigma, edges)
         del grid
     return out
 
@@ -174,7 +198,7 @@ def build(catalog: Catalog, name: str, smoothing: dict | None, norms: dict,
     dicts); a channel missing from it is fit on ``train_mask`` and added.
     ``kind`` chooses what is fit: ``"log_standard"`` (:class:`Normalizer`) or
     ``"minmax"`` (:class:`MinMax`, the first paper's scaling). A color
-    channel (``extra``) is always fit with :class:`Standard`.
+    or color_wide channel (``extra``) is always fit with :class:`Standard`.
     """
     if kind not in ("log_standard", "minmax"):
         raise ValueError("data.normalization must be 'log_standard' or 'minmax'")
@@ -183,7 +207,7 @@ def build(catalog: Catalog, name: str, smoothing: dict | None, norms: dict,
         if key not in norms:
             if train_mask is None:
                 raise ValueError(f"no saved normalization for {key!r}")
-            if key.endswith("#color"):
+            if key.rsplit("#", 1)[-1] in RATIO_EXTRAS:
                 fit = Standard.fit
             else:
                 fit = MinMax.fit if kind == "minmax" else Normalizer.fit
@@ -199,11 +223,11 @@ def n_channels(smoothing: dict | None, line_of_sight: dict | None = None, survey
     ``line_of_sight`` is the config's ``data.line_of_sight``: 4 channels,
     3 with ``distance: false``, none with ``channels: false``. ``survey`` is
     ``data.survey``: one coverage channel with ``coverage_channel: true``.
-    ``extra`` is ``data.extra_channels``: ``counts`` adds as many channels as
-    the density, ``color`` one.
+    ``extra`` is ``data.extra_channels``: ``counts`` and ``red`` add as many
+    channels as the density, the others one each.
     """
     density = 1 if not smoothing else (2 if smoothing.get("keep_raw", True) else 1)
-    extras = sum(density if k == "counts" else 1 for k in (extra or ()))
+    extras = sum(density if k in DENSITY_EXTRAS else 1 for k in (extra or ()))
     coverage = 1 if survey and survey.get("coverage_channel", True) else 0
     return density + extras + coverage + n_los_channels(line_of_sight)
 

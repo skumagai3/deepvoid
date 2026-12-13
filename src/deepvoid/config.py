@@ -32,7 +32,7 @@ DEFAULTS: dict[str, Any] = {
                   "train_part": None, "z_layer": 128},
         "smoothing": None,
         # Extra channels from grids of the same galaxies, named in each input's
-        # catalog entry under "extra": a list of "counts" and/or "color" (see inputs.py).
+        # catalog entry under "extra": a list of "counts", "color", "color_wide", "wide", "red" (see inputs.py).
         "extra_channels": None,
         "normalization": "log_standard",
         "subcubes": None,
@@ -184,20 +184,21 @@ def check_thin_wall(cfg: dict) -> None:
 
 
 def check_extra_channels(cfg: dict) -> None:
-    """Validate ``data.extra_channels``: None or a list of distinct "counts" / "color"."""
+    """Validate ``data.extra_channels``: None or a list of distinct kinds from ``inputs.EXTRA_CHANNELS``."""
     extra = cfg["data"]["extra_channels"]
     if extra is None:
         return
     if not isinstance(extra, (list, tuple)) or not extra:
         raise ValueError("data.extra_channels must be null or a non-empty list")
-    known = ("counts", "color")
+    known = ("counts", "color", "color_wide", "wide", "red")      # inputs.EXTRA_CHANNELS
     bad = [k for k in extra if k not in known]
     if bad:
         raise ValueError(f"unknown data.extra_channels {bad}; known: {list(known)}")
     if len(set(extra)) != len(extra):
         raise ValueError("data.extra_channels lists a channel twice")
-    if "color" in extra and not cfg["data"]["smoothing"]:
-        raise ValueError("the color channel needs data.smoothing (a ratio of smoothed grids)")
+    needs = [k for k in extra if k in ("color", "color_wide", "wide")]
+    if needs and not cfg["data"]["smoothing"]:
+        raise ValueError(f"data.extra_channels {needs} need data.smoothing (smoothed grids)")
     if cfg["data"]["survey"]:
         raise ValueError("data.extra_channels does not work with data.survey yet "
                          "(survey crops are gridded from one tracer catalog per input)")

@@ -63,6 +63,13 @@ def to_h1(magnitude: np.ndarray, h: float) -> np.ndarray:
     return np.asarray(magnitude, dtype=np.float64) - 5.0 * np.log10(h)
 
 
+
+def zehavi_red(m_r01_h1: np.ndarray, gr01: np.ndarray) -> np.ndarray:
+    """Red galaxies by the color cut of Zehavi et al. 2011, eq. 13:
+    0.1(g - r) > 0.21 - 0.03 M_r, with M_r in 0.1r and the h = 1 convention
+    (``to_h1`` for magnitudes that carry no h)."""
+    return np.asarray(gr01, dtype=np.float64) > 0.21 - 0.03 * np.asarray(m_r01_h1, dtype=np.float64)
+
 # SDSS DR7 volume-limited threshold samples: magnitude limit in 0.1r for h = 1,
 # limiting redshift, number density in h^3 Mpc^-3. Two published versions of
 # the same idea; they differ by a few percent at the same cut (footprint and

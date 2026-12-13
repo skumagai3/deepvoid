@@ -23,8 +23,14 @@ record the change in a dataset's metadata.
   count grid (raw and smoothed, log-standardized like the input); `color`
   adds the luminosity-weighted mean $^{0.1}(g-r)$, the smoothed
   luminosity × color grid divided by the smoothed luminosity grid,
-  standardized without a logarithm. Channel order: input (raw, smoothed),
-  counts (raw, smoothed), color, then coverage and line-of-sight channels.
+  standardized without a logarithm; `color_wide` the same with twice the
+  smoothing (σ = λ for `sigma_spacing: 0.5`); `wide` the input itself smoothed
+  with twice the smoothing (log-standardized), the scale control for
+  `color_wide`; `red` the luminosity of red galaxies only (Zehavi et al. 2011
+  eq. 13, `observe.photometry.zehavi_red`; raw and smoothed, log-standardized).
+  Channel order: input (raw, smoothed), the extra channels in the order listed
+  (`counts` and `red` each raw then smoothed), then coverage and line-of-sight
+  channels.
 
 ## Classes
 

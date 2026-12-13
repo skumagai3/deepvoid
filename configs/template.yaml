@@ -63,6 +63,9 @@ data:
   #   counts   the galaxies counted, weight 1 each (raw and smoothed, like the input)
   #   color    the luminosity-weighted mean color around each cell; needs a
   #            luminosity-weighted input and data.smoothing
+  #   color_wide  the same with twice the smoothing
+  #   wide     the input smoothed with twice the smoothing (needs data.smoothing)
+  #   red      the luminosity of red galaxies only (raw and smoothed, like the input)
   # Default: null (none). Not available with data.survey or data.subcubes.
   extra_channels: null
 
