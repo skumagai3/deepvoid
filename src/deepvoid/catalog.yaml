@@ -775,16 +775,14 @@ datasets:
   #                   Not an input by itself: smoothed and divided by the smoothed lum-light grid it is
   #                   the color channel (inputs.py, data.extra_channels: [color]).
   #   lum-light-red   the lum-flag galaxies, each weighted by its luminosity if it is red, else 0: red if
-  #                   0.1(g - r) > 0.21 - 0.03 (M_r - 5 log10 h) (Zehavi et al. 2011 eq. 13). Built in
-  #                   notebook 32 section 6a from the lum-light and lum-light-color tracer catalogs (their
-  #                   weight ratio is the color, the lum-light weight gives M_r). The red channel
-  #                   (data.extra_channels: [red]).
+  #                   0.1(g - r) > 0.21 - 0.03 (M_r - 5 log10 h) (Zehavi et al. 2011 eq. 13). The red
+  #                   channel (data.extra_channels: [red]).
   # The lum-light 256^3 grids name their extra grids under `extra` (counts: the lum-flag-count grid of
   # the same galaxies; color: the lum-light-color grid; red: the lum-light-red grid), used by
   # data.extra_channels.
   # Tracer catalogs (512^3 frame, positions in h^-1 Mpc; the saved `mass` is the weight: 1 for the count
   # sample, the luminosity for lum-light, luminosity x color for lum-light-color, luminosity or 0 for
-  # lum-light-red) from notebook 25 section 6 (lum-light-red: notebook 32 section 6a); 256^3 CIC grids of them, weighted by the saved `mass`, from notebook 32
+  # lum-light-red) from notebook 25 section 6; 256^3 CIC grids of them, weighted by the saved `mass`, from notebook 32
   # section 6a (for the count sample, the grid counts galaxies). Labels: the T-web of TNG300-3-Dark, as for
   # every other TNG input.
   tng300-3/galaxies/mass-flag/L3/rsd-radial/tracers:
