@@ -1,0 +1,47 @@
+# Full-resolution (512^3) run with what worked best in the 256^3 screen (notebook 32 section 6,
+# 2026-12-12/13; results in project doc 21):
+#   inputs   lum-light: TNG300-1 galaxies, the brightest 0.1r (catalog k, dust) with SubhaloFlag = 1,
+#            gridded with luminosity weights, radial redshift space, corner and shifted views,
+#            lambda = 3, 5, 7, 10 (512^3 grids from notebook 25 section 6f);
+#   extra    color (luminosity-weighted 0.1(g - r), sigma = 0.5 lambda) and wide (the luminosity
+#            smoothed with sigma = lambda); at 256^3 together +0.009 / +0.009 / +0.010 / +0.007 MCC
+#            over lum-light alone;
+#   loss     no class weights (Sam, 2026-12-12); thin-wall weighting on walls only, weight 3 for wall
+#            voxels in a run of non-void voxels at most 2.4 h^-1 Mpc long along some axis (6 cells at
+#            512^3); at 256^3 +0.005 / +0.004 / +0.002 / +0.001 MCC, wall F1 about +0.02, void F1
+#            about -0.008.
+# The two were never trained together at 256^3. Model, split, line-of-sight conditioning, epochs
+# and early stopping as subhalo_C_mixed_smooth2ch_depth5_rsd_radial_cond_all_nodist_wedges_middle
+# (the subhalo model on the same split), which is the nearest 512^3 comparison but uses other
+# tracers. Input data: 8 views x 4 channels, about 8.6 GB in float16 on the GPU; building them on
+# the host in float32 peaks near 26 GB of RAM (estimate from train.py), so not a standard T4.
+
+name: galaxies_lum_light_color_wide_thinwall_depth5_rsd_radial_cond_all_nodist_wedges_middle
+output: /content/drive/MyDrive/deepvoid_runs
+seed: 12
+
+data:
+  inputs: [tng300-3/galaxies/lum-light/L3/rsd-radial, tng300-3/galaxies/lum-light/L5/rsd-radial,
+           tng300-3/galaxies/lum-light/L7/rsd-radial, tng300-3/galaxies/lum-light/L10/rsd-radial,
+           tng300-3/galaxies/lum-light/L3/rsd-radial-shift, tng300-3/galaxies/lum-light/L5/rsd-radial-shift,
+           tng300-3/galaxies/lum-light/L7/rsd-radial-shift, tng300-3/galaxies/lum-light/L10/rsd-radial-shift]
+  labels: tng300-3/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  extra_channels: [color, wide]
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+
+model:
+  depth: 5
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  epochs: 120
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss:
+    name: scce
+    class_weights: null
+    thin_wall: {thickness_mpc: 2.4, weight: 3.0, classes: [wall]}
+  early_stopping: {monitor: val_mcc, patience: 15, min_delta: 0.002}
