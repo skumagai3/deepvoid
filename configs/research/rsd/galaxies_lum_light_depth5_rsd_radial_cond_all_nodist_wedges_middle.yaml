@@ -1,0 +1,34 @@
+# Baseline for galaxies_lum_light_color_wide_thinwall_depth5_rsd_radial_cond_all_nodist_wedges_middle: the same
+# lum-light galaxies (512^3 grids from notebook 25 section 6f), no class weights, with neither the color and
+# sigma = lambda luminosity channels nor the thin-wall weighting. Otherwise identical to it. Against it, this run
+# shows what those three additions give together at 512^3 (one seed each, so differences below about 0.01
+# are not resolved); against the subhalo conditioned model, what the galaxy input costs.
+# Input data: 8 views x 2 channels, as the subhalo runs.
+
+name: galaxies_lum_light_depth5_rsd_radial_cond_all_nodist_wedges_middle
+output: /content/drive/MyDrive/deepvoid_runs
+seed: 12
+
+data:
+  inputs: [tng300-3/galaxies/lum-light/L3/rsd-radial, tng300-3/galaxies/lum-light/L5/rsd-radial,
+           tng300-3/galaxies/lum-light/L7/rsd-radial, tng300-3/galaxies/lum-light/L10/rsd-radial,
+           tng300-3/galaxies/lum-light/L3/rsd-radial-shift, tng300-3/galaxies/lum-light/L5/rsd-radial-shift,
+           tng300-3/galaxies/lum-light/L7/rsd-radial-shift, tng300-3/galaxies/lum-light/L10/rsd-radial-shift]
+  labels: tng300-3/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+
+model:
+  depth: 5
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  epochs: 120
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss:
+    name: scce
+    class_weights: null
+  early_stopping: {monitor: val_mcc, patience: 15, min_delta: 0.002}
