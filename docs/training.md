@@ -272,7 +272,7 @@ labels for shifted views, and refused if its sign is not the void mask; the crop
 sampler cuts and turns it with the labels. Thin-wall weights act on the class loss
 only. Validation, early stopping and `best.keras` stay on the class output;
 `best_distance.keras` holds the distance output of the same epoch, and
-`runs.Run.predict(output="distance")` predicts it in h⁻¹ Mpc. Not available with
+`runs.Run.predict(output="distance")` predicts it in h⁻¹ Mpc. Each epoch the validation crops also log `val_distance_mae` (mean absolute error, h⁻¹ Mpc), `val_distance_mae_boundary` (within L of the true boundary) and `val_distance_sign` (share of voxels whose predicted sign matches the true void mask), and `val_distance_mae_<input>` per input; they are logged only, not used for model selection. Not available with
 deep supervision, distillation, survey masks, subcubes, UNETR or inputs whose line
 of sight is turned onto z.
 

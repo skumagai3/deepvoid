@@ -120,6 +120,8 @@ def test_tiny_run_with_distance(tmp_path):
            "evaluate": {"crop": 16, "margin": 4, "batch_size": 2}}
     out = run(cfg)
     assert (out / "test_scores.json").exists() and (out / "best_distance.keras").exists()
+    log = (out / "log.csv").read_text().splitlines()[0].split(",")
+    assert {"val_distance_mae", "val_distance_mae_boundary", "val_distance_sign"} <= set(log)
     r = Run(out, Catalog(tmp_path / "catalog.yaml"))
     assert r.predict(output="classes").shape == (n, n, n, 4)
     assert r.predict(output="distance").shape == (n, n, n)

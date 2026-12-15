@@ -154,7 +154,7 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                                  curriculum=tr["curriculum"], label_copies=n_outputs, soft=soft,
                                  line_of_sight=los, shifts=[_shift(catalog, n) for n in names],
                                  data_device=tr["data_device"], thin_wall=thin_wall, distance=distance)
-        del soft, distance
+        del soft
         if thin_wall is not None:
             (out / "thin_wall.json").write_text(json.dumps({
                 **tr["loss"]["thin_wall"], "cell_mpc": cell,
@@ -171,10 +171,17 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                                  rotate=False, seed=cfg["seed"] + 1,
                                  spacings=[spacings[i]] if conditioned else None,
                                  line_of_sight=los, shifts=[_shift(catalog, name)],
-                                 data_device=tr["data_device"])
-            val_batches[_label(name)] = [(_to_numpy(x), np.asarray(t, np.uint8))
-                                         for x, t in (source[j] for j in range(len(source)))]
+                                 data_device=tr["data_device"],
+                                 distance=[distance[i]] if distance is not None else None)
+            if distance is None:
+                val_batches[_label(name)] = [(_to_numpy(x), np.asarray(t, np.uint8))
+                                             for x, t in (source[j] for j in range(len(source)))]
+            else:                         # targets (y, d): the true signed distance kept for scoring
+                val_batches[_label(name)] = [(_to_numpy(x), np.asarray(t[0], np.uint8),
+                                              np.asarray(t[1], np.float16)[..., 0])
+                                             for x, t in (source[j] for j in range(len(source)))]
             del source
+        del distance
 
     # Model and optimizer: restored, started from a trained model, or fresh.
     if tr["distill"]:
@@ -238,7 +245,8 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
         ema.load(out / "ema.npz")
 
     callbacks = ([ema] if ema else []) + [
-        Validation(val_batches, tb_local, ema, predictor=predictor),
+        Validation(val_batches, tb_local, ema, predictor=predictor,
+                   distance_scale=float(dist_cfg["scale_mpc"]) if dist_cfg else None),
         keras.callbacks.TensorBoard(str(tb_local), write_graph=False),
         RunState(out, train_data, monitor=tr["early_stopping"]["monitor"], patience=patience,
                  min_delta=tr["early_stopping"]["min_delta"],

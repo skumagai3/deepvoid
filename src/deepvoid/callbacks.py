@@ -105,23 +105,47 @@ class Validation(keras.callbacks.Callback):
     ``val_mcc_<label>`` and ``val_void_mcc_<label>`` for each. Writes a
     validation slice (truth above, prediction below) to TensorBoard. Uses the averaged weights when
     an :class:`EMA` is given.
+
+    With ``distance_scale`` set (a model with a distance output, ``training.loss.distance``), the
+    batches are (x, y, d) with d the true signed distance (h^-1 Mpc), the model's two outputs are
+    predicted together, and the logs also get ``val_distance_mae`` (mean absolute error, h^-1 Mpc),
+    ``val_distance_mae_boundary`` (the same within ``distance_scale`` of the true boundary) and
+    ``val_distance_sign`` (share of voxels whose predicted sign matches the true void mask), pooled
+    over all inputs, and with more than one input ``val_distance_mae_<label>`` for each.
     """
 
     def __init__(self, batches: dict[str, list], log_dir: Path, ema: EMA | None = None,
-                 predictor=None):
+                 predictor=None, distance_scale: float | None = None):
         super().__init__()
         self.batches, self.ema, self.predictor = batches, ema, predictor
+        self.distance_scale = distance_scale
         self.writer = tf.summary.create_file_writer(str(log_dir / "validation"))
 
     def on_epoch_end(self, epoch, logs=None):
         total, nll, count, first, per_input = 0, 0.0, 0, None, {}
+        dist = {"abs": 0.0, "n": 0, "abs_b": 0.0, "n_b": 0, "sign": 0}
+        dist_in = {}
         with self.ema.swapped() if self.ema else contextlib.nullcontext():
             for label, batches in self.batches.items():
                 cm = 0
-                for x, y in batches:
-                    y = np.asarray(y)
-                    p = np.asarray((self.predictor or self.model).predict_on_batch(x),
-                                   dtype=np.float32)
+                d_abs, d_n = 0.0, 0
+                for batch in batches:
+                    x, y = batch[0], np.asarray(batch[1])
+                    if self.distance_scale is not None:
+                        # both outputs of the full model: class scores, distance / scale
+                        p, dp = self.model.predict_on_batch(x)
+                        p = np.asarray(p, dtype=np.float32)
+                        dp = np.asarray(dp, dtype=np.float32)[..., 0] * self.distance_scale
+                        dt = np.asarray(batch[2], dtype=np.float32)
+                        err = np.abs(dp - dt)
+                        near = np.abs(dt) <= self.distance_scale
+                        dist["abs"] += float(err.sum()); dist["n"] += err.size
+                        dist["abs_b"] += float(err[near].sum()); dist["n_b"] += int(near.sum())
+                        dist["sign"] += int(((dp > 0) == (dt > 0)).sum())
+                        d_abs += float(err.sum()); d_n += err.size
+                    else:
+                        p = np.asarray((self.predictor or self.model).predict_on_batch(x),
+                                       dtype=np.float32)
                     pred = p.argmax(-1)
                     scored = y != IGNORE                 # voxels outside a survey are not scored
                     cm = cm + confusion_matrix(y, pred, mask=scored)
@@ -132,6 +156,8 @@ class Validation(keras.callbacks.Callback):
                     if first is None:
                         first = (y[0], pred[0])
                 per_input[label] = scores(cm)
+                if d_n:
+                    dist_in[label] = d_abs / d_n
                 total = total + cm
         s = scores(total)
         if logs is not None:
@@ -141,6 +167,12 @@ class Validation(keras.callbacks.Callback):
             if len(per_input) > 1:
                 logs.update({f"val_mcc_{k}": v["mcc"] for k, v in per_input.items()})
                 logs.update({f"val_void_mcc_{k}": v["void_mcc"] for k, v in per_input.items()})
+            if dist["n"]:
+                logs.update(val_distance_mae=dist["abs"] / dist["n"],
+                            val_distance_mae_boundary=dist["abs_b"] / max(dist["n_b"], 1),
+                            val_distance_sign=dist["sign"] / dist["n"])
+                if len(dist_in) > 1:
+                    logs.update({f"val_distance_mae_{k}": v for k, v in dist_in.items()})
         k = first[0].shape[0] // 2
         image = np.concatenate([_colors(first[0][k]), _colors(first[1][k])], axis=0)
         with self.writer.as_default():
