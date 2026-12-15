@@ -116,6 +116,25 @@ def distance_to_structure(void: np.ndarray, cell: float = 1.0, margin: int = 64)
     return d * np.float32(cell)
 
 
+def signed_distance(void: np.ndarray, cell: float = 1.0, margin: int = 64) -> np.ndarray:
+    """Signed distance to the void boundary (float32, units of ``cell``).
+
+    Positive in void voxels, negative in all others (wall, filament, halo),
+    zero on the boundary: a void voxel gets its distance to the nearest
+    non-void voxel center minus half a cell, a non-void voxel minus its
+    distance to the nearest void voxel center, less half a cell. The half
+    cell puts the boundary halfway between the two voxel centers, so the
+    sign is the void mask. Periodic, as :func:`distance_to_structure`.
+    """
+    void = np.asarray(void, dtype=bool)
+    if void.all() or not void.any():
+        raise ValueError("the labels need both void and non-void voxels")
+    half = np.float32(0.5 * cell)
+    inside = distance_to_structure(void, cell, margin)
+    outside = distance_to_structure(~void, cell, margin)
+    return np.where(void, inside - half, half - outside).astype(np.float32)
+
+
 def soft_distance(score: np.ndarray, thresholds=(0.1, 0.3, 0.5, 0.7, 0.9),
                   cell: float = 1.0, margin: int = 64) -> np.ndarray:
     """Distance to structure averaged over void-score thresholds.

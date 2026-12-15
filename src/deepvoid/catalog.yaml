@@ -31,6 +31,11 @@ datasets:
     field: mask
     threshold: 0.65
     sigma_cells: 2.4         # Gaussian sigma in cells; sigma_eff ~ 1.04 h^-1 Mpc
+  tng300-3/mask/signed-distance:
+    file: TNG/TNG300-3-Dark-mask-Nm=512-th=0.65-sig=2.4_signed_distance.npz
+    sim: tng300-3
+    field: signed-distance
+    labels: tng300-3/mask
   tng300-3/mask-vweb:
     # V-web (velocity shear, Hoffman et al. 2012) from the TNG300-3-Dark particles,
     # research notebook 20; threshold 0.35, same smoothing as tng300-3/mask, with
@@ -80,6 +85,11 @@ datasets:
     sim: tng300-3
     field: mask
     threshold: 0.65
+  tng300-3/n256/mask/signed-distance:
+    file: TNG/n256/mask_n256_th0.65_seff1_signed_distance.npz
+    sim: tng300-3
+    field: signed-distance
+    labels: tng300-3/n256/mask
   tng300-3/n256/subhalos/L3:
     file: TNG/n256/subhalos_L3_n256.npz
     sim: tng300-3

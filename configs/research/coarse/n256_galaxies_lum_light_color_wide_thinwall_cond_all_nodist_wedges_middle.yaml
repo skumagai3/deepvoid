@@ -1,0 +1,42 @@
+# The best 256^3 set so far, together: lum-light inputs with the color and sigma = lambda luminosity
+# channels (data.extra_channels: [color, wide]), no class weights, thin-wall weighting on walls only
+# (2.4 h^-1 Mpc, weight 3). The two were trained apart at 256^3 (doc 21); this is the baseline for the
+# distance-output runs n256_galaxies_lum_light_color_wide_thinwall_dist*_cond_all_nodist_wedges_middle
+# and the 256^3 counterpart of
+# galaxies_lum_light_color_wide_thinwall_depth5_rsd_radial_cond_all_nodist_wedges_middle.
+# Scores on this grid compare only with other 256^3 scores.
+
+name: n256_galaxies_lum_light_color_wide_thinwall_cond_all_nodist_wedges_middle
+output: /content/drive/MyDrive/deepvoid_runs/coarse
+seed: 12
+
+data:
+  inputs: [tng300-3/n256/galaxies/lum-light/L3/rsd-radial, tng300-3/n256/galaxies/lum-light/L5/rsd-radial,
+           tng300-3/n256/galaxies/lum-light/L7/rsd-radial, tng300-3/n256/galaxies/lum-light/L10/rsd-radial,
+           tng300-3/n256/galaxies/lum-light/L3/rsd-radial-shift, tng300-3/n256/galaxies/lum-light/L5/rsd-radial-shift,
+           tng300-3/n256/galaxies/lum-light/L7/rsd-radial-shift, tng300-3/n256/galaxies/lum-light/L10/rsd-radial-shift]
+  labels: tng300-3/n256/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  extra_channels: [color, wide]
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+
+model:
+  depth: 4
+  base_filters: 16
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  crop: 48
+  val_crop: 32
+  epochs: 60
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss:
+    name: scce
+    class_weights: null
+    thin_wall: {thickness_mpc: 2.4, weight: 3.0, classes: [wall]}
+  early_stopping: {monitor: val_mcc, patience: 8, min_delta: 0.002}
+
+evaluate: {crop: 64, margin: 16}

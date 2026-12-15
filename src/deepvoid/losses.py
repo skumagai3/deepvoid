@@ -12,6 +12,8 @@ models reload without extra bookkeeping.
 - :class:`DeepSupervisionLoss`: cross-entropy for an extra output at a
   coarser resolution, against the class fractions in each block of the
   full-resolution labels (see ``models.unet``).
+- :class:`DistanceLoss`: Huber loss for the signed-distance output, on the
+  distance divided by a fixed length (see ``models.unet``, ``distance_head``).
 - :class:`DistillLoss`: knowledge distillation (Hinton, Vinyals & Dean 2015):
   the weighted cross-entropy against the labels plus a term pulling the
   student's softened class scores towards a teacher's.
@@ -137,6 +139,30 @@ class DeepSupervisionLoss(keras.losses.Loss):
     def get_config(self):
         return {**super().get_config(), "factor": self.factor,
                 "class_weights": self.class_weights, "n_classes": self.n_classes}
+
+
+@keras.saving.register_keras_serializable(package="deepvoid")
+class DistanceLoss(keras.losses.Loss):
+    """Huber loss of the distance output against the signed distance / ``scale``.
+
+    The output predicts d / scale (``scale`` in the same units as the target,
+    h^-1 Mpc), so a fresh head starts on the right scale and the loss is of
+    the order of the cross-entropy. Errors below ``delta`` (in units of scale)
+    are penalized quadratically, larger ones linearly, so the deepest voids
+    do not dominate. Targets have shape (..., 1).
+    """
+
+    def __init__(self, scale: float, delta: float = 1.0, name="distance", **kwargs):
+        super().__init__(name=name, **kwargs)
+        self.scale, self.delta = float(scale), float(delta)
+
+    def call(self, y_true, y_pred):
+        err = ops.abs(ops.cast(y_pred, "float32") - ops.cast(y_true, "float32") / self.scale)
+        quad = ops.minimum(err, self.delta)
+        return ops.mean(0.5 * quad ** 2 + self.delta * (err - quad), axis=-1)
+
+    def get_config(self):
+        return {**super().get_config(), "scale": self.scale, "delta": self.delta}
 
 
 @keras.saving.register_keras_serializable(package="deepvoid")

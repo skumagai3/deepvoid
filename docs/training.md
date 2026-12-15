@@ -54,6 +54,7 @@ as `config.yaml` in the run folder.
 | `training.loss.dice_weight` | 1.0 | Weight of the Dice term in `dice_scce` |
 | `training.loss.void_weight` | 0 | Weight of an added void-vs-rest term; see below |
 | `training.loss.thin_wall` | null | Weight thin walls and filaments more: `{thickness_mpc: T, weight: 3.0, classes: [wall, filament]}`; see below |
+| `training.loss.distance` | null | A second output predicting the signed distance to the void boundary: `{weight: α, scale_mpc: 2.4, delta: 1.0}`; see below |
 | `training.early_stopping` | `val_void_mcc`, patience 15, min_delta 0.002 | Score to track (`val_void_mcc`: void against everything else; `val_mcc`: all four classes), and epochs to wait without a gain of at least `min_delta` |
 | `training.mixed_precision` | true | float16 compute, float32 weights |
 | `training.xla` | true | Compile the training step with XLA (TensorFlow's Accelerated Linear Algebra compiler) |
@@ -255,6 +256,25 @@ each class's voxels tagged. T has no default; notebook 32 section 6d measures
 how much of a model's wall-to-void error lies in thin structure at several
 thicknesses. Not available with distillation, deep supervision, survey masks
 or the first paper's subcubes.
+
+Distance output: With `training.loss.distance: {weight: α, scale_mpc: L, delta: δ}`,
+the U-Net gets a second output, `distance`: a linear 1×1×1 convolution on the same
+last decoder features as the class logits. It is trained against the signed distance
+to the void boundary (`voids.signed_distance`): in a void voxel, the distance to the
+nearest non-void voxel; in any other voxel, minus the distance to the nearest void
+voxel; both less half a cell, so the boundary sits at zero and the sign is the void
+mask; in h⁻¹ Mpc, periodic, with no cap, so void centers stay the maxima. The output
+predicts the distance divided by L, and the loss is α times a Huber loss on that
+(quadratic for errors below δ, i.e. δ L in h⁻¹ Mpc, linear above), added to the class
+loss (`losses.DistanceLoss`). The target is precomputed for each label grid as the
+catalog entry `<data.labels>/signed-distance` (notebook 33 section 6), rolled with the
+labels for shifted views, and refused if its sign is not the void mask; the crop
+sampler cuts and turns it with the labels. Thin-wall weights act on the class loss
+only. Validation, early stopping and `best.keras` stay on the class output;
+`best_distance.keras` holds the distance output of the same epoch, and
+`runs.Run.predict(output="distance")` predicts it in h⁻¹ Mpc. Not available with
+deep supervision, distillation, survey masks, subcubes, UNETR or inputs whose line
+of sight is turned onto z.
 
 Void-vs-rest loss: With `training.loss.void_weight: w`, every voxel's
 loss gains $w$ times the binary cross-entropy of its void score $s_v$ against

@@ -157,7 +157,8 @@ class RunState(keras.callbacks.Callback):
     - records the learning rate and writes the full ``log.csv`` again, so the
       copy on Google Drive is always complete;
     - saves ``best.keras`` (with averaged weights if an EMA is used) when the
-      monitored score improves;
+      monitored score improves, and with it each model in ``also_best``
+      (file name: model; e.g. the distance output of a model that has one);
     - saves ``last.keras`` (raw weights and optimizer state), the EMA weights
       and ``state.json``, which together let a stopped run continue;
     - copies the TensorBoard logs from fast local disk to the run folder;
@@ -168,10 +169,10 @@ class RunState(keras.callbacks.Callback):
     def __init__(self, out: Path, sampler, monitor: str = "val_mcc", patience: int = 15,
                  min_delta: float = 0.0, ema: EMA | None = None,
                  tb_local: Path | None = None, state: dict | None = None,
-                 rows: list[dict] | None = None, best_model=None):
+                 rows: list[dict] | None = None, best_model=None, also_best: dict | None = None):
         super().__init__()
         self.out, self.sampler, self.ema = out, sampler, ema
-        self.best_model = best_model
+        self.best_model, self.also_best = best_model, also_best or {}
         self.monitor, self.tb_local = monitor, tb_local
         self.stopper = Stopper("min" if "loss" in monitor else "max", patience, min_delta, state)
         self.rows = rows or []
@@ -190,6 +191,8 @@ class RunState(keras.callbacks.Callback):
         if self.stopper.update(epoch, value):
             with self.ema.swapped() if self.ema else contextlib.nullcontext():
                 _atomic_save(self.best_model or self.model, self.out / "best.keras")
+                for fname, m in self.also_best.items():
+                    _atomic_save(m, self.out / fname)
 
         _atomic_save(self.model, self.out / "last.keras")
         if self.ema:

@@ -93,6 +93,13 @@ class CropSampler(keras.utils.PyDataset):
         on each whole label array, periodic) and 1 elsewhere, cut and turned
         with the labels. Keras multiplies each voxel's loss by it. Not with
         ``soft`` or ``label_copies`` > 1.
+    distance:
+        For a model with a distance output: one signed distance array per label
+        array (``voids.signed_distance``, h^-1 Mpc; same order as ``labels``),
+        cut and turned with the labels. The targets are then a pair
+        ``(y, d)`` with d float32 (batch, c, c, c, 1), and with ``thin_wall``
+        the weights a pair ``(w, 1)``: the thin-wall weights act on the class
+        loss only. Not with ``soft`` or ``label_copies`` > 1.
     shifts:
         With a wedge, each input's ``grid_shift_cells`` (catalog): the wedge
         is rolled with that input's labels. Slabs are not shifted along the
@@ -112,7 +119,7 @@ class CropSampler(keras.utils.PyDataset):
                  curriculum: dict | None = None, label_copies: int = 1,
                  soft: np.ndarray | None = None, line_of_sight: dict | None = None,
                  shifts: list | None = None, data_device: str = "auto",
-                 thin_wall: dict | None = None, **kwargs):
+                 thin_wall: dict | None = None, distance: list[np.ndarray] | None = None, **kwargs):
         super().__init__(**kwargs)
         if len(inputs) != len(labels):
             raise ValueError("need one label array per input array")
@@ -123,12 +130,18 @@ class CropSampler(keras.utils.PyDataset):
         self.n_inputs = len(inputs)
         if thin_wall is not None and (soft is not None or label_copies > 1):
             raise ValueError("thin_wall weights do not work with teacher scores or several outputs")
+        if distance is not None and (soft is not None or label_copies > 1):
+            raise ValueError("a distance target does not work with teacher scores or deep supervision")
+        if distance is not None and len(distance) != len(labels):
+            raise ValueError("need one distance array per label array")
         self.device = "/GPU:0" if tf.config.list_physical_devices("GPU") else "/CPU:0"
         # float16 inputs, uint8 labels and thin-structure tags (each distinct label
         # array once), float16 teacher scores
         n_label_arrays = len({id(a) for a in labels}) * (2 if thin_wall is not None else 1)
         stack_bytes = (sum(int(np.prod(np.shape(a))) * 2 for a in inputs)
                        + n_label_arrays * int(np.prod(np.shape(labels[0])))
+                       + (len({id(a) for a in labels}) * 2 * int(np.prod(np.shape(labels[0])))
+                          if distance is not None else 0)
                        + (int(np.prod(np.shape(soft))) * 2 if soft is not None else 0))
         self.data_device = resolve_data_device(data_device, stack_bytes, self.device)
         # All inputs stacked into one (inputs, n, n, n) tensor so a batch can mix
@@ -153,6 +166,15 @@ class CropSampler(keras.utils.PyDataset):
             self.y = tf.identity(tf.constant(np.stack([np.asarray(by_id[i], np.uint8)
                                                        for i in label_ids])))
             self.thin = None if tags is None else tf.identity(tf.constant(np.stack(tags)))
+            self.dist = None
+            if distance is not None:
+                first_of = {}
+                for a, d in zip(labels, distance):
+                    if np.shape(d) != np.shape(a):
+                        raise ValueError(f"distance {np.shape(d)} does not match labels {np.shape(a)}")
+                    first_of.setdefault(id(a), d)
+                self.dist = tf.identity(tf.constant(np.stack([np.asarray(first_of[i], np.float16)
+                                                              for i in label_ids])))
             self.soft = None
             if soft is not None:
                 if soft.shape[:3] != np.shape(labels[0]):
@@ -272,6 +294,8 @@ class CropSampler(keras.utils.PyDataset):
              if self.soft is not None else None)
         tw = (_gather_crops(self.thin, tf.gather(self.label_of, v), origins, self.offsets)
               if self.thin is not None else None)
+        dd = (_gather_crops(self.dist, tf.gather(self.label_of, v), origins, self.offsets)
+              if self.dist is not None else None)
         p = flips = None
         if self.rotate:
             if self.rotate == "z":           # permutations 0 and 5 leave axis 2 in place
@@ -280,9 +304,9 @@ class CropSampler(keras.utils.PyDataset):
             else:
                 p = tf.random.stateless_uniform([], keys[2], 0, 6, dtype=tf.int32)
             flips = tf.random.stateless_uniform([3], keys[3], 0, 2, dtype=tf.int32)
-        return v, origins, x, y, q, tw, p, flips
+        return v, origins, x, y, q, tw, dd, p, flips
 
-    def _finish(self, v, origins, x, y, q, tw, p, flips):
+    def _finish(self, v, origins, x, y, q, tw, dd, p, flips):
         """Line-of-sight channels, the turn, types and the batch's final form."""
         if self.los is not None:
             g = _line_of_sight(origins, self.offsets, self.los["cell"], self.los["box"],
@@ -298,6 +322,8 @@ class CropSampler(keras.utils.PyDataset):
                 q = _symmetry(q, p, flips)
             if tw is not None:
                 tw = _symmetry(tw, p, flips)
+            if dd is not None:
+                dd = _symmetry(dd, p, flips)
         x, y = tf.cast(x, tf.float32), tf.cast(y, tf.int32)
         if self.soft is not None:
             y = tf.concat([tf.cast(y, tf.float32)[..., None], tf.cast(q, tf.float32)], axis=-1)
@@ -306,9 +332,13 @@ class CropSampler(keras.utils.PyDataset):
         if self.spacings is not None:
             s = tf.reshape(tf.gather(self.spacing_of, v), [-1, 1, 1, 1, 1])
             x = {"density": x, "spacing": s}
+        if dd is not None:
+            y = (y, tf.cast(dd, tf.float32)[..., None])
         if tw is None:
             return x, y
         w = 1.0 + (self.thin_weight - 1.0) * tf.cast(tw, tf.float32)
+        if dd is not None:
+            w = (w, tf.ones_like(w))        # thin-wall weights on the class loss only
         return x, y, w
 
 

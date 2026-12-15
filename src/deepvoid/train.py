@@ -13,6 +13,8 @@ seeds are given), holding:
 - ``log.csv``: one row per epoch, rewritten in full each epoch
 - ``tensorboard/``: losses, scores and a validation slice per epoch
 - ``best.keras``: the model at the best validation score
+- ``best_distance.keras``: with ``training.loss.distance``, the distance output of
+  the same model (saved together with ``best.keras``)
 - ``last.keras``, ``ema.npz``, ``state.json``: what a resumed run needs
 - ``test_scores.json``: scores on the held-out test slab, written at the end
   (one entry per input scored)
@@ -37,15 +39,15 @@ import numpy as np
 
 from .callbacks import EMA, RunState, Validation, read_log
 from .catalog import Catalog
-from .config import (check_line_of_sight, check_unique_labels, input_label, load_config,
+from .config import (DISTANCE_SUFFIX, check_line_of_sight, check_unique_labels, input_label, load_config,
                      los_swap, n_los_channels, save_config)
 from .evaluate import (best_void_threshold, confusion_matrix, decide, scores,
                        void_reliability, void_threshold_curve)
 from .inputs import build as build_input
 from .inputs import align_line_of_sight, n_channels, shifted_labels, smoothing_edges
 from .geometry import distance_stats, face_distance_masks, line_of_sight_channels
-from .labels import CLASS_NAMES, IGNORE
-from .losses import (DeepSupervisionLoss, DistillLoss, build_loss, deep_supervision_weights,
+from .labels import CLASS_NAMES, IGNORE, VOID
+from .losses import (DeepSupervisionLoss, DistanceLoss, DistillLoss, build_loss, deep_supervision_weights,
                      label_accuracy, observed_accuracy)
 from .models import build_model, copy_weights, is_conditioned, load_model, main_output
 from .observe import los_to_z
@@ -120,6 +122,17 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
     # Views of a shifted box (observe.radial_view) are scored against shifted labels.
     y = shifted_labels(catalog, names, y)
     n_outputs = cfg["model"]["depth"] if cfg["model"]["deep_supervision"] else 1
+    distance, dist_cfg = None, tr["loss"].get("distance")
+    if dist_cfg:
+        # Signed distance to the void boundary, precomputed from these labels (notebook 33),
+        # shifted with them for shifted views.
+        if any(los_swap(cfg, catalog, n) is not None for n in names):
+            raise ValueError("training.loss.distance does not handle inputs turned onto z yet")
+        target = catalog.load(cfg["data"]["labels"] + DISTANCE_SUFFIX).data
+        if target.shape != labels.data.shape or not np.array_equal(target > 0, labels.data == VOID):
+            raise ValueError("the signed distance does not match the labels (its sign must be the void mask)")
+        distance = shifted_labels(catalog, names, [target] * len(names))
+        del target
     soft = None
     if tr["distill"]:
         if any(los_swap(cfg, catalog, n) is not None for n in names):
@@ -140,8 +153,8 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                                  rotate=tr["rotate"], seed=cfg["seed"], spacings=spacings,
                                  curriculum=tr["curriculum"], label_copies=n_outputs, soft=soft,
                                  line_of_sight=los, shifts=[_shift(catalog, n) for n in names],
-                                 data_device=tr["data_device"], thin_wall=thin_wall)
-        del soft
+                                 data_device=tr["data_device"], thin_wall=thin_wall, distance=distance)
+        del soft, distance
         if thin_wall is not None:
             (out / "thin_wall.json").write_text(json.dumps({
                 **tr["loss"]["thin_wall"], "cell_mpc": cell,
@@ -178,11 +191,19 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
         model = build_model(cfg["model"], in_channels=n_channels(cfg["data"]["smoothing"],
                                                                  cfg["data"]["line_of_sight"], survey,
                                                                  cfg["data"].get("extra_channels")),
-                            n_los=n_los_channels(cfg["data"]["line_of_sight"]))
+                            n_los=n_los_channels(cfg["data"]["line_of_sight"]),
+                            distance_head=bool(dist_cfg))
         if tr["init_from"]:
             _init_from(model, tr["init_from"], cfg["output"])
         optimizer = _optimizer(tr)
-    if n_outputs == 1:
+    if dist_cfg:
+        # Class loss plus the distance loss on the second output (thin-wall weights, if
+        # any, act on the class loss only: pipeline.CropSampler).
+        model.compile(optimizer=optimizer,
+                      loss=[loss, DistanceLoss(dist_cfg["scale_mpc"], dist_cfg["delta"])],
+                      loss_weights=[1.0, float(dist_cfg["weight"])],
+                      metrics=[["sparse_categorical_accuracy"], []], jit_compile=tr["xla"])
+    elif n_outputs == 1:
         # With distillation the targets also carry the teacher's scores, so the
         # accuracy reads the label from channel 0 (same name in the logs).
         accuracy = (keras.metrics.MeanMetricWrapper(label_accuracy,
@@ -222,7 +243,10 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
         RunState(out, train_data, monitor=tr["early_stopping"]["monitor"], patience=patience,
                  min_delta=tr["early_stopping"]["min_delta"],
                  ema=ema, tb_local=tb_local, state=state, rows=read_log(out / "log.csv"),
-                 best_model=predictor),
+                 best_model=predictor,
+                 also_best=({"best_distance.keras": keras.Model(model.input, model.outputs[1],
+                                                                 name="distance")}
+                            if dist_cfg else None)),
     ]
     if first_epoch < tr["epochs"] and state.get("wait", 0) < patience:
         # Batches by global step (pipeline.CropSampler.batches); Keras prefetches them.

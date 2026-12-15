@@ -189,6 +189,17 @@ training:
     #   thin_wall: {thickness_mpc: 2.4, weight: 3.0, classes: [wall, filament]}
     # thickness_mpc has no default; weight and classes default as shown.
     thin_wall: null
+    # A second output predicting the signed distance to the void boundary
+    # (voids.signed_distance: + in voids, - elsewhere, h^-1 Mpc), trained with
+    # `weight` times a Huber loss on the distance divided by `scale_mpc`, switching
+    # from quadratic to linear at `delta` (losses.DistanceLoss). The target is the
+    # catalog entry <data.labels>/signed-distance (notebook 33 section 6).
+    # Thin-wall weights act on the class loss only. Validation and the saved
+    # best.keras stay on the class output; best_distance.keras holds the distance
+    # output. null (the default) or e.g.
+    #   distance: {weight: 0.3, scale_mpc: 2.4, delta: 1.0}
+    # weight has no default; scale_mpc and delta default as shown.
+    distance: null
 
   early_stopping:
     # The validation score that picks the saved model:

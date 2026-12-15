@@ -60,7 +60,7 @@ def _strip_context(x, axes, length: int, name: str):
 def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
            in_channels: int = 1, batch_norm: bool = True, bn_momentum: float = 0.99,
            dropout: float = 0.0, conditioning: dict | None = None,
-           deep_supervision: bool = False, strip_pool: dict | None = None,
+           deep_supervision: bool = False, strip_pool: dict | None = None, distance_head: bool = False,
            los_conditioning: dict | None = None, n_los: int = 4,
            name: str = "unet3d") -> keras.Model:
     """Build a 3D U-Net.
@@ -77,6 +77,11 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
     h^-1 Mpc, and every convolution is followed by a FiLM layer (see
     ``film.py``). Inputs are then passed as a dict with keys ``density``
     and ``spacing``.
+
+    With ``distance_head``, the model has a second output, ``distance``: a
+    linear 1x1x1 convolution on the same last decoder features as the class
+    logits, predicting the signed distance to the void boundary divided by a
+    fixed length (``losses.DistanceLoss``). Not with deep supervision.
 
     With ``deep_supervision``, the model has one extra output per level
     below full resolution: after each decoder block at 1/2, 1/4, ... and
@@ -152,6 +157,12 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
 
     logits = layers.Conv3D(n_classes, 1, name="logits")(x)
     probs = layers.Activation("softmax", dtype="float32", name="probs")(logits)
+    if distance_head:
+        if deep_supervision:
+            raise ValueError("distance_head does not work with deep_supervision")
+        d = layers.Conv3D(1, 1, name="distance_conv")(x)
+        dist = layers.Activation("linear", dtype="float32", name="distance")(d)
+        return keras.Model(model_inputs, [probs, dist], name=name)
     if not deep_supervision:
         return keras.Model(model_inputs, probs, name=name)
     heads = []

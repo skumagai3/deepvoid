@@ -84,6 +84,15 @@ class Run:
         from .models import load_model
         return load_model(self.path / "best.keras")
 
+    @cached_property
+    def distance_model(self):
+        """The distance output of the best model (runs with ``training.loss.distance``)."""
+        from .models import load_model
+        path = self.path / "best_distance.keras"
+        if not path.exists():
+            raise FileNotFoundError(f"{self.name} has no distance output (best_distance.keras)")
+        return load_model(path)
+
     def input(self, name: str | None = None) -> np.ndarray:
         """A catalog field normalized the way this run saw its inputs: (n, n, n, channels)."""
         name = name or self.config["data"]["inputs"][0]
@@ -99,8 +108,12 @@ class Run:
         """The T-web mask the run was trained on."""
         return self.catalog.load(self.config["data"]["labels"]).data
 
-    def predict(self, name: str | None = None, **evaluate) -> np.ndarray:
+    def predict(self, name: str | None = None, output: str = "classes", **evaluate) -> np.ndarray:
         """Class scores (n, n, n, 4) for a whole box, as in evaluation.
+
+        ``output="distance"``: instead, the predicted signed distance to the void
+        boundary, (n, n, n), in h^-1 Mpc (the output times ``scale_mpc``), for a
+        run trained with ``training.loss.distance``.
 
         ``evaluate`` overrides the run's evaluate settings (crop, margin,
         batch_size, tta, out_dtype). Line-of-sight channels, if the run has
@@ -115,7 +128,9 @@ class Run:
         los = norms.get("#line_of_sight")
         los = los if los is not None and los.get("channels", True) else None
         name = name or self.config["data"]["inputs"][0]
-        model = self.model
+        if output not in ("classes", "distance"):
+            raise ValueError(f"output must be 'classes' or 'distance', not {output!r}")
+        model = self.model if output == "classes" else self.distance_model
         if is_conditioned(model):
             spacing = float(self.catalog.info(name)["spacing"])
 
@@ -124,10 +139,14 @@ class Run:
                 return model.predict_on_batch({"density": b, "spacing": s})
         else:
             fn = model.predict_on_batch
-        return predict_volume(fn, self.input(name), crop=ev["crop"], margin=ev["margin"],
-                              batch_size=ev["batch_size"], tta=ev["tta"], out_dtype=out_dtype,
-                              extra_channels=_extra_channels(los),
-                              periodic=smoothing_edges(self.catalog.info(name)) == "wrap")
+        out = predict_volume(fn, self.input(name), crop=ev["crop"], margin=ev["margin"],
+                             batch_size=ev["batch_size"], tta=ev["tta"], out_dtype=out_dtype,
+                             n_classes=4 if output == "classes" else 1,
+                             extra_channels=_extra_channels(los),
+                             periodic=smoothing_edges(self.catalog.info(name)) == "wrap")
+        if output == "distance":
+            out = out[..., 0] * np.asarray(self.config["training"]["loss"]["distance"]["scale_mpc"], out.dtype)
+        return out
 
 
 def find_runs(root: str | Path, catalog: Catalog | None = None) -> list[Run]:

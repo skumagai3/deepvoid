@@ -85,7 +85,10 @@ DEFAULTS: dict[str, Any] = {
         # thin_wall: null, or {thickness_mpc, weight, classes}: thin walls and filaments
         # weighted more in the loss (see thin.py and check_thin_wall).
         "loss": {"name": "scce", "class_weights": None, "dice_weight": 1.0, "void_weight": 0.0,
-                 "thin_wall": None},
+                 "thin_wall": None,
+                 # distance: null, or {weight, scale_mpc, delta}: a second output predicting the
+                 # signed distance to the void boundary (see check_distance).
+                 "distance": None},
         "early_stopping": {"monitor": "val_void_mcc", "patience": 15, "min_delta": 0.002},
         "mixed_precision": True,
         "xla": True,
@@ -138,11 +141,45 @@ def load_config(source: str | Path | dict) -> dict[str, Any]:
     check_survey(cfg)
     check_extra_channels(cfg)
     check_thin_wall(cfg)
+    check_distance(cfg)
     return cfg
 
 
 THIN_WALL_DEFAULTS = {"weight": 3.0, "classes": ["wall", "filament"]}
+DISTANCE_DEFAULTS = {"scale_mpc": 2.4, "delta": 1.0}
+DISTANCE_SUFFIX = "/signed-distance"     # catalog name of the target: data.labels + this
 
+
+def check_distance(cfg: dict) -> None:
+    """Validate ``training.loss.distance`` and fill in its defaults.
+
+    None, or {weight: a, scale_mpc: L, delta: d}: the model gets a second output
+    trained with ``a`` times a Huber loss (switch at ``d``) on the signed distance
+    to the void boundary divided by L (``losses.DistanceLoss``). The target is the
+    catalog entry ``data.labels`` + ``DISTANCE_SUFFIX`` (notebook 33). ``weight``
+    has no default.
+    """
+    ds = cfg["training"]["loss"].get("distance")
+    if ds is None:
+        return
+    known = {"weight", "scale_mpc", "delta"}
+    if not isinstance(ds, dict) or set(ds) - known:
+        raise ValueError("training.loss.distance must be null or {weight: a, scale_mpc: L, delta: d}")
+    for key, value in DISTANCE_DEFAULTS.items():
+        ds.setdefault(key, value)
+    for key in ("weight", "scale_mpc", "delta"):
+        v = ds.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not v > 0:
+            raise ValueError(f"training.loss.distance.{key} must be a positive number"
+                             + ("; it has no default" if key == "weight" else ""))
+    if cfg["model"].get("arch", "unet") != "unet":
+        raise ValueError("training.loss.distance needs model.arch 'unet'")
+    for flag, what in ((cfg["model"]["deep_supervision"], "model.deep_supervision"),
+                       (cfg["training"]["distill"], "training.distill"),
+                       (cfg["data"].get("survey"), "data.survey"),
+                       (cfg["data"].get("subcubes"), "data.subcubes")):
+        if flag:
+            raise ValueError(f"training.loss.distance does not work with {what} yet")
 
 def check_thin_wall(cfg: dict) -> None:
     """Validate ``training.loss.thin_wall`` and fill in its defaults.
