@@ -88,7 +88,10 @@ DEFAULTS: dict[str, Any] = {
                  "thin_wall": None,
                  # distance: null, or {weight, scale_mpc, delta}: a second output predicting the
                  # signed distance to the void boundary (see check_distance).
-                 "distance": None},
+                 "distance": None,
+                 # cldice: null, or {weight, iterations}: a clDice term on the not-void mask
+                 # (losses.ClDiceSCCE, check_cldice).
+                 "cldice": None},
         "early_stopping": {"monitor": "val_void_mcc", "patience": 15, "min_delta": 0.002},
         "mixed_precision": True,
         "xla": True,
@@ -142,12 +145,44 @@ def load_config(source: str | Path | dict) -> dict[str, Any]:
     check_extra_channels(cfg)
     check_thin_wall(cfg)
     check_distance(cfg)
+    check_cldice(cfg)
     return cfg
 
 
 THIN_WALL_DEFAULTS = {"weight": 3.0, "classes": ["wall", "filament"]}
 DISTANCE_DEFAULTS = {"scale_mpc": 2.4, "delta": 1.0}
 DISTANCE_SUFFIX = "/signed-distance"     # catalog name of the target: data.labels + this
+CLDICE_DEFAULTS = {"iterations": 5}
+
+
+def check_cldice(cfg: dict) -> None:
+    """Validate ``training.loss.cldice`` and fill in its defaults.
+
+    None, or {weight: a, iterations: k}: the loss gets ``a`` times the clDice loss
+    (Shit et al. 2021) between the predicted not-void mask (1 minus the void score)
+    and the true one, with soft skeletons from ``k`` erosions (``losses.ClDiceSCCE``).
+    ``weight`` has no default. Builds on ``training.loss.name: scce``.
+    """
+    cl = cfg["training"]["loss"].get("cldice")
+    if cl is None:
+        return
+    known = {"weight", "iterations"}
+    if not isinstance(cl, dict) or set(cl) - known:
+        raise ValueError("training.loss.cldice must be null or {weight: a, iterations: k}")
+    for key, value in CLDICE_DEFAULTS.items():
+        cl.setdefault(key, value)
+    w = cl.get("weight")
+    if isinstance(w, bool) or not isinstance(w, (int, float)) or not w > 0:
+        raise ValueError("training.loss.cldice.weight must be a positive number; it has no default")
+    k = cl["iterations"]
+    if isinstance(k, bool) or not isinstance(k, int) or k < 1:
+        raise ValueError("training.loss.cldice.iterations must be a whole number of at least 1")
+    if cfg["training"]["loss"]["name"] != "scce":
+        raise ValueError("training.loss.cldice builds on training.loss.name 'scce'")
+    for flag, what in ((cfg["model"]["deep_supervision"], "model.deep_supervision"),
+                       (cfg["training"]["distill"], "training.distill")):
+        if flag:
+            raise ValueError(f"training.loss.cldice does not work with {what}")
 
 
 def check_distance(cfg: dict) -> None:

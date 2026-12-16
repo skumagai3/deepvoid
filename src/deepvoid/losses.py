@@ -9,6 +9,11 @@ models reload without extra bookkeeping.
   label, -[1(void) log s_v + (1 - 1(void)) log(1 - s_v)]. That term trains
   the void score directly for the two-class decision voids are judged on.
 - :class:`DiceSCCE`: the same, plus a soft Dice term.
+- :class:`ClDiceSCCE`: the same cross-entropy plus a clDice term (Shit et al.
+  2021, CVPR, "clDice - a Novel Topology-Preserving Loss Function for Tubular
+  Structure Segmentation") on the not-void mask: it compares soft skeletons
+  of the predicted and true structure (wall, filament, halo), so a gap in a
+  predicted wall, which lets two voids join, costs more than its few voxels.
 - :class:`DeepSupervisionLoss`: cross-entropy for an extra output at a
   coarser resolution, against the class fractions in each block of the
   full-resolution labels (see ``models.unet``).
@@ -107,6 +112,74 @@ class DiceSCCE(WeightedSCCE):
     def get_config(self):
         return {**super().get_config(), "dice_weight": self.dice_weight,
                 "n_classes": self.n_classes}
+
+
+def _soft_erode(x):
+    """Soft erosion of a (batch, n, n, n, 1) field in [0, 1]: the minimum of three 1D min-pools
+    (Shit et al. 2021, their soft-skeleton code), so a one-voxel sheet is removed in one step."""
+    p = [-ops.max_pool(-x, pool_size=k, strides=1, padding="same") for k in ((3, 1, 1), (1, 3, 1), (1, 1, 3))]
+    return ops.minimum(ops.minimum(p[0], p[1]), p[2])
+
+
+def _soft_dilate(x):
+    return ops.max_pool(x, pool_size=(3, 3, 3), strides=1, padding="same")
+
+
+def soft_skeleton(x, iterations: int):
+    """Soft morphological skeleton of a (batch, n, n, n, 1) field in [0, 1] (Shit et al. 2021,
+    Algorithm 1): what each of ``iterations`` erosions removes that an opening would not.
+    Structure thicker than about 2 x ``iterations`` voxels keeps an unskeletonized core."""
+    skel = ops.relu(x - _soft_dilate(_soft_erode(x)))
+    for _ in range(iterations):
+        x = _soft_erode(x)
+        delta = ops.relu(x - _soft_dilate(_soft_erode(x)))
+        skel = skel + ops.relu(delta - skel * delta)
+    return skel
+
+
+def cldice(true_mask, pred_mask, iterations: int, valid=None, smooth: float = 1.0):
+    """1 - clDice of two (batch, n, n, n) masks in [0, 1], pooled over the batch.
+
+    Topology precision: share of the predicted skeleton inside the true mask; topology
+    sensitivity: share of the true skeleton inside the predicted mask; clDice is their
+    harmonic mean. ``valid`` (1 where scored) leaves voxels out of both.
+    """
+    t, p = true_mask[..., None], pred_mask[..., None]
+    if valid is not None:
+        t, p = t * valid[..., None], p * valid[..., None]
+    s_t, s_p = soft_skeleton(t, iterations), soft_skeleton(p, iterations)
+    tprec = (ops.sum(s_p * t) + smooth) / (ops.sum(s_p) + smooth)
+    tsens = (ops.sum(s_t * p) + smooth) / (ops.sum(s_t) + smooth)
+    return 1.0 - 2.0 * tprec * tsens / (tprec + tsens)
+
+
+@keras.saving.register_keras_serializable(package="deepvoid")
+class ClDiceSCCE(WeightedSCCE):
+    """Weighted cross-entropy plus ``cldice_weight`` times the clDice loss on the not-void mask.
+
+    The predicted mask is 1 minus the void score, the true one 1 where the label is not void.
+    Like the Dice term of :class:`DiceSCCE`, the clDice term is one number for the batch, added
+    to every voxel's loss; with sample weights (thin-wall weighting) Keras then scales it by the
+    batch's mean sample weight.
+    """
+
+    def __init__(self, class_weights=None, cldice_weight=0.3, iterations=5, void_weight=0.0,
+                 ignore_label=None, name="cldice_scce", **kwargs):
+        super().__init__(class_weights=class_weights, void_weight=void_weight,
+                         ignore_label=ignore_label, name=name, **kwargs)
+        self.cldice_weight = float(cldice_weight)
+        self.iterations = int(iterations)
+
+    def call(self, y_true, y_pred):
+        ce = super().call(y_true, y_pred)
+        labels, valid, _ = self._valid(y_true)
+        structure_true = ops.cast(ops.not_equal(labels, 0), "float32")
+        structure_pred = 1.0 - ops.cast(y_pred, "float32")[..., 0]
+        return ce + self.cldice_weight * cldice(structure_true, structure_pred, self.iterations, valid)
+
+    def get_config(self):
+        return {**super().get_config(), "cldice_weight": self.cldice_weight,
+                "iterations": self.iterations}
 
 
 @keras.saving.register_keras_serializable(package="deepvoid")
@@ -237,6 +310,12 @@ def observed_accuracy(y_true, y_pred):
 def build_loss(cfg: dict, class_weights, ignore_label=None):
     name = cfg["name"]
     void_weight = cfg.get("void_weight", 0.0)
+    cl = cfg.get("cldice")
+    if cl:
+        if name != "scce":
+            raise ValueError("training.loss.cldice builds on the 'scce' loss")
+        return ClDiceSCCE(class_weights, cldice_weight=cl["weight"], iterations=cl["iterations"],
+                          void_weight=void_weight, ignore_label=ignore_label)
     if name == "scce":
         return WeightedSCCE(class_weights, void_weight=void_weight, ignore_label=ignore_label)
     if name == "dice_scce":

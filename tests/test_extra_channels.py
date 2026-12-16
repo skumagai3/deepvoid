@@ -212,8 +212,9 @@ def test_tiny_run_with_extra_channels(tmp_path, extra):
     assert set(scores) == set(cfg["data"]["inputs"])
     r = Run(out)
     x = r.input("light/L3/rad")
-    assert x.shape[-1] == n_channels(cfg["data"]["smoothing"], extra=extra) + 3   # + line of sight
-    assert x.shape[-1] - 5 == sum(2 if k in ("counts", "red") else 1 for k in extra)
+    # with los_conditioning the line of sight reaches the model as a separate input, not as channels
+    assert x.shape[-1] == n_channels(cfg["data"]["smoothing"], extra=extra)
+    assert x.shape[-1] - 2 == sum(2 if k in ("counts", "red") else 1 for k in extra)
     probs = r.predict("light/L3/rad", out_dtype=np.float16)
     assert probs.shape == (n, n, n, 4) and probs.dtype == np.float16
     assert np.allclose(probs.astype(np.float32).sum(-1), 1, atol=1e-2)

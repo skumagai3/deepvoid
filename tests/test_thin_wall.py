@@ -168,7 +168,7 @@ def test_tiny_run_with_thin_wall(tmp_path):
                          "d": {"file": "d.npz", "sim": "toy", "spacing": 3.0}}}
     (tmp_path / "catalog.yaml").write_text(yaml.safe_dump(spec))
     cfg = {"name": "toy_thin", "output": str(tmp_path / "runs"), "catalog": str(tmp_path / "catalog.yaml"),
-           "data": {"inputs": ["d"], "labels": "m"},
+           "data": {"inputs": ["d"], "labels": "m", "split": {"fractions": [0.5, 0.25, 0.25], "buffer": 0}},
            "model": {"depth": 2, "base_filters": 4},
            "training": {"crop": 8, "val_crop": 8, "batch_size": 2, "steps_per_epoch": 2,
                         "val_batches": 1, "epochs": 1, "mixed_precision": False, "xla": False,

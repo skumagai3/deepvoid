@@ -236,7 +236,7 @@ mean score, the fraction labelled void, and the expected calibration error.
 The test figure shows the argmax prediction, the test-slab void curve and
 this reliability curve.
 
-## Thin-wall weighting, void-vs-rest loss and deep supervision
+## Thin-wall weighting, clDice, void-vs-rest loss and deep supervision
 
 Thin-wall weighting: With `training.loss.thin_wall: {thickness_mpc: T, weight: w}`,
 wall and filament voxels (or the classes in `classes`) that belong to thin
@@ -275,6 +275,22 @@ only. Validation, early stopping and `best.keras` stay on the class output;
 `runs.Run.predict(output="distance")` predicts it in h⁻¹ Mpc. Each epoch the validation crops also log `val_distance_mae` (mean absolute error, h⁻¹ Mpc), `val_distance_mae_boundary` (within L of the true boundary) and `val_distance_sign` (share of voxels whose predicted sign matches the true void mask), and `val_distance_mae_<input>` per input; they are logged only, not used for model selection. Not available with
 deep supervision, distillation, survey masks, subcubes, UNETR or inputs whose line
 of sight is turned onto z.
+
+clDice term: With `training.loss.cldice: {weight: a, iterations: k}`, the loss
+gains $a\,(1 - \mathrm{clDice})$ (Shit et al. 2021, CVPR; `losses.ClDiceSCCE`) on
+the not-void mask: the predicted mask is $1 - s_v$, the true one 1 wherever the
+label is wall, filament or halo. Soft skeletons of both are built from $k$ soft
+erosions (min-pools along each axis) and openings (3×3×3 max-pools); topology
+precision is the share of the predicted skeleton inside the true mask, topology
+sensitivity the share of the true skeleton inside the predicted mask, and clDice
+their harmonic mean, pooled over the batch. A skeleton counts a one-cell wall as
+much as the mid-plane of a thick slab, so a wall missed where it separates two
+voids costs far more than its share of voxels. Structure thicker than about
+$2k$ cells keeps a core in its skeleton. The term is one number per batch added
+to every voxel's cross-entropy, like the Dice term of `dice_scce`; with
+thin-wall weighting on, Keras scales it by the batch's mean sample weight
+(slightly above 1). Builds on `name: scce`; not available with distillation
+or deep supervision.
 
 Void-vs-rest loss: With `training.loss.void_weight: w`, every voxel's
 loss gains $w$ times the binary cross-entropy of its void score $s_v$ against

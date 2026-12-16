@@ -200,6 +200,15 @@ training:
     #   distance: {weight: 0.3, scale_mpc: 2.4, delta: 1.0}
     # weight has no default; scale_mpc and delta default as shown.
     distance: null
+    # A clDice term (Shit et al. 2021) on the not-void mask: soft skeletons of the
+    # predicted (1 - void score) and true structure are compared, so gaps in thin
+    # walls between voids cost more than their voxel count. `weight` times
+    # (1 - clDice) is added to the cross-entropy; `iterations` erosions build the
+    # skeletons (structure thicker than about 2 x iterations cells keeps a core).
+    # Builds on name: scce. null (the default) or e.g.
+    #   cldice: {weight: 0.3, iterations: 5}
+    # weight has no default; iterations defaults as shown.
+    cldice: null
 
   early_stopping:
     # The validation score that picks the saved model:
