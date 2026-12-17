@@ -6,7 +6,7 @@
 #   extra    color (luminosity-weighted 0.1(g - r), sigma = 0.5 lambda) and wide (the luminosity
 #            smoothed with sigma = lambda); at 256^3 together +0.009 / +0.009 / +0.010 / +0.007 MCC
 #            over lum-light alone;
-#   loss     no class weights (Sam, 2026-12-12); thin-wall weighting on walls only, weight 3 for wall
+#   loss     no class weights (decided 2026-12-12); thin-wall weighting on walls only, weight 3 for wall
 #            voxels in a run of non-void voxels at most 2.4 h^-1 Mpc long along some axis (6 cells at
 #            512^3); at 256^3 +0.005 / +0.004 / +0.002 / +0.001 MCC, wall F1 about +0.02, void F1
 #            about -0.008.
