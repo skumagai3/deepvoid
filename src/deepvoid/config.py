@@ -89,6 +89,9 @@ DEFAULTS: dict[str, Any] = {
                  # distance: null, or {weight, scale_mpc, delta}: a second output predicting the
                  # signed distance to the void boundary (see check_distance).
                  "distance": None,
+                 # instances: null, or {head: flow | offset, weight, ...}: outputs that split
+                 # the void into voids (instances.py, check_instances).
+                 "instances": None,
                  # cldice: null, or {weight, iterations}: a clDice term on the not-void mask
                  # (losses.ClDiceSCCE, check_cldice).
                  "cldice": None},
@@ -145,6 +148,7 @@ def load_config(source: str | Path | dict) -> dict[str, Any]:
     check_extra_channels(cfg)
     check_thin_wall(cfg)
     check_distance(cfg)
+    check_instances(cfg)
     check_cldice(cfg)
     return cfg
 
@@ -153,6 +157,79 @@ THIN_WALL_DEFAULTS = {"weight": 3.0, "classes": ["wall", "filament"]}
 DISTANCE_DEFAULTS = {"scale_mpc": 2.4, "delta": 1.0}
 DISTANCE_SUFFIX = "/signed-distance"     # catalog name of the target: data.labels + this
 CLDICE_DEFAULTS = {"iterations": 5}
+INSTANCE_DEFAULTS = {"head": "flow", "min_radius_mpc": 3.0, "smooth_cells": 1.0, "sigma_mpc": 2.0,
+                     "scale_mpc": 5.0, "freeze_backbone": False}
+
+
+def check_instances(cfg: dict) -> None:
+    """Validate ``training.loss.instances`` and fill in its defaults.
+
+    None, or a dict: the model gets outputs that tell which void each void
+    voxel belongs to (``models.unet``, ``instance_heads``; ``instances.py``).
+    The targets are made from the void class of ``data.labels`` when training
+    starts, for the cores (connected void regions) with R_eff >=
+    ``min_radius_mpc`` h^-1 Mpc. Two kinds, by ``head``:
+
+    - ``"flow"`` (default): one output, the unit vector along the gradient of
+      the distance to structure (smoothed by ``smooth_cells`` cells), trained
+      with ``weight`` times its L1 error over core voxels
+      (``instances.flow_targets``, ``losses.OffsetLoss`` with scale 1).
+    - ``"offset"``: a center heatmap (Gaussians of width ``sigma_mpc`` at each
+      core's deepest voxel) trained with ``center_weight`` times its MSE, and
+      the offset to the center divided by ``scale_mpc``, trained with
+      ``weight`` times its L1 error (``instances.instance_targets``).
+      ``center_weight`` may be 0 (centers from the offsets alone).
+
+    ``weight`` (and ``center_weight`` for offsets) have no default. With
+    ``freeze_backbone``, only the new heads train, on a model copied from
+    ``training.init_from``, so the class output stays that model's; the class
+    scores then do not change, so ``training.early_stopping.monitor`` must be
+    ``val_flow_error`` (flow) or ``val_offset_epe`` (offset).
+    """
+    ins = cfg["training"]["loss"].get("instances")
+    if ins is None:
+        return
+    known = {"weight", "center_weight", *INSTANCE_DEFAULTS}
+    if not isinstance(ins, dict) or set(ins) - known:
+        raise ValueError(f"training.loss.instances must be null or a dict with keys {sorted(known)}")
+    for key, value in INSTANCE_DEFAULTS.items():
+        ins.setdefault(key, value)
+    if ins["head"] not in ("flow", "offset"):
+        raise ValueError("training.loss.instances.head must be 'flow' or 'offset'")
+
+    def number(key, positive):
+        v = ins.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not (v > 0 if positive else v >= 0):
+            raise ValueError(f"training.loss.instances.{key} must be a "
+                             + ("positive number" if positive else "number >= 0")
+                             + ("; it has no default" if key in ("weight", "center_weight") else ""))
+
+    number("weight", True)
+    if ins["head"] == "offset":
+        number("center_weight", False)
+    elif "center_weight" in ins:
+        raise ValueError("training.loss.instances.center_weight is for head 'offset' only")
+    for key in ("min_radius_mpc", "sigma_mpc", "scale_mpc"):
+        number(key, True)
+    number("smooth_cells", False)
+    if not isinstance(ins["freeze_backbone"], bool):
+        raise ValueError("training.loss.instances.freeze_backbone must be true or false")
+    if ins["freeze_backbone"]:
+        monitor = "val_flow_error" if ins["head"] == "flow" else "val_offset_epe"
+        if not cfg["training"]["init_from"]:
+            raise ValueError("training.loss.instances.freeze_backbone needs training.init_from")
+        if cfg["training"]["early_stopping"]["monitor"] != monitor:
+            raise ValueError("with training.loss.instances.freeze_backbone the class scores do not "
+                             f"change: set training.early_stopping.monitor to {monitor}")
+    if cfg["model"].get("arch", "unet") != "unet":
+        raise ValueError("training.loss.instances needs model.arch 'unet'")
+    for flag, what in ((cfg["model"]["deep_supervision"], "model.deep_supervision"),
+                       (cfg["training"]["loss"].get("distance"), "training.loss.distance"),
+                       (cfg["training"]["distill"], "training.distill"),
+                       (cfg["data"].get("survey"), "data.survey"),
+                       (cfg["data"].get("subcubes"), "data.subcubes")):
+        if flag:
+            raise ValueError(f"training.loss.instances does not work with {what}")
 
 
 def check_cldice(cfg: dict) -> None:

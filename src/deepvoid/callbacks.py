@@ -112,26 +112,68 @@ class Validation(keras.callbacks.Callback):
     ``val_distance_mae_boundary`` (the same within ``distance_scale`` of the true boundary) and
     ``val_distance_sign`` (share of voxels whose predicted sign matches the true void mask), pooled
     over all inputs, and with more than one input ``val_distance_mae_<label>`` for each.
+
+    With ``instance_head`` set (``training.loss.instances``): for ``"flow"`` the batches are
+    (x, y, o) with o the true flow (unit vectors) and mask, and the logs also get ``val_flow_error``
+    (mean length of predicted minus true flow over the voxels with a target) and
+    ``val_flow_cosine`` (mean cosine of the angle between them), pooled over all inputs, and with
+    more than one input ``val_flow_error_<label>`` for each. For ``"offset"`` the batches are
+    (x, y, c, o) with c the true heatmap and o the true offsets (h^-1 Mpc) and mask, and the logs
+    get ``val_offset_epe`` (end-point error: mean length of predicted minus true offset over the
+    voxels with a target, h^-1 Mpc, the output times ``instance_scale``) and ``val_center_mse``
+    (mean squared error of the heatmap over all voxels), and ``val_offset_epe_<label>``.
     """
 
     def __init__(self, batches: dict[str, list], log_dir: Path, ema: EMA | None = None,
-                 predictor=None, distance_scale: float | None = None):
+                 predictor=None, distance_scale: float | None = None,
+                 instance_scale: float | None = None, instance_head: str | None = None):
         super().__init__()
         self.batches, self.ema, self.predictor = batches, ema, predictor
         self.distance_scale = distance_scale
+        self.instance_scale = instance_scale
+        self.instance_head = instance_head
         self.writer = tf.summary.create_file_writer(str(log_dir / "validation"))
 
     def on_epoch_end(self, epoch, logs=None):
         total, nll, count, first, per_input = 0, 0.0, 0, None, {}
         dist = {"abs": 0.0, "n": 0, "abs_b": 0.0, "n_b": 0, "sign": 0}
         dist_in = {}
+        inst = {"epe": 0.0, "n": 0, "c_se": 0.0, "c_n": 0, "cos": 0.0}
+        inst_in = {}
         with self.ema.swapped() if self.ema else contextlib.nullcontext():
             for label, batches in self.batches.items():
                 cm = 0
                 d_abs, d_n = 0.0, 0
+                e_sum, e_n = 0.0, 0
                 for batch in batches:
                     x, y = batch[0], np.asarray(batch[1])
-                    if self.distance_scale is not None:
+                    if self.instance_head == "flow":
+                        # both outputs: class scores, flow
+                        p, op = self.model.predict_on_batch(x)
+                        p = np.asarray(p, dtype=np.float32)
+                        ot = np.asarray(batch[2], dtype=np.float32)
+                        m = ot[..., 3] > 0
+                        op = np.asarray(op, dtype=np.float32)[m]
+                        tv = ot[..., :3][m]
+                        err = np.sqrt(((op - tv) ** 2).sum(-1))
+                        cos = (op * tv).sum(-1) / np.maximum(np.sqrt((op ** 2).sum(-1)), 1e-12)
+                        inst["epe"] += float(err.sum()); inst["n"] += err.size
+                        inst["cos"] += float(cos.sum())
+                        e_sum += float(err.sum()); e_n += err.size
+                    elif self.instance_head == "offset":
+                        # all three outputs: class scores, heatmap, offset / scale
+                        p, cp, op = self.model.predict_on_batch(x)
+                        p = np.asarray(p, dtype=np.float32)
+                        ct = np.asarray(batch[2], dtype=np.float32)
+                        ot = np.asarray(batch[3], dtype=np.float32)
+                        m = ot[..., 3] > 0
+                        op = np.asarray(op, dtype=np.float32) * self.instance_scale
+                        err = np.sqrt(((op - ot[..., :3]) ** 2).sum(-1))[m]
+                        inst["epe"] += float(err.sum()); inst["n"] += err.size
+                        e_sum += float(err.sum()); e_n += err.size
+                        inst["c_se"] += float(((np.asarray(cp, np.float32)[..., 0] - ct) ** 2).sum())
+                        inst["c_n"] += ct.size
+                    elif self.distance_scale is not None:
                         # both outputs of the full model: class scores, distance / scale
                         p, dp = self.model.predict_on_batch(x)
                         p = np.asarray(p, dtype=np.float32)
@@ -158,6 +200,8 @@ class Validation(keras.callbacks.Callback):
                 per_input[label] = scores(cm)
                 if d_n:
                     dist_in[label] = d_abs / d_n
+                if e_n:
+                    inst_in[label] = e_sum / e_n
                 total = total + cm
         s = scores(total)
         if logs is not None:
@@ -173,6 +217,16 @@ class Validation(keras.callbacks.Callback):
                             val_distance_sign=dist["sign"] / dist["n"])
                 if len(dist_in) > 1:
                     logs.update({f"val_distance_mae_{k}": v for k, v in dist_in.items()})
+            if self.instance_head == "flow":
+                logs.update(val_flow_error=inst["epe"] / max(inst["n"], 1),
+                            val_flow_cosine=inst["cos"] / max(inst["n"], 1))
+                if len(inst_in) > 1:
+                    logs.update({f"val_flow_error_{k}": v for k, v in inst_in.items()})
+            elif self.instance_head == "offset":
+                logs.update(val_offset_epe=inst["epe"] / max(inst["n"], 1),
+                            val_center_mse=inst["c_se"] / max(inst["c_n"], 1))
+                if len(inst_in) > 1:
+                    logs.update({f"val_offset_epe_{k}": v for k, v in inst_in.items()})
         k = first[0].shape[0] // 2
         image = np.concatenate([_colors(first[0][k]), _colors(first[1][k])], axis=0)
         with self.writer.as_default():
@@ -206,7 +260,10 @@ class RunState(keras.callbacks.Callback):
         self.out, self.sampler, self.ema = out, sampler, ema
         self.best_model, self.also_best = best_model, also_best or {}
         self.monitor, self.tb_local = monitor, tb_local
-        self.stopper = Stopper("min" if "loss" in monitor else "max", patience, min_delta, state)
+        # lower is better for losses and for the offset and flow errors
+        self.stopper = Stopper("min" if "loss" in monitor
+                               or monitor.startswith(("val_offset_epe", "val_flow_error")) else "max",
+                               patience, min_delta, state)
         self.rows = rows or []
 
     def on_epoch_begin(self, epoch, logs=None):

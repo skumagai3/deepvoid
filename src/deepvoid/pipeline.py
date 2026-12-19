@@ -100,6 +100,23 @@ class CropSampler(keras.utils.PyDataset):
         ``(y, d)`` with d float32 (batch, c, c, c, 1), and with ``thin_wall``
         the weights a pair ``(w, 1)``: the thin-wall weights act on the class
         loss only. Not with ``soft`` or ``label_copies`` > 1.
+    instances:
+        For a model with center and offset outputs: one packed target array
+        per label array (``instances.target_stack``: (n, n, n, 5) with the
+        center heatmap, the offset to the core's center along x, y, z in
+        h^-1 Mpc, and the mask of voxels with an offset target; same order as
+        ``labels``), cut and turned with the labels. Under a rotation or flip
+        the offset components are permuted and sign-flipped with the crop,
+        as the line-of-sight vector is. The targets are then a triple
+        ``(y, c, o)`` with c float32 (batch, c, c, c, 1), the heatmap, and o
+        float32 (batch, c, c, c, 4), the offsets and the mask; with
+        ``thin_wall`` the weights are ``(w, 1, 1)``. For flow targets
+        (``instance_head="flow"``, channel 0 the distance to structure, channels
+        1-3 the flow) the targets are a pair ``(y, o)`` with o the flow and the
+        mask, and the weights ``(w, 1)``. Not with ``distance``, ``soft`` or
+        ``label_copies`` > 1.
+    instance_head:
+        ``"offset"`` (default) or ``"flow"``: the kind of ``instances`` targets.
     shifts:
         With a wedge, each input's ``grid_shift_cells`` (catalog): the wedge
         is rolled with that input's labels. Slabs are not shifted along the
@@ -119,7 +136,9 @@ class CropSampler(keras.utils.PyDataset):
                  curriculum: dict | None = None, label_copies: int = 1,
                  soft: np.ndarray | None = None, line_of_sight: dict | None = None,
                  shifts: list | None = None, data_device: str = "auto",
-                 thin_wall: dict | None = None, distance: list[np.ndarray] | None = None, **kwargs):
+                 thin_wall: dict | None = None, distance: list[np.ndarray] | None = None,
+                 instances: list[np.ndarray] | None = None, instance_head: str = "offset",
+                 **kwargs):
         super().__init__(**kwargs)
         if len(inputs) != len(labels):
             raise ValueError("need one label array per input array")
@@ -134,6 +153,14 @@ class CropSampler(keras.utils.PyDataset):
             raise ValueError("a distance target does not work with teacher scores or deep supervision")
         if distance is not None and len(distance) != len(labels):
             raise ValueError("need one distance array per label array")
+        if instances is not None and (soft is not None or label_copies > 1 or distance is not None):
+            raise ValueError("instance targets do not work with teacher scores, deep supervision "
+                             "or a distance target")
+        if instances is not None and len(instances) != len(labels):
+            raise ValueError("need one instance target array per label array")
+        if instance_head not in ("offset", "flow"):
+            raise ValueError("instance_head must be 'offset' or 'flow'")
+        self.instance_head = instance_head
         self.device = "/GPU:0" if tf.config.list_physical_devices("GPU") else "/CPU:0"
         # float16 inputs, uint8 labels and thin-structure tags (each distinct label
         # array once), float16 teacher scores
@@ -142,6 +169,8 @@ class CropSampler(keras.utils.PyDataset):
                        + n_label_arrays * int(np.prod(np.shape(labels[0])))
                        + (len({id(a) for a in labels}) * 2 * int(np.prod(np.shape(labels[0])))
                           if distance is not None else 0)
+                       + (len({id(a) for a in labels}) * 10 * int(np.prod(np.shape(labels[0])))
+                          if instances is not None else 0)
                        + (int(np.prod(np.shape(soft))) * 2 if soft is not None else 0))
         self.data_device = resolve_data_device(data_device, stack_bytes, self.device)
         # All inputs stacked into one (inputs, n, n, n) tensor so a batch can mix
@@ -174,6 +203,16 @@ class CropSampler(keras.utils.PyDataset):
                         raise ValueError(f"distance {np.shape(d)} does not match labels {np.shape(a)}")
                     first_of.setdefault(id(a), d)
                 self.dist = tf.identity(tf.constant(np.stack([np.asarray(first_of[i], np.float16)
+                                                              for i in label_ids])))
+            self.inst = None
+            if instances is not None:
+                first_of = {}
+                for a, t in zip(labels, instances):
+                    if np.shape(t) != np.shape(a) + (5,):
+                        raise ValueError(f"instance targets {np.shape(t)} do not match labels "
+                                         f"{np.shape(a)} (need (n, n, n, 5))")
+                    first_of.setdefault(id(a), t)
+                self.inst = tf.identity(tf.constant(np.stack([np.asarray(first_of[i], np.float16)
                                                               for i in label_ids])))
             self.soft = None
             if soft is not None:
@@ -296,6 +335,8 @@ class CropSampler(keras.utils.PyDataset):
               if self.thin is not None else None)
         dd = (_gather_crops(self.dist, tf.gather(self.label_of, v), origins, self.offsets)
               if self.dist is not None else None)
+        if self.inst is not None:             # same slot as the distance: never both
+            dd = _gather_crops(self.inst, tf.gather(self.label_of, v), origins, self.offsets)
         p = flips = None
         if self.rotate:
             if self.rotate == "z":           # permutations 0 and 5 leave axis 2 in place
@@ -324,6 +365,8 @@ class CropSampler(keras.utils.PyDataset):
                 tw = _symmetry(tw, p, flips)
             if dd is not None:
                 dd = _symmetry(dd, p, flips)
+                if self.inst is not None:     # offsets are vectors: channels 1-3
+                    dd = _turn_vectors(dd, p, flips, 1)
         x, y = tf.cast(x, tf.float32), tf.cast(y, tf.int32)
         if self.soft is not None:
             y = tf.concat([tf.cast(y, tf.float32)[..., None], tf.cast(q, tf.float32)], axis=-1)
@@ -332,13 +375,17 @@ class CropSampler(keras.utils.PyDataset):
         if self.spacings is not None:
             s = tf.reshape(tf.gather(self.spacing_of, v), [-1, 1, 1, 1, 1])
             x = {"density": x, "spacing": s}
-        if dd is not None:
+        if dd is not None and self.inst is not None:
+            dd = tf.cast(dd, tf.float32)
+            y = (y, dd[..., 1:]) if self.instance_head == "flow" else (y, dd[..., :1], dd[..., 1:])
+        elif dd is not None:
             y = (y, tf.cast(dd, tf.float32)[..., None])
         if tw is None:
             return x, y
         w = 1.0 + (self.thin_weight - 1.0) * tf.cast(tw, tf.float32)
-        if dd is not None:
-            w = (w, tf.ones_like(w))        # thin-wall weights on the class loss only
+        if dd is not None:                  # thin-wall weights on the class loss only
+            w = ((w, tf.ones_like(w), tf.ones_like(w))
+                 if self.inst is not None and self.instance_head == "offset" else (w, tf.ones_like(w)))
         return x, y, w
 
 

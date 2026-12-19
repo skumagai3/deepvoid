@@ -93,6 +93,20 @@ class Run:
             raise FileNotFoundError(f"{self.name} has no distance output (best_distance.keras)")
         return load_model(path)
 
+    @cached_property
+    def instance_model(self):
+        """The center and offset outputs of the best model (runs with ``training.loss.instances``)."""
+        from .models import load_model
+        path = self.path / "best_instances.keras"
+        if not path.exists():
+            raise FileNotFoundError(f"{self.name} has no center and offset outputs (best_instances.keras)")
+        return load_model(path)
+
+    @property
+    def _instance_head(self) -> str | None:
+        ins = self.config["training"]["loss"].get("instances")
+        return ins.get("head", "offset") if ins else None
+
     def input(self, name: str | None = None) -> np.ndarray:
         """A catalog field normalized the way this run saw its inputs: (n, n, n, channels)."""
         name = name or self.config["data"]["inputs"][0]
@@ -115,6 +129,13 @@ class Run:
         boundary, (n, n, n), in h^-1 Mpc (the output times ``scale_mpc``), for a
         run trained with ``training.loss.distance``.
 
+        ``output="heads"``: the instance outputs of a run trained with
+        ``training.loss.instances``. Flow heads: (n, n, n, 3), the predicted
+        flow; group with ``instances.group_flow``. Offset heads: (n, n, n, 4),
+        channel 0 the predicted center heatmap, channels 1-3 the predicted
+        offset to the void's center along x, y, z in h^-1 Mpc (the output times
+        ``scale_mpc``); group with ``instances.group_instances``.
+
         ``evaluate`` overrides the run's evaluate settings (crop, margin,
         batch_size, tta, out_dtype). Line-of-sight channels, if the run has
         them, come from its saved observer and distance statistics.
@@ -128,9 +149,13 @@ class Run:
         los = norms.get("#line_of_sight")
         los = los if los is not None and los.get("channels", True) else None
         name = name or self.config["data"]["inputs"][0]
-        if output not in ("classes", "distance"):
-            raise ValueError(f"output must be 'classes' or 'distance', not {output!r}")
-        model = self.model if output == "classes" else self.distance_model
+        if output not in ("classes", "distance", "heads"):
+            raise ValueError(f"output must be 'classes', 'distance' or 'heads', not {output!r}")
+        if output == "heads" and ev["tta"] != "none":
+            raise ValueError("test-time augmentation would have to turn the flow or offset vectors back; "
+                             "use tta='none' for the heads")
+        model = {"classes": lambda: self.model, "distance": lambda: self.distance_model,
+                 "heads": lambda: self.instance_model}[output]()
         if is_conditioned(model):
             spacing = float(self.catalog.info(name)["spacing"])
 
@@ -141,11 +166,14 @@ class Run:
             fn = model.predict_on_batch
         out = predict_volume(fn, self.input(name), crop=ev["crop"], margin=ev["margin"],
                              batch_size=ev["batch_size"], tta=ev["tta"], out_dtype=out_dtype,
-                             n_classes=4 if output == "classes" else 1,
+                             n_classes={"classes": 4, "distance": 1,
+                                        "heads": 3 if self._instance_head == "flow" else 4}[output],
                              extra_channels=_extra_channels(los),
                              periodic=smoothing_edges(self.catalog.info(name)) == "wrap")
         if output == "distance":
             out = out[..., 0] * np.asarray(self.config["training"]["loss"]["distance"]["scale_mpc"], out.dtype)
+        if output == "heads" and self._instance_head == "offset":
+            out[..., 1:] *= np.asarray(self.config["training"]["loss"]["instances"]["scale_mpc"], out.dtype)
         return out
 
 

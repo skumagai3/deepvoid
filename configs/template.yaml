@@ -200,6 +200,24 @@ training:
     #   distance: {weight: 0.3, scale_mpc: 2.4, delta: 1.0}
     # weight has no default; scale_mpc and delta default as shown.
     distance: null
+    # Outputs that say which void each void voxel belongs to, for splitting the
+    # void class into separate voids (instances.py). The targets are made from
+    # the void class of data.labels at the start of training, for the connected
+    # void regions (cores) with R_eff >= min_radius_mpc. head: flow (after
+    # Omnipose, Cutler et al. 2022): a second output predicting, at each core
+    # voxel, the unit vector along the gradient of the distance to structure
+    # (smoothed by smooth_cells cells), trained with `weight` times its L1 error
+    # over core voxels; group with instances.group_flow. head: offset (after
+    # Panoptic-DeepLab, Cheng et al. 2020): a center heatmap (Gaussians of width
+    # sigma_mpc at each core's deepest voxel, `center_weight` times its MSE) and
+    # the offset to the center divided by scale_mpc (`weight` times its L1
+    # error); group with instances.group_instances. freeze_backbone: true trains
+    # the new heads alone on a copy of training.init_from (early_stopping.monitor
+    # must then be val_flow_error or val_offset_epe). best_instances.keras holds
+    # the new outputs. Not with distance. null (the default) or e.g.
+    #   instances: {head: flow, weight: 1.0, min_radius_mpc: 3.0, smooth_cells: 1.0}
+    # weight (and center_weight for offset) have no default.
+    instances: null
     # A clDice term (Shit et al. 2021) on the not-void mask: soft skeletons of the
     # predicted (1 - void score) and true structure are compared, so gaps in thin
     # walls between voids cost more than their voxel count. `weight` times
@@ -215,6 +233,7 @@ training:
     #   val_mcc        Matthews correlation coefficient over all four classes
     #   val_void_mcc   the same for void against everything else (the default)
     #   val_loss       the validation loss
+    #   val_flow_error, val_offset_epe  with training.loss.instances (lower is better)
     monitor: val_mcc
     patience: 15                   # stop after this many epochs without a gain of...
     min_delta: 0.002               # ...at least this much

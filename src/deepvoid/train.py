@@ -15,6 +15,10 @@ seeds are given), holding:
 - ``best.keras``: the model at the best validation score
 - ``best_distance.keras``: with ``training.loss.distance``, the distance output of
   the same model (saved together with ``best.keras``)
+- ``best_instances.keras``: with ``training.loss.instances``, the instance outputs
+  of the same model, saved together with ``best.keras``: the flow (3 channels), or
+  for offset heads the heatmap and offset / scale_mpc as one 4-channel output;
+  ``instances.json``: the cores the targets were made from
 - ``last.keras``, ``ema.npz``, ``state.json``: what a resumed run needs
 - ``test_scores.json``: scores on the held-out test slab, written at the end
   (one entry per input scored)
@@ -47,8 +51,8 @@ from .inputs import build as build_input
 from .inputs import align_line_of_sight, n_channels, shifted_labels, smoothing_edges
 from .geometry import distance_stats, face_distance_masks, line_of_sight_channels
 from .labels import CLASS_NAMES, IGNORE, VOID
-from .losses import (DeepSupervisionLoss, DistanceLoss, DistillLoss, build_loss, deep_supervision_weights,
-                     label_accuracy, observed_accuracy)
+from .losses import (CenterLoss, DeepSupervisionLoss, DistanceLoss, DistillLoss, OffsetLoss, build_loss,
+                     deep_supervision_weights, label_accuracy, observed_accuracy)
 from .models import build_model, copy_weights, is_conditioned, load_model, main_output
 from .observe import los_to_z
 from .pipeline import CropSampler
@@ -133,6 +137,27 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
             raise ValueError("the signed distance does not match the labels (its sign must be the void mask)")
         distance = shifted_labels(catalog, names, [target] * len(names))
         del target
+    instances, ins_cfg = None, tr["loss"].get("instances")
+    if ins_cfg:
+        # Center and offset targets made from the void class of these labels
+        # (instances.py), shifted with them for shifted views (offsets do not
+        # change under a shift).
+        if any(los_swap(cfg, catalog, n) is not None for n in names):
+            raise ValueError("training.loss.instances does not handle inputs turned onto z yet")
+        from .instances import flow_targets, instance_targets, target_stack
+        cell_mpc = float(labels.box_size) / labels.n
+        if ins_cfg["head"] == "flow":
+            t = flow_targets(labels.data == VOID, cell_mpc, ins_cfg["min_radius_mpc"],
+                             ins_cfg["smooth_cells"])
+        else:
+            t = instance_targets(labels.data == VOID, cell_mpc, ins_cfg["min_radius_mpc"],
+                                 ins_cfg["sigma_mpc"])
+        (out / "instances.json").write_text(json.dumps({
+            **ins_cfg, "cell_mpc": cell_mpc, "cores": int(len(t["r_eff"])),
+            "void_share_with_target": float(t["mask"].mean() / max((labels.data == VOID).mean(), 1e-12)),
+            "r_eff_mpc": [float(r) for r in np.round(t["r_eff"], 3)]}, indent=1))
+        instances = shifted_labels(catalog, names, [target_stack(t)] * len(names))
+        del t
     soft = None
     if tr["distill"]:
         if any(los_swap(cfg, catalog, n) is not None for n in names):
@@ -153,7 +178,9 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                                  rotate=tr["rotate"], seed=cfg["seed"], spacings=spacings,
                                  curriculum=tr["curriculum"], label_copies=n_outputs, soft=soft,
                                  line_of_sight=los, shifts=[_shift(catalog, n) for n in names],
-                                 data_device=tr["data_device"], thin_wall=thin_wall, distance=distance)
+                                 data_device=tr["data_device"], thin_wall=thin_wall, distance=distance,
+                                 instances=instances,
+                                 instance_head=ins_cfg["head"] if ins_cfg else "offset")
         del soft
         if thin_wall is not None:
             (out / "thin_wall.json").write_text(json.dumps({
@@ -172,8 +199,19 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                                  spacings=[spacings[i]] if conditioned else None,
                                  line_of_sight=los, shifts=[_shift(catalog, name)],
                                  data_device=tr["data_device"],
-                                 distance=[distance[i]] if distance is not None else None)
-            if distance is None:
+                                 distance=[distance[i]] if distance is not None else None,
+                                 instances=[instances[i]] if instances is not None else None,
+                                 instance_head=ins_cfg["head"] if ins_cfg else "offset")
+            if instances is not None and ins_cfg["head"] == "flow":   # targets (y, flow and mask)
+                val_batches[_label(name)] = [(_to_numpy(x), np.asarray(t[0], np.uint8),
+                                              np.asarray(t[1], np.float16))
+                                             for x, t in (source[j] for j in range(len(source)))]
+            elif instances is not None:   # targets (y, heatmap, offsets and mask)
+                val_batches[_label(name)] = [(_to_numpy(x), np.asarray(t[0], np.uint8),
+                                              np.asarray(t[1], np.float16)[..., 0],
+                                              np.asarray(t[2], np.float16))
+                                             for x, t in (source[j] for j in range(len(source)))]
+            elif distance is None:
                 val_batches[_label(name)] = [(_to_numpy(x), np.asarray(t, np.uint8))
                                              for x, t in (source[j] for j in range(len(source)))]
             else:                         # targets (y, d): the true signed distance kept for scoring
@@ -181,7 +219,7 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                                               np.asarray(t[1], np.float16)[..., 0])
                                              for x, t in (source[j] for j in range(len(source)))]
             del source
-        del distance
+        del distance, instances
 
     # Model and optimizer: restored, started from a trained model, or fresh.
     if tr["distill"]:
@@ -199,11 +237,30 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                                                                  cfg["data"]["line_of_sight"], survey,
                                                                  cfg["data"].get("extra_channels")),
                             n_los=n_los_channels(cfg["data"]["line_of_sight"]),
-                            distance_head=bool(dist_cfg))
+                            distance_head=bool(dist_cfg),
+                            instance_heads=ins_cfg["head"] if ins_cfg else None)
         if tr["init_from"]:
             _init_from(model, tr["init_from"], cfg["output"])
         optimizer = _optimizer(tr)
-    if dist_cfg:
+    if ins_cfg and ins_cfg["freeze_backbone"]:
+        # Only the two heads train; the class output stays the init_from model's.
+        for layer in model.layers:
+            layer.trainable = layer.name.startswith(("center_", "offset_", "flow_"))
+        print("training the instance heads only: "
+              + ", ".join(l.name for l in model.layers if l.trainable and l.weights))
+    if ins_cfg and ins_cfg["head"] == "flow":
+        # Class loss plus the L1 error of the flow (unit vectors, scale 1) on the second
+        # output (thin-wall weights, if any, act on the class loss only: pipeline.CropSampler).
+        model.compile(optimizer=optimizer, loss=[loss, OffsetLoss(1.0, name="flow")],
+                      loss_weights=[1.0, float(ins_cfg["weight"])],
+                      metrics=[["sparse_categorical_accuracy"], []], jit_compile=tr["xla"])
+    elif ins_cfg:
+        # Class loss plus the heatmap and offset losses on the second and third outputs.
+        model.compile(optimizer=optimizer,
+                      loss=[loss, CenterLoss(), OffsetLoss(ins_cfg["scale_mpc"])],
+                      loss_weights=[1.0, float(ins_cfg["center_weight"]), float(ins_cfg["weight"])],
+                      metrics=[["sparse_categorical_accuracy"], [], []], jit_compile=tr["xla"])
+    elif dist_cfg:
         # Class loss plus the distance loss on the second output (thin-wall weights, if
         # any, act on the class loss only: pipeline.CropSampler).
         model.compile(optimizer=optimizer,
@@ -246,7 +303,10 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
 
     callbacks = ([ema] if ema else []) + [
         Validation(val_batches, tb_local, ema, predictor=predictor,
-                   distance_scale=float(dist_cfg["scale_mpc"]) if dist_cfg else None),
+                   distance_scale=float(dist_cfg["scale_mpc"]) if dist_cfg else None,
+                   instance_scale=(1.0 if ins_cfg["head"] == "flow" else float(ins_cfg["scale_mpc"]))
+                   if ins_cfg else None,
+                   instance_head=ins_cfg["head"] if ins_cfg else None),
         keras.callbacks.TensorBoard(str(tb_local), write_graph=False),
         RunState(out, train_data, monitor=tr["early_stopping"]["monitor"], patience=patience,
                  min_delta=tr["early_stopping"]["min_delta"],
@@ -254,7 +314,12 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                  best_model=predictor,
                  also_best=({"best_distance.keras": keras.Model(model.input, model.outputs[1],
                                                                  name="distance")}
-                            if dist_cfg else None)),
+                            if dist_cfg else
+                            {"best_instances.keras": keras.Model(
+                                model.input, model.outputs[1] if ins_cfg["head"] == "flow" else
+                                keras.layers.Concatenate(name="heads", dtype="float32")(model.outputs[1:]),
+                                name="instances")}
+                            if ins_cfg else None)),
     ]
     if first_epoch < tr["epochs"] and state.get("wait", 0) < patience:
         # Batches by global step (pipeline.CropSampler.batches); Keras prefetches them.

@@ -61,6 +61,7 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
            in_channels: int = 1, batch_norm: bool = True, bn_momentum: float = 0.99,
            dropout: float = 0.0, conditioning: dict | None = None,
            deep_supervision: bool = False, strip_pool: dict | None = None, distance_head: bool = False,
+           instance_heads: str | None = None,
            los_conditioning: dict | None = None, n_los: int = 4,
            name: str = "unet3d") -> keras.Model:
     """Build a 3D U-Net.
@@ -82,6 +83,18 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
     linear 1x1x1 convolution on the same last decoder features as the class
     logits, predicting the signed distance to the void boundary divided by a
     fixed length (``losses.DistanceLoss``). Not with deep supervision.
+
+    With ``instance_heads="flow"``, the model has two outputs: the class
+    scores and ``flow`` (3 channels, linear: the direction in which a void
+    voxel gets deeper inside its void). With ``instance_heads="offset"``, it
+    has three: the class scores, ``center`` (1 channel, linear: the heatmap
+    of void centers) and ``offset`` (3 channels, linear: the vector from each
+    voxel to its void's center, divided by a fixed length). Each head is a
+    3x3x3 convolution with ``base_filters`` filters and ReLU, then a 1x1x1
+    convolution, on the same last decoder features as the class logits
+    (layers ``flow_conv``, ``flow_out``, or ``center_conv``, ``center_out``,
+    ``offset_conv``, ``offset_out``). See ``instances.py`` and
+    ``losses.OffsetLoss``. Not with deep supervision or ``distance_head``.
 
     With ``deep_supervision``, the model has one extra output per level
     below full resolution: after each decoder block at 1/2, 1/4, ... and
@@ -157,6 +170,23 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
 
     logits = layers.Conv3D(n_classes, 1, name="logits")(x)
     probs = layers.Activation("softmax", dtype="float32", name="probs")(logits)
+    if instance_heads:
+        if deep_supervision or distance_head:
+            raise ValueError("instance_heads does not work with deep_supervision or distance_head")
+        if instance_heads not in ("flow", "offset"):
+            raise ValueError("instance_heads must be 'flow' or 'offset'")
+        if instance_heads == "flow":
+            f = layers.Conv3D(base_filters, 3, padding="same", activation="relu", name="flow_conv")(x)
+            f = layers.Conv3D(3, 1, name="flow_out")(f)
+            flow = layers.Activation("linear", dtype="float32", name="flow")(f)
+            return keras.Model(model_inputs, [probs, flow], name=name)
+        c = layers.Conv3D(base_filters, 3, padding="same", activation="relu", name="center_conv")(x)
+        c = layers.Conv3D(1, 1, name="center_out")(c)
+        center = layers.Activation("linear", dtype="float32", name="center")(c)
+        o = layers.Conv3D(base_filters, 3, padding="same", activation="relu", name="offset_conv")(x)
+        o = layers.Conv3D(3, 1, name="offset_out")(o)
+        offset = layers.Activation("linear", dtype="float32", name="offset")(o)
+        return keras.Model(model_inputs, [probs, center, offset], name=name)
     if distance_head:
         if deep_supervision:
             raise ValueError("distance_head does not work with deep_supervision")

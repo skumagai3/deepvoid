@@ -55,6 +55,7 @@ as `config.yaml` in the run folder.
 | `training.loss.void_weight` | 0 | Weight of an added void-vs-rest term; see below |
 | `training.loss.thin_wall` | null | Weight thin walls and filaments more: `{thickness_mpc: T, weight: 3.0, classes: [wall, filament]}`; see below |
 | `training.loss.distance` | null | A second output predicting the signed distance to the void boundary: `{weight: α, scale_mpc: 2.4, delta: 1.0}`; see below |
+| `training.loss.instances` | null | Outputs that say which void each void voxel belongs to: `{head: flow, weight: w, min_radius_mpc: 3.0, smooth_cells: 1.0}` or `{head: offset, weight: w, center_weight: c, ...}`; see "Instance outputs" below |
 | `training.early_stopping` | `val_void_mcc`, patience 15, min_delta 0.002 | Score to track (`val_void_mcc`: void against everything else; `val_mcc`: all four classes), and epochs to wait without a gain of at least `min_delta` |
 | `training.mixed_precision` | true | float16 compute, float32 weights |
 | `training.xla` | true | Compile the training step with XLA (TensorFlow's Accelerated Linear Algebra compiler) |
@@ -275,6 +276,51 @@ only. Validation, early stopping and `best.keras` stay on the class output;
 `runs.Run.predict(output="distance")` predicts it in h⁻¹ Mpc. Each epoch the validation crops also log `val_distance_mae` (mean absolute error, h⁻¹ Mpc), `val_distance_mae_boundary` (within L of the true boundary) and `val_distance_sign` (share of voxels whose predicted sign matches the true void mask), and `val_distance_mae_<input>` per input; they are logged only, not used for model selection. Not available with
 deep supervision, distillation, survey masks, subcubes, UNETR or inputs whose line
 of sight is turned onto z.
+
+Instance outputs: With `training.loss.instances`, the U-Net gets outputs for
+splitting the void class into separate voids (`instances.py`). The targets are made
+when training starts from the void class of `data.labels`: the voids are its periodic
+connected components (cores), and only cores with R_eff ≥ `min_radius_mpc` get a
+target; the voxels of smaller cores stay void in the class labels.
+
+With `head: flow` (the default; after Omnipose, Cutler et al. 2022, Nature Methods)
+there is one more output, `flow`: at each core voxel, the unit vector along the
+gradient of the distance to structure, smoothed by a periodic Gaussian of
+`smooth_cells` cells (`instances.flow_targets`). Inside a core these vectors point
+towards its medial axis, and on either side of a wall between two cores they point
+away from each other. The loss adds `weight` times the L1 error of the flow, summed
+over the three components and averaged over core voxels (`losses.OffsetLoss` with
+scale 1; about 1.5 for a zero output, close to the class loss at the start).
+`instances.group_flow` groups a predicted void: every void voxel moves along the
+predicted flow by `step`/(t + 1) cells at step t, the cells where voxels end up are
+joined into clusters by 26-connectivity, and a void is the voxels of one connected
+component of predicted void that end in one cluster; pieces below `min_voxels` join
+the neighbouring piece they touch most. The flow depends only on a voxel's
+surroundings, however large its core.
+
+With `head: offset` (after Panoptic-DeepLab, Cheng et al. 2020, CVPR) there are two
+more outputs: `center`, a heatmap of Gaussians of width `sigma_mpc` at each core's
+deepest voxel, trained with `center_weight` times its mean squared error, and
+`offset`, the vector from each core voxel to its core's center divided by
+`scale_mpc`, trained with `weight` times its L1 error over core voxels;
+`instances.group_instances` groups a predicted void around heatmap peaks or around
+where the shifted voxels pile up (Panoptic-PHNet, Li et al. 2022). Offsets to the
+centers of the largest cores are longer than half a training crop, so the flow is
+the default.
+
+The targets are rolled with the labels for shifted views and cut and turned with
+them by the crop sampler, the vector components permuted and sign-flipped with the
+crop. Thin-wall weights act on the class loss only. `best.keras` stays on the class
+output; `best_instances.keras` holds the new outputs of the same epoch, and
+`runs.Run.predict(output="heads")` predicts them (offsets in h⁻¹ Mpc).
+`instances.json` in the run folder records the cores. Each epoch the validation
+crops also log `val_flow_error` (mean length of predicted minus true flow over core
+voxels) and `val_flow_cosine`, or `val_offset_epe` (h⁻¹ Mpc) and `val_center_mse`.
+With `freeze_backbone: true` only the new heads train, on a copy of
+`training.init_from`, so the class output stays that model's; early stopping must
+then watch `val_flow_error` or `val_offset_epe`. Not available with the distance
+output, deep supervision, distillation, survey masks, subcubes, UNETR or inputs
+whose line of sight is turned onto z.
 
 clDice term: With `training.loss.cldice: {weight: a, iterations: k}`, the loss
 gains $a\,(1 - \mathrm{clDice})$ (Shit et al. 2021, CVPR; `losses.ClDiceSCCE`) on

@@ -1,0 +1,41 @@
+# The flow head alone on the trained sigma_eff = 2 core model: a copy of
+# n256_galaxies_lum_light_color_wide_th0s2_cond_all_nodist_wedges_middle (training.init_from; research notebook 33
+# section 9 points each seed at that seed's run) whose layers are all frozen except the new flow head
+# (freeze_backbone), so its class output is unchanged and the flow can be compared with that model's class maps.
+# Targets as in the _flow_ config. The class scores do not change, so early stopping watches the flow error.
+
+name: n256_galaxies_lum_light_color_wide_th0s2_flowheads_cond_all_nodist_wedges_middle
+output: /content/drive/MyDrive/deepvoid_runs/coarse
+seed: 12
+
+data:
+  inputs: [tng300-3/n256/galaxies/lum-light/L3/rsd-radial, tng300-3/n256/galaxies/lum-light/L5/rsd-radial,
+           tng300-3/n256/galaxies/lum-light/L7/rsd-radial, tng300-3/n256/galaxies/lum-light/L10/rsd-radial,
+           tng300-3/n256/galaxies/lum-light/L3/rsd-radial-shift, tng300-3/n256/galaxies/lum-light/L5/rsd-radial-shift,
+           tng300-3/n256/galaxies/lum-light/L7/rsd-radial-shift, tng300-3/n256/galaxies/lum-light/L10/rsd-radial-shift]
+  labels: tng300-3/n256/mask-th0-s2
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  extra_channels: [color, wide]
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+
+model:
+  depth: 4
+  base_filters: 16
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  crop: 48
+  val_crop: 32
+  epochs: 30
+  init_from: n256_galaxies_lum_light_color_wide_th0s2_cond_all_nodist_wedges_middle
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss:
+    name: scce
+    class_weights: null
+    instances: {head: flow, weight: 1.0, min_radius_mpc: 3.0, smooth_cells: 1.0, freeze_backbone: true}
+  early_stopping: {monitor: val_flow_error, patience: 8, min_delta: 0.002}
+
+evaluate: {crop: 64, margin: 16}

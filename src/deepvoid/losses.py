@@ -19,6 +19,10 @@ models reload without extra bookkeeping.
   full-resolution labels (see ``models.unet``).
 - :class:`DistanceLoss`: Huber loss for the signed-distance output, on the
   distance divided by a fixed length (see ``models.unet``, ``distance_head``).
+- :class:`CenterLoss` and :class:`OffsetLoss`: mean squared error of the
+  center heatmap, and L1 error of a vector output (the flow, or the offset
+  to the void's center) over the voxels that have a target (see
+  ``models.unet``, ``instance_heads``, and ``instances.py``).
 - :class:`DistillLoss`: knowledge distillation (Hinton, Vinyals & Dean 2015):
   the weighted cross-entropy against the labels plus a term pulling the
   student's softened class scores towards a teacher's.
@@ -236,6 +240,54 @@ class DistanceLoss(keras.losses.Loss):
 
     def get_config(self):
         return {**super().get_config(), "scale": self.scale, "delta": self.delta}
+
+
+@keras.saving.register_keras_serializable(package="deepvoid")
+class CenterLoss(keras.losses.Loss):
+    """Mean squared error of the center heatmap, over all voxels.
+
+    Targets and outputs have shape (..., 1); the target is the Gaussian
+    heatmap of ``instances.center_heatmap``. Panoptic-DeepLab (Cheng et al.
+    2020) found MSE better than sigmoid cross-entropy for this output.
+    """
+
+    def __init__(self, name="center", **kwargs):
+        super().__init__(name=name, **kwargs)
+
+    def call(self, y_true, y_pred):
+        err = ops.cast(y_pred, "float32") - ops.cast(y_true, "float32")
+        return ops.mean(err ** 2, axis=-1)
+
+
+@keras.saving.register_keras_serializable(package="deepvoid")
+class OffsetLoss(keras.losses.Loss):
+    """L1 error of a vector output, averaged over the voxels that have a target.
+
+    ``y_true`` (..., 4): the target vector along x, y, z and the mask (1
+    where the voxel has a target). ``y_pred`` (..., 3) predicts the vector
+    divided by ``scale``: for offsets to a void's center (h^-1 Mpc) a fixed
+    length, so a fresh head starts on the right scale; for the flow (unit
+    vectors) 1. Per voxel the loss
+    is the sum over the three components of |pred - true / scale|; it is
+    averaged over the masked voxels of the batch (voxels without a target add
+    nothing), so its size does not depend on how much of a crop is void.
+    """
+
+    def __init__(self, scale: float, name="offset", **kwargs):
+        super().__init__(name=name, **kwargs)
+        self.scale = float(scale)
+
+    def call(self, y_true, y_pred):
+        y_true = ops.cast(y_true, "float32")
+        mask = y_true[..., 3]
+        err = ops.sum(ops.abs(ops.cast(y_pred, "float32") - y_true[..., :3] / self.scale), axis=-1)
+        # Keras averages the returned values over all voxels; rescale so that this
+        # average is the mean over masked voxels only.
+        share = ops.sum(mask) / ops.cast(ops.size(mask), "float32")
+        return err * mask / ops.maximum(share, 1e-6)
+
+    def get_config(self):
+        return {**super().get_config(), "scale": self.scale}
 
 
 @keras.saving.register_keras_serializable(package="deepvoid")
