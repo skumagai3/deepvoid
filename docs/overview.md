@@ -282,9 +282,9 @@ upcoming surveys will map voids to much greater depth:
 - Euclid (Laureijs et al. 2011; Euclid Collaboration: Mellier et al. 2025);
 - the Nancy Grace Roman Space Telescope (Spergel et al. 2015; Wang et al.
   2022).
- This work trains on real-space simulation
-data, so redshift space and survey effects are outside what the models here
-have been tested on.
+ The published model was trained on
+real-space positions. Redshift space, a mock survey and the SDSS mask have
+been tried in experiments (see the README), but not a real survey.
 
 Units: Distances are in $h^{-1}\,\mathrm{Mpc}$. Here $h$ is the Hubble constant in units
 of 100 $\mathrm{km\,s^{-1}\,Mpc^{-1}}$. Its value depends on the cosmological model you adopt,
@@ -856,7 +856,7 @@ different random seeds changes the scores by at most 0.002.
 ## 13. From voxels to a void catalog
 
 Cosmology needs individual voids (positions, sizes, shapes), not just
-void voxels. The planned approach:
+void voxels. The simplest approach:
 
 1. Take the predicted void voxels (or those with $s_\mathrm{void} \ge t$).
 2. Group touching voxels into connected components: two void voxels
@@ -869,12 +869,19 @@ void voxels. The planned approach:
    distribution of $R_\mathrm{eff}$, center offsets, and overlap of matched
    voids.
 
-The main risk is merging: if the thin wall between two voids is missed,
-connected components joins them into one large void. The predicted void
-surfaces currently have about a third less area than the true ones, which
-suggests this happens. Weighting the loss near void boundaries, and
-splitting merged regions with a watershed on the void score, are the
-planned remedies.
+This isn't enough on its own. At $\lambda_\mathrm{th} = 0.65$ the void voxels
+are nearly all connected: one region holds more than 99% of the void volume.
+So `deepvoid.voids` splits it up. For each void voxel it finds the distance to
+the nearest wall, filament or halo. The peaks of that distance are the void
+centers. Two neighboring voids are merged if the opening between them is
+nearly as wide as the smaller void. How close counts as "nearly" is a setting,
+$\Delta$, and the data don't pick a value for it, so the code keeps the full
+merger tree and you can cut it at whatever $\Delta$ you like.
+
+The biggest problem left is merging. If the model misses the thin wall
+between two voids, changing $\Delta$ won't bring it back. At $\lambda = 5$ it
+recovers 68% of the true voids. At $\lambda = 10$ it recovers only 16%, and 69%
+end up inside a bigger void.
 
 ## 14. Glossary
 
@@ -902,7 +909,7 @@ planned remedies.
 | EMA | exponential moving average of the weights |
 | MCC | Matthews correlation coefficient |
 | ECE | expected calibration error |
-| Redshift space | positions inferred from redshift, distorted by galaxy velocities (not used yet) |
+| Redshift space | positions inferred from redshift, distorted by galaxy velocities |
 
 ### References
 

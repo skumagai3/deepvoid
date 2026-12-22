@@ -24,18 +24,17 @@ explains the whole problem from the physics up.
   model you can use without training
   ([doi:10.5281/zenodo.24261832](https://doi.org/10.5281/zenodo.24261832);
   `notebooks/03_use_trained_model.ipynb`).
-- Tested on: IllustrisTNG TNG300-3-Dark at redshift 0, in real space,
-  with subhalos as tracers; and, without retraining, Bolshoi halos and SMDPL
-  halos (`notebooks/research/16_smdpl_scoring.ipynb`).
-- Not tested on: other simulations or cosmologies, survey masks and
-  selection (a first survey-shaped test, `notebooks/research/24_survey.ipynb`,
-  is written but not yet run), or real galaxy surveys. In redshift space the trained model's
-  scores drop sharply; training on redshift-space inputs is in progress. A
-  model trained here should not be assumed to carry over to new data without
-  checking.
-- Not included: a void catalog. The output is a class for each cell;
-  turning void cells into a list of voids with centers and sizes is future
-  work.
+- Tested on: IllustrisTNG TNG300-3-Dark at redshift 0, with subhalos as
+  tracers. The same model also works on Bolshoi and SMDPL halos without
+  retraining.
+- Experimental: redshift space, survey masks (SDSS DR7), galaxies picked by
+  luminosity, velocity-shear (V-web) labels, and void catalogs. The code and
+  configs are here (`configs/research/`, `notebooks/research/`), but there
+  are no trained weights for these yet.
+- Not tested on: real galaxy surveys, or tracers sparser than
+  $10\,h^{-1}\,\mathrm{Mpc}$. The published model was trained in real space, and
+  it does much worse on redshift-space positions. Check it on your own data
+  before you trust it.
 
 ## Results so far
 
@@ -108,6 +107,28 @@ The configuration is
 `configs/research/rsd/C_mixed_smooth2ch_depth5_rsd.yaml`, and
 `notebooks/research/13_redshift_space.ipynb` builds the redshift-space grids
 and checks them.
+
+With an observer: In a real survey the line of sight is different for every
+galaxy. To imitate that, we put an observer at the corner of the TNG box and
+moved each subhalo along its own line of sight. It helps to tell the network
+which direction the observer is in (four-class MCC):
+
+| Mean tracer separation ($h^{-1}\,\mathrm{Mpc}$) | 3 | 5 | 7 | 10 |
+|---|---|---|---|---|
+| Not told the direction | 0.645 | 0.629 | 0.606 | 0.557 |
+| Told the direction | 0.686 | 0.668 | 0.640 | 0.582 |
+
+These scores use a different test region from the tables above, so the two
+can't be compared directly. We also made a mock survey from SMDPL
+(`notebooks/research/24_survey.ipynb`). The model does worst near the
+survey's outer edge, where it mistakes the empty space outside for a void.
+
+Void catalogs: `deepvoid.voids` turns the void cells into separate voids. In
+the TNG box, for voids larger than $3\,h^{-1}\,\mathrm{Mpc}$, it recovers 68% of
+the true voids at a tracer separation of 5, but only 16% at 10. At that
+separation the model misses many of the thin walls between voids, so
+neighboring voids get merged. `notebooks/research/18_void_definitions.ipynb`
+compares these catalogs with VoidFinder and VIDE.
 
 ## Install
 
@@ -214,16 +235,18 @@ src/deepvoid/
   data.py               downloading the published grids
   pretrained.py         trained models: download, check, predict on a new box
   grid.py               cloud-in-cell gridding of point tracers
-  labels/               T-web classification
-  observe/              tracer selection, redshift space
+  labels/               T-web and V-web classification
+  observe/              tracer selection, redshift space, mock surveys, sky masks, galaxy magnitudes
   sources/              simulation readers
   split.py              train / validation / test slabs
   preprocess.py, inputs.py   input scaling and channels
   pipeline.py           random training crops
+  survey_sampler.py, survey_inputs.py, survey_run.py   training and scoring through a survey mask
   models/, losses.py    the 3D U-Net and its losses
   config.py, train.py   settings and the training loop
   runs.py               Run: a finished run's config, log, scores, model and predictions
   predict.py, evaluate.py, calibrate.py   full-box prediction and scoring
+  voids.py, instances.py   void catalogs; network outputs for separating voids (experimental)
   figures.py, interpret.py   figures; looking inside a model
 tests/                  tests of everything that does not need TensorFlow
 ```
