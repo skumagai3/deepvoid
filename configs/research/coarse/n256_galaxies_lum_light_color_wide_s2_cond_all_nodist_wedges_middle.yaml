@@ -1,0 +1,36 @@
+# Smoother labels: as n256_galaxies_lum_light_noweights_color_lumwide_cond_all_nodist_wedges_middle, but trained on
+# T-web labels at lambda_th = 0.65 with sigma_eff = 2 h^-1 Mpc instead of 1 (tng300-3/n256/mask-s2, research
+# notebook 33 section 10a). Tests how much of the error at lambda = 10 is structure too fine for sparse tracers.
+# Scores against these labels do not compare with scores against the sigma_eff = 1 labels.
+
+name: n256_galaxies_lum_light_color_wide_s2_cond_all_nodist_wedges_middle
+output: /content/drive/MyDrive/deepvoid_runs/coarse
+seed: 12
+
+data:
+  inputs: [tng300-3/n256/galaxies/lum-light/L3/rsd-radial, tng300-3/n256/galaxies/lum-light/L5/rsd-radial,
+           tng300-3/n256/galaxies/lum-light/L7/rsd-radial, tng300-3/n256/galaxies/lum-light/L10/rsd-radial,
+           tng300-3/n256/galaxies/lum-light/L3/rsd-radial-shift, tng300-3/n256/galaxies/lum-light/L5/rsd-radial-shift,
+           tng300-3/n256/galaxies/lum-light/L7/rsd-radial-shift, tng300-3/n256/galaxies/lum-light/L10/rsd-radial-shift]
+  labels: tng300-3/n256/mask-s2
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  extra_channels: [color, wide]
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+
+model:
+  depth: 4
+  base_filters: 16
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  crop: 48
+  val_crop: 32
+  epochs: 60
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss: {name: scce, class_weights: null}
+  early_stopping: {monitor: val_mcc, patience: 8, min_delta: 0.002}
+
+evaluate: {crop: 64, margin: 16}

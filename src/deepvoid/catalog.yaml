@@ -98,6 +98,12 @@ datasets:
     sim: tng300-3
     field: mask
     threshold: 0.0
+  tng300-3/n256/mask-s2:
+    # T-web labels at threshold 0.65 with sigma_eff = 2 h^-1 Mpc, same 256^3 dark matter; research notebook 33 section 10a
+    file: TNG/n256/mask_n256_th0.65_seff2.npz
+    sim: tng300-3
+    field: mask
+    threshold: 0.65
   tng300-3/n256/mask/signed-distance:
     file: TNG/n256/mask_n256_th0.65_seff1_signed_distance.npz
     sim: tng300-3
