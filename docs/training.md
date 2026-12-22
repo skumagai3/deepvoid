@@ -470,6 +470,21 @@ volume, and 96^3 crops reach half as much of the box as with the whole
 training part (29% against 58.5%). Trimming each side to a narrower wedge
 does not work: near the observer 96^3 crops no longer fit.
 
+Rotated subcubes (`data.split.method: rotated_subcubes`), for real-space
+inputs and radial views: the box is cut into subcubes of `size` cells, one per octant is
+held out completely (`fold` picks which), and the 48 orientations of each of the others
+are divided into `val_orientations`, `test_orientations` and the rest, which are
+for training. Each crop lies inside one subcube and is turned to one of that
+subcube's allowed orientations, with its line-of-sight channels; shifted
+views follow the same subcubes. Validation uses the validation orientations.
+After training every subcube is predicted on its own and scored in three sets:
+training subcubes in training orientations, training subcubes in test
+orientations, and held-out subcubes. `test_scores.json` has the held-out scores and all
+three under `sets`; `subcube_scores.json` has a confusion matrix per subcube.
+These scores see less context than whole-box predictions, so they do not compare
+with slab or wedge scores. `rotated_subcubes.paired_difference` compares runs
+with different folds subcube by subcube.
+
 Where the training data lives (`training.data_device`): The sampler
 stacks all inputs (float16) and labels into one array. With `auto` (default)
 it stays on the GPU if it takes at most 20% of the GPU's memory (read with

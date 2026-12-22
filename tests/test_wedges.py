@@ -128,7 +128,7 @@ def test_config_checks_for_wedges():
     assert load_config(half)["data"]["split"]["z_layer"] == 128
     plain = load_config({"name": "a", "data": {"inputs": ["x"], "labels": "y"}})
     assert plain["data"]["split"]["method"] == "slabs"
-    for change, msg in [({"split": {"method": "cones"}}, "slabs' or 'wedges"),
+    for change, msg in [({"split": {"method": "cones"}}, "'slabs', 'wedges' or"),
                         ({"line_of_sight": None}, "needs data.line_of_sight"),
                         ({"line_of_sight": {"observer": [10, 0, 0]}}, "corner"),
                         ({"split": {"method": "wedges", "train_fraction": 0.5}}, "slabs only"),

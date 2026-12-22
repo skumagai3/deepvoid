@@ -30,12 +30,11 @@ import keras
 
 from .curriculum import input_probabilities
 from .geometry import observer_outside
-from .split import Region
+from .split import AXIS_ORDERS, Region, Subcubes
 
 # Axis orders for the 6 permutations of (x, y, z); with the 8 sign flips
 # these give the 48 symmetries of a cube.
-PERMUTATIONS = tf.constant([[0, 1, 2], [1, 2, 0], [2, 0, 1],
-                            [0, 2, 1], [2, 1, 0], [1, 0, 2]], dtype=tf.int32)
+PERMUTATIONS = tf.constant(AXIS_ORDERS, dtype=tf.int32)
 Z_PERMUTATIONS = tf.constant([0, 5], dtype=tf.int32)   # indices of the two that keep z
 
 
@@ -50,7 +49,10 @@ class CropSampler(keras.utils.PyDataset):
         a label array.
     region:
         The slab or wedge (``split.py``) crops are drawn from; they never
-        leave it.
+        leave it. Or ``Subcubes``: each crop lies inside one subcube and the
+        batch is turned to an orientation allowed for all its subcubes, every
+        allowed (subcube, orientation) pair being equally likely. ``rotate`` is
+        then ignored: validation crops are turned to validation orientations.
     crop, batch_size, steps_per_epoch:
         Crop side in cells, crops per batch, batches per epoch.
     rotate:
@@ -227,8 +229,22 @@ class CropSampler(keras.utils.PyDataset):
         self.spacing_of = tf.constant(spacings if spacings is not None else [0.0] * len(inputs),
                                       tf.float32)
         n = inputs[0].shape[0]
-        self.table = None
-        if hasattr(region, "crop_origin_table"):
+        self.table, self.cubes = None, None
+        if isinstance(region, Subcubes):
+            shifts = shifts or [(0, 0, 0)] * len(inputs)
+            if len(shifts) != len(inputs):
+                raise ValueError("need one shift per input array")
+            if crop > region.size or region.n != n:
+                raise ValueError(f"crops of {crop} on a grid of {n} do not fit subcubes of "
+                                 f"{region.size} on a grid of {region.n}")
+            allowed = region.allowed()                             # (subcubes, 48)
+            self.cubes = tf.constant(np.stack([region.shifted_origins(sh) for sh in shifts]), tf.int32)
+            self.cube_room = region.size - crop + 1                # crop positions along a subcube
+            with np.errstate(divide="ignore"):
+                self.turn_logits = tf.constant(np.log(allowed.sum(0))[None], tf.float32)
+                self.cube_logits = tf.constant(np.log(allowed.T.astype(np.float32)), tf.float32)
+            rotate = True
+        elif hasattr(region, "crop_origin_table"):
             # A wedge: (x, y) origins where the crop fits, one table per input
             # (a shifted view's wedge is rolled with its labels); any z origin.
             shifts = shifts or [(0, 0, 0)] * len(inputs)
@@ -316,7 +332,16 @@ class CropSampler(keras.utils.PyDataset):
         v = tf.random.stateless_categorical(log_p, self.batch_size, keys[0],
                                             dtype=tf.int32)[0]
         u = tf.random.stateless_uniform([self.batch_size, 3], keys[1])
-        if self.table is None:
+        g = None
+        if self.cubes is not None:
+            # The batch's orientation, then subcubes that may be shown in it.
+            k_turn, k_cube = tf.unstack(tf.random.experimental.stateless_split(keys[2], num=2))
+            g = tf.random.stateless_categorical(self.turn_logits, 1, k_turn, dtype=tf.int32)[0, 0]
+            cube = tf.random.stateless_categorical(self.cube_logits[g][None], self.batch_size, k_cube,
+                                                   dtype=tf.int32)[0]
+            inside = tf.minimum(tf.cast(u * self.cube_room, tf.int32), self.cube_room - 1)
+            origins = tf.gather_nd(self.cubes, tf.stack([v, cube], axis=1)) + inside
+        elif self.table is None:
             origins = self.low + tf.cast(u * tf.cast(self.count, tf.float32), tf.int32)
         else:
             count = tf.gather(self.table_count, v)
@@ -338,7 +363,9 @@ class CropSampler(keras.utils.PyDataset):
         if self.inst is not None:             # same slot as the distance: never both
             dd = _gather_crops(self.inst, tf.gather(self.label_of, v), origins, self.offsets)
         p = flips = None
-        if self.rotate:
+        if g is not None:                     # numbered as split.orientation_parts
+            p, flips = g // 8, tf.stack([g // 4 % 2, g // 2 % 2, g % 2])
+        elif self.rotate:
             if self.rotate == "z":           # permutations 0 and 5 leave axis 2 in place
                 p = tf.gather(Z_PERMUTATIONS,
                               tf.random.stateless_uniform([], keys[2], 0, 2, dtype=tf.int32))

@@ -26,10 +26,14 @@ DEFAULTS: dict[str, Any] = {
         # method "slabs" (default) or "wedges" (radial views, observer at the
         # corner; split.py), with layout "middle" (default) or "edges" for
         # wedges. axis and train_fraction apply to slabs only; train_part ("one_side" or
-        # "z_layers", with z_layer cells per layer) to wedges only.
+        # "z_layers", with z_layer cells per layer) to wedges only. Or "rotated_subcubes":
+        # some subcubes held out completely, and some orientations of all the others.
         "split": {"method": "slabs", "layout": None, "fractions": [0.7, 0.15, 0.15], "buffer": 16,
                   "axis": 0, "train_fraction": 1.0,   # < 1: train on the first part of the training slab only
-                  "train_part": None, "z_layer": 128},
+                  "train_part": None, "z_layer": 128,
+                  # method "rotated_subcubes" only: {size, fold, val_orientations, test_orientations,
+                  # seed}, see split.rotated_subcube_split.
+                  "subcubes": None},
         "smoothing": None,
         # Extra channels from grids of the same galaxies, named in each input's
         # catalog entry under "extra": a list of "counts", "color", "color_wide", "wide", "red" (see inputs.py).
@@ -477,7 +481,7 @@ def check_los_conditioning(cfg: dict) -> None:
 
 
 def check_split(cfg: dict) -> None:
-    """Validate ``data.split.method``: "slabs", or "wedges" (``layout`` "middle" or "edges").
+    """Validate ``data.split.method``: "slabs", "wedges" or "rotated_subcubes".
 
     Wedges are cut by azimuth around the z axis through the observer, so they
     need ``data.line_of_sight`` with the observer at (0, 0, 0); ``axis`` and
@@ -487,8 +491,12 @@ def check_split(cfg: dict) -> None:
     """
     split = cfg["data"]["split"]
     method = split.setdefault("method", "slabs")
-    if method not in ("slabs", "wedges"):
-        raise ValueError("data.split.method must be 'slabs' or 'wedges'")
+    if method not in ("slabs", "wedges", "rotated_subcubes"):
+        raise ValueError("data.split.method must be 'slabs', 'wedges' or 'rotated_subcubes'")
+    if method == "rotated_subcubes":
+        return check_rotated_subcubes(cfg)
+    if split.get("subcubes") is not None:
+        raise ValueError("data.split.subcubes applies to method 'rotated_subcubes' only")
     if method == "slabs":
         if split.get("layout") is not None:
             raise ValueError("data.split.layout applies to wedges only")
@@ -517,6 +525,39 @@ def check_split(cfg: dict) -> None:
             raise ValueError("data.split.z_layer must be at least training.crop cells")
     if cfg["data"]["subcubes"] is not None:
         raise ValueError("data.split.method: wedges does not work with data.subcubes")
+
+
+ROTATED_SUBCUBES = {"size": 64, "fold": 0, "val_orientations": 4, "test_orientations": 4, "seed": 12}
+
+
+def check_rotated_subcubes(cfg: dict) -> None:
+    """Validate and fill in ``data.split`` for method "rotated_subcubes" (``split.py``).
+
+    The sampler turns every crop to one of its subcube's allowed orientations,
+    so ``training.rotate`` must be true. Features whose evaluation needs
+    whole-box predictions are refused.
+    """
+    data, tr, split = cfg["data"], cfg["training"], cfg["data"]["split"]
+    if split.get("layout") is not None or split.get("train_part") is not None:
+        raise ValueError("data.split.layout and train_part apply to wedges only")
+    if float(split.get("train_fraction", 1.0)) != 1.0:
+        raise ValueError("data.split.train_fraction applies to slabs only")
+    user = split.get("subcubes") or {}
+    unknown = set(user) - set(ROTATED_SUBCUBES)
+    if unknown:
+        raise KeyError(f"unknown data.split.subcubes setting(s): {sorted(unknown)}")
+    split["subcubes"] = {**ROTATED_SUBCUBES, **user}
+    if tr["rotate"] is not True:
+        raise ValueError("data.split.method: rotated_subcubes needs training.rotate: true")
+    size = int(split["subcubes"]["size"])
+    if max(int(tr["crop"]), int(tr["val_crop"])) > size:
+        raise ValueError(f"training.crop and val_crop must fit inside the {size}-cell subcubes")
+    for used, what in ((data["subcubes"], "data.subcubes"), (data["survey"], "data.survey"),
+                       (tr["distill"], "training.distill"),
+                       (cfg["evaluate"]["labels"], "evaluate.labels"),
+                       (cfg["evaluate"]["void_threshold"], "evaluate.void_threshold")):
+        if used is not None:
+            raise ValueError(f"data.split.method: rotated_subcubes does not work with {what}")
 
 
 def check_distill(cfg: dict) -> None:
@@ -642,6 +683,9 @@ def check_line_of_sight(cfg: dict, catalog) -> None:
     rsd = [n for n in names if catalog.info(n).get("rsd")]
     if not rsd:
         return
+    if cfg["data"]["split"].get("method") == "rotated_subcubes":
+        raise ValueError("data.split.method: rotated_subcubes needs real-space inputs or radial "
+                         "views (all 48 orientations)")
     if cfg["training"]["rotate"] is True:
         raise ValueError(f"{rsd} are in redshift space; set training.rotate to 'z' so "
                          "rotations keep the line of sight along z")

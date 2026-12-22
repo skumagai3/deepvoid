@@ -38,7 +38,7 @@ data:
   # training part (one_side: the side next to validation; z_layers: both
   # sides, alternate layers in z), with validation and test unchanged.
   split:
-    method: slabs                  # slabs or wedges
+    method: slabs                  # slabs, wedges or rotated_subcubes
     layout: null                   # wedges: middle (default) or edges
     fractions: [0.7, 0.15, 0.15]   # train, validation, test shares of the usable cells
     buffer: 16                     # cells between slabs
@@ -46,6 +46,7 @@ data:
     train_fraction: 1.0            # slabs, < 1: train on the first part of the training slab only
     train_part: null               # wedges, layout middle: one_side or z_layers (data-limit tests)
     z_layer: 128                   # z_layers: cells per layer; alternate layers kept, from z = 0
+    subcubes: null                 # rotated_subcubes: {size, fold, val_orientations, test_orientations, seed}, see docs/training.md
 
   # ----------------------------------------------------------- input channels
   # Sparse tracers leave most cells empty (99.95% at spacing 10 on a 512^3

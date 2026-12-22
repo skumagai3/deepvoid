@@ -1,0 +1,39 @@
+# As n256_galaxies_lum_light_noweights_color_lumwide_cond_all_nodist_wedges_middle, but split by rotated subcubes
+# (split.rotated_subcube_split): the box is cut into 64 subcubes of 64^3 cells (51 h^-1 Mpc), 8 of them (one per octant)
+# are held out completely, and the 48 orientations of each of the other 56 are divided into 40 for training,
+# 4 for validation and 4 for testing. Asks whether unseen orientations of training subcubes score like subcubes
+# the model never saw (research notebook 36, which trains folds 0, 1 and 2).
+# Each subcube is scored on its own, so these scores do not compare with the wedge scores.
+name: n256_galaxies_lum_light_noweights_color_lumwide_cond_all_nodist_rotated_subcubes
+output: /content/drive/MyDrive/deepvoid_runs/coarse
+seed: 12
+
+data:
+  inputs: [tng300-3/n256/galaxies/lum-light/L3/rsd-radial, tng300-3/n256/galaxies/lum-light/L5/rsd-radial,
+           tng300-3/n256/galaxies/lum-light/L7/rsd-radial, tng300-3/n256/galaxies/lum-light/L10/rsd-radial,
+           tng300-3/n256/galaxies/lum-light/L3/rsd-radial-shift, tng300-3/n256/galaxies/lum-light/L5/rsd-radial-shift,
+           tng300-3/n256/galaxies/lum-light/L7/rsd-radial-shift, tng300-3/n256/galaxies/lum-light/L10/rsd-radial-shift]
+  labels: tng300-3/n256/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  extra_channels: [color, wide]
+  split:
+    method: rotated_subcubes
+    subcubes: {size: 64, fold: 0, val_orientations: 4, test_orientations: 4, seed: 12}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+
+model:
+  depth: 4
+  base_filters: 16
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  crop: 48
+  val_crop: 32
+  epochs: 60
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss: {name: scce, class_weights: null}
+  early_stopping: {monitor: val_mcc, patience: 8, min_delta: 0.002}
+
+evaluate: {crop: 64, margin: 16}

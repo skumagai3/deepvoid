@@ -49,6 +49,11 @@ training, and those on the diagonal x = y (between validation and test in the
 validation and odd to test, so nothing is left out and the two differ only
 there. The column x = y = 0 (the z axis through the observer, where the
 azimuth is undefined) belongs to no part.
+
+Rotated subcubes (``rotated_subcube_split``): the box is cut into subcubes, a
+few of them are held out completely, and the 48 orientations (rotations and
+mirror images) of each of the others are divided between training, validation
+and testing. See :class:`Subcubes`.
 """
 
 from __future__ import annotations
@@ -93,7 +98,8 @@ class Region:
 def slab_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15),
                buffer: int = 16, axis: int = 0, train_fraction: float = 1.0,
                method: str = "slabs", layout: str | None = None,
-               train_part: str | None = None, z_layer: int = 128) -> dict[str, Region]:
+               train_part: str | None = None, z_layer: int = 128,
+               subcubes: dict | None = None) -> dict[str, Region]:
     """Split an n-cell axis into train, val and test slabs with buffers.
 
     ``buffer`` (in cells) should be at least the receptive-field half-width
@@ -105,9 +111,9 @@ def slab_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15)
     test slabs stay exactly where they are, so runs with less training data
     score on the same regions (data-limit tests).
 
-    ``method``, ``layout``, ``train_part`` and ``z_layer`` are accepted so a
-    config's whole ``data.split`` can be passed; for ``"wedges"`` use
-    :func:`make_split`.
+    ``method``, ``layout``, ``train_part``, ``z_layer`` and ``subcubes`` are
+    accepted so a config's whole ``data.split`` can be passed; for the other
+    methods use :func:`make_split`.
     """
     if method != "slabs" or layout is not None or train_part is not None:
         raise ValueError(f"slab_split makes slabs; for method {method!r} use make_split")
@@ -288,8 +294,129 @@ def wedge_split(n: int, fractions: tuple[float, float, float] = (0.7, 0.15, 0.15
     raise ValueError("wedge layout must be 'middle' or 'edges'")
 
 
+N_ORIENTATIONS = 48
+
+
+@dataclass(frozen=True)
+class Subcubes:
+    """Subcubes of side ``size`` cells, each with the orientations it may be shown in.
+
+    ``origins`` are the subcubes' lowest corners in cells of an ``n`` grid and
+    ``orientations`` one tuple of orientation numbers per subcube (0 to 47,
+    see :func:`turn`). Crops are drawn inside single subcubes and turned to
+    one of that subcube's orientations. In a shifted view the subcubes move
+    with the labels, so a subcube is the same piece of the simulation, with the
+    same orientations, in every view.
+    """
+
+    name: str
+    size: int
+    n: int
+    origins: tuple
+    orientations: tuple
+    kind: str = "subcubes"
+
+    def mask(self, n: int | None = None) -> np.ndarray:
+        """Boolean (n, n, n) array that is True inside the subcubes."""
+        n = self.n if n is None else n
+        size, rest = divmod(self.size * n, self.n)
+        if rest:
+            raise ValueError(f"subcubes of {self.size} cells do not fit a grid of {n}")
+        out = np.zeros((n, n, n), bool)
+        for o in self.origins:
+            i, j, k = (c * n // self.n for c in o)
+            out[i:i + size, j:j + size, k:k + size] = True
+        return out
+
+    def shifted_origins(self, shift=(0, 0, 0)) -> np.ndarray:
+        """(subcubes, 3) origins in a view whose labels are rolled by ``shift`` cells."""
+        if any(int(s) % self.size for s in shift):
+            raise ValueError(f"a view shifted by {tuple(shift)} cells cuts through "
+                             f"subcubes of {self.size} cells")
+        return (np.asarray(self.origins, np.int64) + np.asarray(shift, np.int64)) % self.n
+
+    def allowed(self) -> np.ndarray:
+        """Boolean (subcubes, 48) array: the orientations each subcube may be shown in."""
+        out = np.zeros((len(self.origins), N_ORIENTATIONS), bool)
+        for row, turns in zip(out, self.orientations):
+            row[list(turns)] = True
+        return out
+
+
+def rotated_subcube_split(n: int, size: int = 64, fold: int = 0, val_orientations: int = 4,
+                          test_orientations: int = 4, seed: int = 12) -> dict[str, Subcubes]:
+    """Hold out some subcubes completely and some orientations of all the others.
+
+    The box is cut into (n / size)^3 subcubes. One subcube from each octant of
+    the box is held out (region ``"test"``); ``fold`` picks which, and
+    different folds hold out different subcubes. Each subcube's 48 orientations are shuffled with
+    ``seed`` (the same in every fold) and divided into ``test_orientations``,
+    ``val_orientations`` and the rest. The other regions hold the subcubes that
+    are not held out: ``"train"`` in their training orientations, ``"val"`` in their
+    validation orientations and ``"rotated"`` in their test orientations. The held-out
+    subcubes are scored in their own test orientations, so a subcube is scored in the
+    same orientations whether a fold holds it out or trains on it, and scores of one
+    subcube in different folds compare directly.
+    """
+    per_axis, rest = divmod(n, size)
+    if rest or per_axis % 2:
+        raise ValueError(f"subcubes of {size} cells must divide a grid of {n} an even number of times")
+    per_octant = (per_axis // 2) ** 3
+    if per_octant < 2:
+        raise ValueError("need at least 4 subcubes along each axis")
+    if not 0 <= fold < per_octant:
+        raise ValueError(f"fold must be 0 to {per_octant - 1}")
+    if val_orientations < 1 or test_orientations < 1 or val_orientations + test_orientations >= N_ORIENTATIONS:
+        raise ValueError("need at least one training, validation and test orientation")
+    rng = np.random.default_rng(seed)
+    origins = [(i * size, j * size, k * size) for i in range(per_axis)
+               for j in range(per_axis) for k in range(per_axis)]
+    turns = {o: [int(g) for g in rng.permutation(N_ORIENTATIONS)] for o in origins}
+    held = set()
+    for octant in np.ndindex(2, 2, 2):
+        inside = [o for o in origins if all(c // (n // 2) == q for c, q in zip(o, octant))]
+        held.add(inside[rng.permutation(len(inside))[fold]])
+    t, v = test_orientations, test_orientations + val_orientations
+    kept = [o for o in origins if o not in held]
+
+    def region(name, cubes, a, b):
+        return Subcubes(name, size, n, tuple(cubes), tuple(tuple(sorted(turns[o][a:b])) for o in cubes))
+    return {"train": region("train", kept, v, None), "val": region("val", kept, t, v),
+            "test": region("test", [o for o in origins if o in held], 0, t),
+            "rotated": region("rotated", kept, 0, t)}
+
+
+# Axis orders of orientations 0-7, 8-15, ...; the same list as pipeline.PERMUTATIONS.
+AXIS_ORDERS = ((0, 1, 2), (1, 2, 0), (2, 0, 1), (0, 2, 1), (2, 1, 0), (1, 0, 2))
+
+
+def orientation_parts(g: int) -> tuple[int, tuple[int, int, int]]:
+    """Orientation ``g`` (0-47) as (index into AXIS_ORDERS, one flip flag per axis)."""
+    return g // 8, (g // 4 % 2, g // 2 % 2, g % 2)
+
+
+def turn(a: np.ndarray, g: int, vector_at: int | None = None) -> np.ndarray:
+    """``a`` (x, y, z, ...) in orientation ``g``; the NumPy twin of the sampler's turn.
+
+    The axes are reordered, then flipped. If the array carries a vector in the
+    channels ``vector_at`` to ``vector_at + 2`` (the line of sight), its
+    components are reordered and negated the same way.
+    """
+    p, flips = orientation_parts(g)
+    order = AXIS_ORDERS[p]
+    out = np.transpose(a, order + tuple(range(3, a.ndim)))
+    out = np.flip(out, [i for i, f in enumerate(flips) if f])
+    if vector_at is not None:
+        out = out.copy()
+        v = out[..., vector_at:vector_at + 3]
+        out[..., vector_at:vector_at + 3] = v[..., list(order)] * (1 - 2 * np.asarray(flips, v.dtype))
+    return out
+
+
 def make_split(n: int, split: dict) -> dict:
-    """The regions for a config's ``data.split`` (``method``: "slabs" or "wedges")."""
+    """The regions for a config's ``data.split`` (``method``: "slabs", "wedges" or "rotated_subcubes")."""
+    if split.get("method") == "rotated_subcubes":
+        return rotated_subcube_split(n, **(split.get("subcubes") or {}))
     if split.get("method", "slabs") == "wedges":
         return wedge_split(n, split["fractions"], split["buffer"], split.get("layout") or "middle",
                            split.get("train_part"), int(split.get("z_layer") or 128))
@@ -297,13 +424,18 @@ def make_split(n: int, split: dict) -> dict:
 
 
 def split_to_dict(regions: dict) -> dict:
-    """``split.json`` contents for slabs or wedges."""
+    """``split.json`` contents."""
     return {k: asdict(v) for k, v in regions.items()}
 
 
 def load_split(raw: dict) -> dict:
-    """Regions from ``split.json`` contents: wedges carry ``kind: wedge``, slabs no kind.
+    """Regions from ``split.json`` contents: wedges and subcubes carry a ``kind``, slabs none.
 
     Wedges saved before ``outside`` existed load with ``outside=False``.
     """
-    return {k: (Wedge(**v) if v.get("kind") == "wedge" else Region(**v)) for k, v in raw.items()}
+    def region(v):
+        if v.get("kind") == "subcubes":
+            return Subcubes(**{**v, "origins": tuple(map(tuple, v["origins"])),
+                               "orientations": tuple(map(tuple, v["orientations"]))})
+        return Wedge(**v) if v.get("kind") == "wedge" else Region(**v)
+    return {k: region(v) for k, v in raw.items()}

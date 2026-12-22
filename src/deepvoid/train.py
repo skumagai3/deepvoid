@@ -362,6 +362,9 @@ def evaluate_run(out: str | Path, catalog: Catalog | None = None, **overrides) -
     if cfg["data"]["subcubes"] is not None:      # scored per subcube, see subcubes.py
         from .subcubes import evaluate_subcubes
         return evaluate_subcubes(out, cfg, catalog)
+    if cfg["data"]["split"].get("method") == "rotated_subcubes":     # scored per subcube
+        from .rotated_subcubes import evaluate_rotated_subcubes
+        return evaluate_rotated_subcubes(out, cfg, catalog)
     if cfg["data"]["survey"]:                    # scored through fixed survey views, see survey_run.py
         from .survey_run import score_survey
         results = score_survey(out, "test", catalog, cfg=cfg)
