@@ -25,12 +25,13 @@ explains the whole problem from the physics up.
   ([doi:10.5281/zenodo.24261832](https://doi.org/10.5281/zenodo.24261832);
   `notebooks/03_use_trained_model.ipynb`).
 - Tested on: IllustrisTNG TNG300-3-Dark at redshift 0, with subhalos as
-  tracers. The same model also works on Bolshoi and SMDPL halos without
-  retraining.
-- Experimental: redshift space, survey masks (SDSS DR7), galaxies picked by
-  luminosity, velocity-shear (V-web) labels, and void catalogs. The code and
-  configs are here (`configs/research/`, `notebooks/research/`), but there
-  are no trained weights for these yet.
+  tracers. The same model also works on halos from the Bolshoi and SMDPL
+  (Small MultiDark Planck) simulations without retraining.
+- Experimental: redshift space, survey masks (Sloan Digital Sky Survey, SDSS,
+  data release 7), galaxies picked by luminosity, velocity-shear (V-web)
+  labels, and void catalogs. The code and configs are here
+  (`configs/research/`, `notebooks/research/`), but there are no trained
+  weights for these yet.
 - Not tested on: real galaxy surveys, or tracers sparser than
   $10\,h^{-1}\,\mathrm{Mpc}$. The published model was trained in real space, and
   it does much worse on redshift-space positions. Check it on your own data
@@ -128,7 +129,51 @@ the TNG box, for voids larger than $3\,h^{-1}\,\mathrm{Mpc}$, it recovers 68% of
 the true voids at a tracer separation of 5, but only 16% at 10. At that
 separation the model misses many of the thin walls between voids, so
 neighboring voids get merged. `notebooks/research/18_void_definitions.ipynb`
-compares these catalogs with VoidFinder and VIDE.
+compares these catalogs with VoidFinder and with VIDE (the Void IDentification
+and Examination toolkit), using the Python version of VIDE,
+[pyVIDE](https://github.com/nicosmo/pyVIDE).
+
+We also looked for voids in the SMDPL mock survey, since a real survey is harder
+than a simulation box: it has an edge, and its galaxies are in redshift space.
+The figure below is one slice through the mock. It shows the true voids, the
+voids DeepVoid finds, and the voids from two widely used void finders,
+VoidFinder and Voronoi Voids (V²).
+
+<p align="center">
+  <img src="docs/figures/smdpl_mock_voids.png" width="900"
+       alt="A slice through the SMDPL mock survey with the true voids and the voids from DeepVoid, VoidFinder and V2, one color per void">
+</p>
+
+The mock puts an observer at one corner of the box, looking out over an eighth
+of the sky to $333\,h^{-1}\,\mathrm{Mpc}$ ($z = 0.114$). For galaxies we use
+SMDPL's most massive halos and subhalos, keeping as many per unit volume as SDSS
+has galaxies brighter than $M_r = -20$, so the voids are traced about as
+sparsely as they would be in SDSS (a mean separation of
+$5.5\,h^{-1}\,\mathrm{Mpc}$). Each halo is then moved along the observer's line
+of sight by its own velocity, as redshift-space distortions do. It's still only
+an imitation of a volume-limited sample: the halos have no luminosities, and we
+left out the SDSS footprint, holes in the coverage and fiber collisions.
+
+The voids look different from panel to panel partly because each method defines
+a void differently. The true voids are regions the T-web calls void in the dark
+matter, in real space, and DeepVoid is trained to find those. VoidFinder builds
+voids out of large, nearly empty spheres. V² divides space into cells around the
+galaxies and joins the cells around each low-density spot, so its voids reach up
+to the ridges between them and include walls. DeepVoid is shown twice, once with
+only the halos inside the survey and once with the whole box. It misses almost
+none of the larger true voids (effective radius above
+$10\,h^{-1}\,\mathrm{Mpc}$) completely, but it joins more than half of them to a
+neighbor.
+
+VoidFinder (El-Ad & Piran 1997; Hoyle & Vogeley 2002) and V² are run with the
+Void Analysis Software Toolkit ([VAST](https://github.com/DESI-UR/VAST); Douglass
+et al. 2022). VoidFinder uses VAST's default settings. V² uses VAST's SDSS DR7
+settings, with voids joined and dropped by the rules of VIDE (Sutter et al.
+2015).
+
+The code that finds these voids and draws the figure is in this repository, in
+the Jupyter notebook
+[`34_survey_voids.ipynb`](notebooks/research/34_survey_voids.ipynb).
 
 ## Install
 
@@ -358,6 +403,15 @@ and include CosmoSim's requested acknowledgment:
 > simulations have been performed within the Bolshoi project of the University
 > of California High-Performance AstroComputing Center (UC-HiPACC) and were
 > run at the NASA Ames Research Center.
+
+The void finders DeepVoid is compared with:
+
+- VAST, which has both VoidFinder and V²: Douglass et al. 2022, Journal of
+  Open Source Software 7, 4033, doi:10.21105/joss.04033
+- VoidFinder: El-Ad & Piran 1997, ApJ 491, 421; Hoyle & Vogeley 2002, ApJ 566, 641
+- VIDE: Sutter et al. 2015, Astronomy and Computing 9, 1; pyVIDE, a Python
+  re-implementation by Nico Schuster, doi:10.5281/zenodo.22737440
+- ZOBOV, the method behind VIDE and V²: Neyrinck 2008, MNRAS 386, 2101
 
 ## License
 
