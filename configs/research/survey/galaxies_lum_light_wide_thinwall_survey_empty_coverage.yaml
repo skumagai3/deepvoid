@@ -1,0 +1,49 @@
+# galaxies_lum_light_survey_empty_coverage (this folder) with two additions, nothing else changed:
+#
+# - the wide channel: the same luminosities smoothed with sigma = lambda, next to sigma = 0.5 lambda, corrected
+#   at the survey's edges the same way;
+# - thin-wall weighting: wall voxels in runs of non-void voxels at most 2.4 h^-1 Mpc long get loss weight 3.
+#   Thin walls are found on the full labels, before the mask; unobserved voxels stay out of the loss.
+#
+# Without masks, at 256^3 and 3 seeds, the wide channel gained as much as galaxy color, and color on top of it
+# added 0.002 to 0.004 in four-class MCC, so color is left out here; it does not work with data.survey yet.
+# One seed, so differences below about 0.01 are not resolved.
+
+name: galaxies_lum_light_wide_thinwall_survey_empty_coverage
+output: /content/drive/MyDrive/deepvoid_runs
+seed: 12
+
+data:
+  inputs: [tng300-3/galaxies/lum-light/L3/rsd-radial, tng300-3/galaxies/lum-light/L5/rsd-radial,
+           tng300-3/galaxies/lum-light/L7/rsd-radial, tng300-3/galaxies/lum-light/L10/rsd-radial,
+           tng300-3/galaxies/lum-light/L3/rsd-radial-shift, tng300-3/galaxies/lum-light/L5/rsd-radial-shift,
+           tng300-3/galaxies/lum-light/L7/rsd-radial-shift, tng300-3/galaxies/lum-light/L10/rsd-radial-shift]
+  labels: tng300-3/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  extra_channels: [wide]                 # the same luminosity smoothed with sigma = lambda
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+  survey:
+    mask_dir: SDSS/training_masks
+    mask_mix: {dr7: 1.0}
+    validation_mix: {dr7: 1.0}
+    fill: empty
+    coverage_channel: true
+    r_max: [100.0, 355.0]
+    min_observed: 0.1
+    score_views: {dr7: 4, synthetic: 0}
+
+model:
+  depth: 5
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  epochs: 120
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss:
+    name: scce
+    class_weights: null
+    thin_wall: {thickness_mpc: 2.4, weight: 3.0, classes: [wall]}
+  early_stopping: {monitor: val_mcc, patience: 15, min_delta: 0.002}

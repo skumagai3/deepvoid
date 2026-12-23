@@ -196,6 +196,14 @@ notebook 25 section 1d), and the masks of notebook 30 must be in
    `labels.IGNORE` where not observed, then the line-of-sight channels and
    the symmetry.
 
+`data.extra_channels: [wide]` adds the same tracers smoothed with twice the
+sigma, corrected at the survey's edges the same way; the padding grows with the
+wider kernel, so crops cost more at large λ. The other extra channels need a
+second tracer catalog per input and are not available here yet. Before
+training, one crop is compared with the NumPy reference and the most padded
+crop is built once (`survey_run.check_sampler`); the run stops there if they
+differ or it does not fit in memory.
+
 Ignored voxels are left out of the loss (mean over the batch's scored
 voxels), of the logged accuracy and of the validation scores. Validation
 crops use the validation masks (`validation_mix`). After training, the test
@@ -255,8 +263,10 @@ elsewhere. Validation and test scores are unweighted. The run folder gets
 `thin_wall.json` with the settings, the thickness in cells and the share of
 each class's voxels tagged. T has no default; notebook 32 section 6d measures
 how much of a model's wall-to-void error lies in thin structure at several
-thicknesses. Not available with distillation, deep supervision, survey masks
-or the first paper's subcubes.
+thicknesses. With survey masks the tags are still found on the full label grid,
+before the mask, and unobserved voxels stay out of the loss whatever their
+weight. Not available with distillation, deep supervision or the first paper's
+subcubes.
 
 Distance output: With `training.loss.distance: {weight: α, scale_mpc: L, delta: δ}`,
 the U-Net gets a second output, `distance`: a linear 1×1×1 convolution on the same

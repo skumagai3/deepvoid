@@ -11,6 +11,7 @@ Requires TensorFlow (through ``survey_sampler``).
 from __future__ import annotations
 
 import json
+import time
 import warnings
 from pathlib import Path
 
@@ -18,6 +19,7 @@ import numpy as np
 
 from .inputs import smoothing_cells
 from .observe.sky_mask import SkyMask, fill_enclosed_gaps
+from .preprocess import FLOOR
 from .survey_inputs import TracerIndex, star_fraction
 
 SPLITS = ("train", "val", "test")
@@ -40,7 +42,7 @@ def load_masks(cfg: dict, catalog) -> tuple[dict, dict]:
 
 
 def tracer_parts(cfg: dict, catalog, names: list[str], norms: dict, n: int, box: float):
-    """Per input: TracerIndex, channel normalizers {"raw", "smooth"}, box mean density, sigma in cells.
+    """Per input: TracerIndex, channel normalizers {"raw", "smooth", "wide"}, box mean density, sigma in cells.
 
     The box mean is the tracers' total mass over n^3 cells, the mean of the
     unmasked grid. A tracer catalog must match its grid's box.
@@ -61,6 +63,8 @@ def tracer_parts(cfg: dict, catalog, names: list[str], norms: dict, n: int, box:
         if smoothing:
             entry["smooth"] = norms[f"{name}#smooth"]
             sigma.append(smoothing_cells(smoothing, catalog.info(name).get("spacing"), box / n))
+            if "wide" in (cfg["data"].get("extra_channels") or ()):
+                entry["wide"] = norms[f"{name}#wide"]
         else:
             sigma.append(None)
         norm_list.append(entry)
@@ -68,8 +72,13 @@ def tracer_parts(cfg: dict, catalog, names: list[str], norms: dict, n: int, box:
 
 
 def samplers(cfg: dict, catalog, out: Path, regions: dict, names: list[str], labels: list[np.ndarray],
-             spacings, los: dict | None, label_copies: int, n: int, box: float):
-    """The training sampler and the fixed validation batches (label -> list of (x, y))."""
+             spacings, los: dict | None, label_copies: int, n: int, box: float, thin_wall: dict | None = None):
+    """The training sampler and the fixed validation batches (label -> list of (x, y)).
+
+    ``thin_wall`` (weight, thickness in cells, class ids) goes to the training
+    sampler only; validation is not weighted. One training crop is checked
+    against the NumPy reference first (:func:`check_sampler`).
+    """
     from .config import input_label
     from .survey_sampler import SurveySampler
     from .train import _shift, _to_numpy
@@ -87,7 +96,8 @@ def samplers(cfg: dict, catalog, out: Path, regions: dict, names: list[str], lab
                           crop=tr["crop"], batch_size=tr["batch_size"], steps_per_epoch=tr["steps_per_epoch"],
                           rotate=tr["rotate"], seed=cfg["seed"], spacings=spacings,
                           curriculum=tr["curriculum"], label_copies=label_copies,
-                          shifts=[_shift(catalog, nm) for nm in names], **common)
+                          shifts=[_shift(catalog, nm) for nm in names], thin_wall=thin_wall, **common)
+    check_sampler(train)
     val_batches = {}
     for i, name in enumerate(names):
         source = SurveySampler([indexes[i]], [labels[i]], regions["val"], mask_groups=groups["val"],
@@ -99,6 +109,58 @@ def samplers(cfg: dict, catalog, out: Path, regions: dict, names: list[str], lab
         val_batches[input_label(name)] = [(_to_numpy(x), np.asarray(t, np.uint8))
                                           for x, t in (source.batch_at(j) for j in range(len(source)))]
     return train, val_batches
+
+
+CHECK_STEPS = 5                  # batches searched for the crops check_sampler uses
+CHECK_TOLERANCE = 0.01           # two voxels differ if log10(density / mean + floor) does by more than this
+CHECK_SHARE = 1e-4               # share of voxels allowed to differ: positions are float32 on the GPU, which moves a
+                                 # little of a galaxy's weight across a cell edge now and then
+
+
+def check_sampler(sampler) -> dict:
+    """Stop early if the sampler's crops differ from the NumPy reference, or do not fit in memory.
+
+    Builds one crop of the input with the least padding both ways
+    (``survey_inputs.crop_reference``) and compares its channels as the network
+    sees them before standardizing, then one crop of the input with the most
+    padding on the sampler's device only, for its memory and time. Returns the
+    share of voxels that differ, per channel. Draws nothing the training steps depend on.
+    """
+    from .inputs import WIDE_FACTOR
+    from .survey_inputs import crop_reference
+    crops = [d for step in range(CHECK_STEPS) for d in sampler.draws(step)["crops"]]
+    small = min(crops, key=lambda d: (sampler.rad[d["input"]], -d["observed_estimate"]))
+    large = max(crops, key=lambda d: sampler.rad[d["input"]])
+    v = small["input"]
+    t0 = time.time()
+    got = {k: None if f is None else np.asarray(f) for k, f in sampler.all_fields(small).items()}
+    diffs = {}
+    for key, factor in (("smooth", 1.0), ("wide", WIDE_FACTOR)):
+        if got[key] is None or not sampler.sigma[v]:
+            continue
+        # the reference thins with the crop's own seed, so it keeps the same tracers; random fill is not redrawn
+        if sampler.fill == "random":
+            continue
+        raw, ref, cover = crop_reference(sampler.indexes[v], small["origin"], sampler.crop, sampler.cell, sampler.box,
+                                         sampler.masks, small["view"], factor * sampler.sigma[v], sampler.fill,
+                                         small["thin_seed"], np.random.default_rng(0), sampler.star_fractions,
+                                         sampler.observer)
+        both = cover & got["cover"]
+        diffs["coverage"] = float(np.mean(cover != got["cover"]))
+        fields = {key: ref, "raw": raw}
+        for name, r in fields.items():
+            a, b = (np.log10(np.maximum(x[both], 0) / sampler.rho_bar[v] + FLOOR) for x in (got[name], r))
+            diffs[name] = float(np.mean(np.abs(a - b) > CHECK_TOLERANCE)) if both.any() else 0.0
+    bad = {k: d for k, d in diffs.items() if d > CHECK_SHARE}
+    if bad:
+        raise RuntimeError(f"survey crops differ from the NumPy reference (share of voxels, per channel): {bad}")
+    t1 = time.time()
+    np.asarray(sampler.all_fields(large)["smooth"])
+    print("survey crops match the NumPy reference (share of voxels that differ: "
+          + ", ".join(f"{k} {d:.1e}" for k, d in diffs.items())
+          + f"; {t1 - t0:.0f} s); the most padded crop, {large['block']}^3 voxels, took {time.time() - t1:.1f} s",
+          flush=True)
+    return diffs
 
 
 # ----------------------------------------------------------------------------- scoring

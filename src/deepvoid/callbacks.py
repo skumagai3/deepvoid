@@ -10,6 +10,7 @@ import csv
 import json
 import os
 import shutil
+import time
 from pathlib import Path
 
 import keras
@@ -233,6 +234,29 @@ class Validation(keras.callbacks.Callback):
             tf.summary.image("validation slice: truth (top), prediction (bottom)",
                              image[None], step=epoch)
         self.writer.flush()
+
+
+class TimeLeft(keras.callbacks.Callback):
+    """Prints the time per epoch, and the longest the run can still take, after its first three epochs.
+
+    The first epoch of a session includes compiling, so it is left out of the
+    average once there is another. Early stopping can end the run sooner.
+    """
+
+    def __init__(self, epochs: int, report: int = 3):
+        super().__init__()
+        self.epochs, self.report, self.times = epochs, report, []
+
+    def on_epoch_begin(self, epoch, logs=None):
+        self.start = time.time()
+
+    def on_epoch_end(self, epoch, logs=None):
+        self.times.append(time.time() - self.start)
+        if len(self.times) <= self.report:
+            used = self.times[1:] or self.times
+            each = sum(used) / len(used)
+            print(f"about {each / 60:.1f} min per epoch; at most {each * (self.epochs - epoch - 1) / 3600:.1f} h left "
+                  f"to epoch {self.epochs}, less with early stopping", flush=True)
 
 
 class RunState(keras.callbacks.Callback):

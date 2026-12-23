@@ -261,7 +261,9 @@ def crop_reference(index: TracerIndex, origin, crop: int, cell: float, box: floa
     """One crop built in NumPy from the same tracers the sampler uses (:func:`gather_tracers`).
 
     Returns (raw, smooth, coverage) of shape (crop,) * 3, raw and smooth as
-    unnormalized densities (float64).
+    unnormalized densities (float64). For the ``wide`` channel, call it with
+    ``inputs.WIDE_FACTOR`` times the smoothing: the smoothed field returned is
+    the wide one.
     """
     rad = kernel_radius(sigma_cells)
     p, w, o, g = gather_tracers(index, origin, crop, rad, cell, box, masks, view, fill, seed, rng,

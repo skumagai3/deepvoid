@@ -7,8 +7,8 @@ import numpy as np
 import pytest
 
 from deepvoid.observe.sky_mask import SkyMask, dr7_statistics, random_rotation, synthetic_mask
-from deepvoid.survey_inputs import (TracerIndex, View, build_block, cic_local, crop_reference, masked_box,
-                                    observe_tracers, observed_voxels, star_fraction, uniform_hash)
+from deepvoid.survey_inputs import (TracerIndex, View, build_block, cic_local, crop_reference, gather_tracers,
+                                    kernel_radius, masked_box, observe_tracers, observed_voxels, star_fraction, uniform_hash)
 
 
 def _stats(rng, star_radius=(0.02, 0.05)):
@@ -121,8 +121,71 @@ def test_ignore_label_loss():
                - float(WeightedSCCE(w, ignore_label=IGNORE)(tf.constant(y), tf.constant(p)))) < 1e-6
 
 
-@pytest.mark.parametrize("fill", ["empty", "random"])
-def test_tf_crops_match_numpy(fill):
+class _NumpySampler:
+    """What survey_run.check_sampler reads from a SurveySampler, with fields built in NumPy.
+
+    Its block is padded for the wide kernel and the narrow smoothing is cut out of
+    it, as on the GPU, while the reference pads each kernel by its own radius.
+    """
+    fill = "empty"
+
+    def __init__(self, wide_error=0.0):
+        self.masks, pos, mass = _world(n=48, box=19.2)
+        self.n, self.box, self.cell, self.crop = 48, 19.2, 0.4, 16
+        self.indexes, self.sigma = [TracerIndex(pos, mass, self.box, bins=8)] * 2, [1.0, 1.5]
+        self.rad = [kernel_radius(2 * s) for s in self.sigma]
+        self.rho_bar, self.observer = [mass.sum() / 48 ** 3] * 2, (0.0, 0.0, 0.0)
+        self.star_fractions = {k: star_fraction(m) for k, m in self.masks.items()}
+        self.wide_error = wide_error
+
+    def draws(self, step):
+        crops = []
+        for v in (0, 1):
+            view = View("s0", _octant_rotation(), 24.0)
+            origin = np.array([4 + step, 6, 8])
+            p, w, o, g = gather_tracers(self.indexes[v], origin, self.crop, self.rad[v], self.cell, self.box, self.masks,
+                                        view, "empty", 7 + step, np.random.default_rng(0), self.star_fractions)
+            crops.append({"input": v, "origin": origin, "view": view, "observed_estimate": 0.5, "thin_seed": 7 + step,
+                          "block_origin": o, "block": g, "pos": p, "weights": w})
+        return {"crops": crops}
+
+    def all_fields(self, d):
+        v, k = d["input"], self.rad[d["input"]]
+        sl = (slice(k, k + self.crop),) * 3
+        out = {}
+        for key, f in (("smooth", 1), ("wide", 2)):
+            raw, field, cover = build_block(d["pos"], d["weights"], d["block_origin"], (d["block"],) * 3, self.cell,
+                                            self.box, self.masks, d["view"], f * self.sigma[v], "empty")
+            out[key] = field[sl]
+        return {**out, "wide": out["wide"] * (1 + self.wide_error), "raw": raw[sl], "cover": cover[sl]}
+
+
+def test_check_sampler_accepts_matching_crops_and_stops_on_a_wrong_channel():
+    from deepvoid.survey_run import check_sampler
+    diffs = check_sampler(_NumpySampler())
+    assert set(diffs) == {"coverage", "raw", "smooth", "wide"} and max(diffs.values()) == 0
+    with pytest.raises(RuntimeError, match="wide"):
+        check_sampler(_NumpySampler(wide_error=0.1))
+
+
+def test_wide_channel_keeps_the_density_at_survey_edges():
+    """A uniform density stays at its mean in both smoothed channels, up to the survey's edge."""
+    n, box = 40, 40.0
+    g = (np.arange(n) + 0.0) * box / n
+    pos = np.stack(np.meshgrid(g, g, g, indexing="ij"), -1).reshape(-1, 3)
+    masks = _world()[0]
+    view = View("s0", _octant_rotation(), 45.0)
+    c = observed_voxels(pos, masks, view, box)
+    for sigma in (1.5, 3.0):
+        k = kernel_radius(sigma)
+        raw, smooth, cover = build_block(pos[c], np.ones(c.sum()), (-k,) * 3, (n + 2 * k,) * 3, box / n, box, masks, view,
+                                         sigma, "empty")
+        assert cover.any() and not cover.all()
+        np.testing.assert_allclose(smooth[cover], 1.0, atol=1e-6)
+
+
+@pytest.mark.parametrize("fill, wide", [("empty", False), ("empty", True), ("random", False), ("random", True)])
+def test_tf_crops_match_numpy(fill, wide):
     pytest.importorskip("tensorflow")
     from deepvoid.split import slab_split
     from deepvoid.survey_sampler import SurveySampler
@@ -132,6 +195,8 @@ def test_tf_crops_match_numpy(fill):
     index = TracerIndex(pos, mass, box, bins=8)
     labels = np.random.default_rng(1).integers(0, 4, (n, n, n)).astype(np.uint8)
     norm = {"raw": {"mean": -1.0, "std": 1.5, "floor": 1e-3}, "smooth": {"mean": -0.5, "std": 1.0, "floor": 1e-3}}
+    if wide:
+        norm["wide"] = {"mean": -0.4, "std": 0.8, "floor": 1e-3}
     s = SurveySampler([index], [labels], slab_split(n, buffer=2)["train"], masks, {"synthetic": list(masks)},
                       {"synthetic": 1.0}, [norm], [mass.sum() / n ** 3], [1.5], n, box, fill=fill,
                       r_max=(5.0, 40.0), min_observed=0.1, crop=24, batch_size=3, steps_per_epoch=2, seed=1)
@@ -150,11 +215,18 @@ def test_tf_crops_match_numpy(fill):
         assert np.array_equal(cover, ref[2][sl])
         np.testing.assert_allclose(raw, ref[0][sl], rtol=1e-5, atol=1e-5 * ref[0].max())
         np.testing.assert_allclose(smooth, ref[1][sl], rtol=1e-4, atol=1e-5 * ref[1].max())
+        w = s.all_fields(d)["wide"]
+        assert (w is None) != wide
+        if wide:
+            ref = build_block(d["pos_cells"].astype(np.float64) * cell + d["block_origin"] * cell,
+                              d["weights"].astype(np.float64), d["block_origin"], (d["block"],) * 3, cell, box,
+                              masks, d["view"], 3.0, fill)
+            np.testing.assert_allclose(np.asarray(w), ref[1][sl], rtol=1e-4, atol=1e-5 * ref[1].max())
     x, y = s.batch_at(5)
     x, y = np.asarray(x), np.asarray(y)
-    assert x.shape == (3, 24, 24, 24, 3) and y.shape == (3, 24, 24, 24)
+    assert x.shape == (3, 24, 24, 24, 3 + wide) and y.shape == (3, 24, 24, 24)
     # the coverage channel (last) is 1 exactly where the label is scored
-    assert np.array_equal(x[..., 2] == 1, y != 255)
+    assert np.array_equal(x[..., -1] == 1, y != 255)
     # the same crops (origins, views) whichever the fill
     other = SurveySampler([index], [labels], slab_split(n, buffer=2)["train"], masks, {"synthetic": list(masks)},
                           {"synthetic": 1.0}, [norm], [mass.sum() / n ** 3], [1.5], n, box,
@@ -165,7 +237,31 @@ def test_tf_crops_match_numpy(fill):
         assert np.allclose(d["view"].rotation, e["view"].rotation)
 
 
-@pytest.mark.parametrize("variant", ["empty", "random, no coverage channel", "conditioned"])
+def test_thin_wall_weights_follow_the_labels():
+    pytest.importorskip("tensorflow")
+    from deepvoid.labels import WALL
+    from deepvoid.split import slab_split
+    from deepvoid.survey_sampler import SurveySampler
+    from deepvoid.thin import thin_structure
+    masks, pos, mass = _world(n=48, box=19.2, area=(6000, 9000))
+    labels = np.zeros((48, 48, 48), np.uint8)
+    labels[::12] = WALL                              # sheets one cell thick: thin
+    labels[:, 20:30] = WALL                          # a slab ten cells thick: not thin
+    s = SurveySampler([TracerIndex(pos, mass, 19.2, bins=8)], [labels], slab_split(48, buffer=2)["train"], masks,
+                      {"synthetic": list(masks)}, {"synthetic": 1.0}, [{"raw": {"mean": 0.0, "std": 1.0}}],
+                      [mass.sum() / 48 ** 3], [None], 48, 19.2, r_max=(5.0, 30.0), crop=16, batch_size=2,
+                      steps_per_epoch=1, rotate=False, seed=2,
+                      thin_wall={"weight": 3.0, "thickness_cells": 3, "classes": [WALL]})
+    draws = s.draws(0)
+    _, y, w = (np.asarray(a) for a in s.build(draws))
+    thin = thin_structure(labels, 3, [WALL])
+    for k, d in enumerate(draws["crops"]):
+        sl = tuple(slice(o, o + 16) for o in d["origin"])
+        assert np.array_equal(w[k], np.where(thin[sl], 3.0, 1.0))
+        assert np.array_equal(y[k][y[k] != 255], labels[sl][y[k] != 255])
+
+
+@pytest.mark.parametrize("variant", ["empty", "random, no coverage channel", "conditioned", "wide, thin walls"])
 def test_tiny_survey_run_end_to_end(tmp_path, variant):
     pytest.importorskip("tensorflow")
     import yaml
@@ -213,7 +309,11 @@ def test_tiny_survey_run_end_to_end(tmp_path, variant):
            "training": {"crop": 16, "val_crop": 8, "batch_size": 2, "steps_per_epoch": 2,
                         "val_batches": 1, "epochs": 1, "mixed_precision": False, "xla": False},
            "evaluate": {"crop": 16, "margin": 4, "batch_size": 2}}
+    if variant.startswith("wide"):
+        cfg["data"]["extra_channels"] = ["wide"]
+        cfg["training"]["loss"] = {"name": "scce", "thin_wall": {"thickness_mpc": 4.0, "weight": 3.0, "classes": ["wall"]}}
     out = run(cfg)
+    assert (out / "thin_wall.json").exists() == variant.startswith("wide")
     log = (out / "log.csv").read_text()
     assert "val_mcc" in log
     scores = json.loads((out / "test_scores.json").read_text())
@@ -230,6 +330,6 @@ def test_tiny_survey_run_end_to_end(tmp_path, variant):
             np.testing.assert_array_equal(bands, np.array(v["confusion_matrix"]))
     import keras
     model = keras.models.load_model(out / "best.keras")
-    density = 2 + (0 if "no coverage" in variant else 1)
+    density = 2 + (0 if "no coverage" in variant else 1) + variant.startswith("wide")
     los = 3 if variant == "conditioned" else 4
     assert model.input_shape[-1] == density + los

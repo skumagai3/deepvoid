@@ -330,8 +330,6 @@ def check_thin_wall(cfg: dict) -> None:
         raise ValueError("training.loss.thin_wall does not work with training.distill yet")
     if cfg["model"]["deep_supervision"]:
         raise ValueError("training.loss.thin_wall does not work with model.deep_supervision yet")
-    if cfg["data"]["survey"]:
-        raise ValueError("training.loss.thin_wall does not work with data.survey yet")
     if cfg["data"]["subcubes"] is not None:
         raise ValueError("training.loss.thin_wall does not work with data.subcubes")
 
@@ -352,8 +350,8 @@ def check_extra_channels(cfg: dict) -> None:
     needs = [k for k in extra if k in ("color", "color_wide", "wide")]
     if needs and not cfg["data"]["smoothing"]:
         raise ValueError(f"data.extra_channels {needs} need data.smoothing (smoothed grids)")
-    if cfg["data"]["survey"]:
-        raise ValueError("data.extra_channels does not work with data.survey yet "
+    if cfg["data"]["survey"] and list(extra) != ["wide"]:
+        raise ValueError("with data.survey, data.extra_channels can only be [wide] for now "
                          "(survey crops are gridded from one tracer catalog per input)")
     if cfg["data"]["subcubes"]:
         raise ValueError("data.extra_channels does not work with data.subcubes")

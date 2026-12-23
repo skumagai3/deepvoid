@@ -41,7 +41,7 @@ from pathlib import Path
 import keras
 import numpy as np
 
-from .callbacks import EMA, RunState, Validation, read_log
+from .callbacks import EMA, RunState, TimeLeft, Validation, read_log
 from .catalog import Catalog
 from .config import (DISTANCE_SUFFIX, check_line_of_sight, check_unique_labels, input_label, load_config,
                      los_swap, n_los_channels, save_config)
@@ -171,7 +171,7 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
         from .survey_run import samplers as survey_samplers
         del inputs, soft
         train_data, val_batches = survey_samplers(cfg, catalog, out, regions, names, y, spacings, los,
-                                                  n_outputs, labels.n, labels.box_size)
+                                                  n_outputs, labels.n, labels.box_size, thin_wall=thin_wall)
     else:
         train_data = CropSampler(inputs, y, regions["train"], crop=tr["crop"],
                                  batch_size=tr["batch_size"], steps_per_epoch=tr["steps_per_epoch"],
@@ -182,12 +182,6 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                                  instances=instances,
                                  instance_head=ins_cfg["head"] if ins_cfg else "offset")
         del soft
-        if thin_wall is not None:
-            (out / "thin_wall.json").write_text(json.dumps({
-                **tr["loss"]["thin_wall"], "cell_mpc": cell,
-                "thickness_cells": thin_wall["thickness_cells"],
-                "share_tagged": {CLASS_NAMES[c]: v for c, v in train_data.thin_share.items()}},
-                indent=1))
         # Fixed validation crops, the same number for each input, scored per input.
         # They can be smaller than training crops: the validation slab is thinner
         # than the training slab, and the network takes any size.
@@ -220,6 +214,12 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                                              for x, t in (source[j] for j in range(len(source)))]
             del source
         del distance, instances
+    if thin_wall is not None:
+        (out / "thin_wall.json").write_text(json.dumps({
+            **tr["loss"]["thin_wall"], "cell_mpc": cell,
+            "thickness_cells": thin_wall["thickness_cells"],
+            "share_tagged": {CLASS_NAMES[c]: v for c, v in train_data.thin_share.items()}},
+            indent=1))
 
     # Model and optimizer: restored, started from a trained model, or fresh.
     if tr["distill"]:
@@ -320,6 +320,7 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                                 keras.layers.Concatenate(name="heads", dtype="float32")(model.outputs[1:]),
                                 name="instances")}
                             if ins_cfg else None)),
+        TimeLeft(tr["epochs"]),
     ]
     if first_epoch < tr["epochs"] and state.get("wait", 0) < patience:
         # Batches by global step (pipeline.CropSampler.batches); Keras prefetches them.

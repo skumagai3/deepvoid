@@ -17,6 +17,13 @@ For each crop of a batch (``survey_inputs`` describes what is observed):
    observed), then the line-of-sight channels and the symmetry, as in
    ``pipeline.CropSampler``.
 
+With the ``wide`` extra channel the same tracers are also smoothed with
+``inputs.WIDE_FACTOR`` times the sigma, corrected at the survey's edges the same
+way, and the padding grows to that kernel's radius. Channels: raw, smooth, wide,
+coverage, then the line of sight. With ``thin_wall`` the batches carry loss
+weights: walls are tagged as thin on the full label box, before the mask, and
+unobserved voxels stay out of the loss whatever their weight (``IGNORE``).
+
 Every draw for global step ``s`` comes from ``np.random.default_rng((seed,
 s))``, so a batch depends only on its step, as with ``CropSampler``.
 
@@ -30,6 +37,7 @@ import tensorflow as tf
 import keras
 
 from .curriculum import input_probabilities
+from .inputs import WIDE_FACTOR
 from .labels import IGNORE
 from .observe.sky_mask import SkyMask, random_rotation
 from .pipeline import PERMUTATIONS, Z_PERMUTATIONS, _line_of_sight, _symmetry, _turn_vectors
@@ -63,13 +71,17 @@ class SurveySampler(keras.utils.PyDataset):
     norms:
         Per input, the normalizers of its channels as saved by the run (dicts
         with ``mean``, ``std``, ``floor``): ``{"raw": ..., "smooth": ...}``,
-        either may be missing (``keep_raw: false``, no smoothing).
+        either may be missing (``keep_raw: false``, no smoothing). With
+        ``"wide"`` the wide channel is made (every input or none).
     rho_bar:
         Per input, the box mean of its unmasked grid (the density unit).
     sigma_cells:
         Per input, the smoothing sigma in cells (None: no smoothed channel).
     fill, coverage_channel, r_max, min_observed:
         See ``config.py`` (``data.survey``).
+    thin_wall:
+        None, or {"weight", "thickness_cells", "classes"} as for
+        ``pipeline.CropSampler``: batches become (x, y, w).
     Others as for ``pipeline.CropSampler``.
     """
 
@@ -80,7 +92,8 @@ class SurveySampler(keras.utils.PyDataset):
                  min_observed: float = 0.1, crop: int = 96, batch_size: int = 8, steps_per_epoch: int = 200,
                  rotate=True, seed: int = 0, spacings: list[float] | None = None, curriculum: dict | None = None,
                  label_copies: int = 1, line_of_sight: dict | None = None, shifts: list | None = None,
-                 observer=(0.0, 0.0, 0.0), star_fractions: dict | None = None, **kwargs):
+                 observer=(0.0, 0.0, 0.0), star_fractions: dict | None = None,
+                 thin_wall: dict | None = None, **kwargs):
         super().__init__(**kwargs)
         k = len(indexes)
         if not (len(labels) == len(norms) == len(rho_bar) == len(sigma_cells) == k):
@@ -89,6 +102,12 @@ class SurveySampler(keras.utils.PyDataset):
             raise ValueError("need one spacing per input")
         if fill not in ("empty", "random"):
             raise ValueError("fill must be 'empty' or 'random'")
+        if len({"wide" in nm for nm in norms}) != 1:
+            raise ValueError("the wide channel must be on for every input or for none")
+        if "wide" in norms[0] and not all(sigma_cells):
+            raise ValueError("the wide channel needs a smoothing sigma for every input")
+        if thin_wall is not None and label_copies > 1:
+            raise ValueError("thin_wall weights do not work with several outputs")
         groups = [g for g, p in mask_mix.items() if p > 0]
         if not groups or any(g not in mask_groups or not mask_groups[g] for g in groups):
             raise ValueError(f"mask_mix {mask_mix} needs masks in each group used: {mask_groups}")
@@ -98,7 +117,9 @@ class SurveySampler(keras.utils.PyDataset):
         p = np.array([mask_mix[g] for g in groups], float)
         self.group_p = p / p.sum()
         self.norms, self.rho_bar, self.sigma = norms, [float(r) for r in rho_bar], sigma_cells
-        self.rad = [kernel_radius(s) if s else 0 for s in sigma_cells]
+        self.wide = "wide" in norms[0]
+        self.rad_smooth = [kernel_radius(s) if s else 0 for s in sigma_cells]
+        self.rad = [kernel_radius(WIDE_FACTOR * s) for s in sigma_cells] if self.wide else self.rad_smooth
         self.n, self.box, self.cell = int(n), float(box), float(box) / int(n)
         self.fill, self.coverage_channel = fill, bool(coverage_channel)
         self.r_max, self.min_observed = (float(r_max[0]), float(r_max[1])), float(min_observed)
@@ -127,8 +148,22 @@ class SurveySampler(keras.utils.PyDataset):
         with tf.device(self.device):
             self.rasters = {name: _raster_tensors(masks[name], self.device) for name in used}
             self.kernels = [tf.constant(gaussian_kernel(s), tf.float32) if s else None for s in sigma_cells]
+            self.wide_kernels = [tf.constant(gaussian_kernel(WIDE_FACTOR * s), tf.float32) if self.wide else None
+                                 for s in sigma_cells]
+        self.thin = self.thin_weight = self.thin_share = None
+        if thin_wall is not None:             # one tag array per distinct label array
+            from .thin import thin_structure
+            by_id = {}
+            for y in labels:
+                if id(y) not in by_id:
+                    by_id[id(y)] = thin_structure(np.asarray(y), thin_wall["thickness_cells"], thin_wall["classes"])
+            self.thin = [by_id[id(y)] for y in labels]
+            first = np.asarray(labels[0])
+            self.thin_share = {int(c): float(self.thin[0][first == c].mean()) if (first == c).any()
+                               else float("nan") for c in thin_wall["classes"]}
+            self.thin_weight = float(thin_wall["weight"])
         self.offsets = tf.range(crop, dtype=tf.int32)
-        self.n_density = (sum(1 for key in ("raw", "smooth") if key in norms[0])
+        self.n_density = (sum(1 for key in ("raw", "smooth", "wide") if key in norms[0])
                           + (1 if self.coverage_channel else 0))
         self.los = None
         if line_of_sight is not None:
@@ -210,31 +245,40 @@ class SurveySampler(keras.utils.PyDataset):
     # -- the GPU part
     def crop_fields(self, d: dict):
         """(raw, smooth, coverage) of one crop as tensors (crop,) * 3: unnormalized densities, bool."""
+        f = self.all_fields(d)
+        return f["raw"], f["smooth"], f["cover"]
+
+    def all_fields(self, d: dict) -> dict:
+        """As :meth:`crop_fields`, by name, with ``wide`` (None without the wide channel)."""
         v, view = d["input"], d["view"]
         if view.mask not in self.rasters:
             with tf.device(self.device):
                 self.rasters[view.mask] = _raster_tensors(self.masks[view.mask], self.device)
         r = self.rasters[view.mask]
         with tf.device(self.device):
-            return _crop_fields(
+            raw, smooth, wide, cover = _crop_fields(
                 tf.constant(d["pos_cells"]), tf.constant(d["weights"]),
                 tf.constant(d["block_origin"], tf.int32), tf.constant(d["block"], tf.int32),
-                tf.constant(self.rad[v], tf.int32), tf.constant(self.crop, tf.int32),
+                tf.constant(self.rad[v], tf.int32), tf.constant(self.rad_smooth[v], tf.int32),
+                tf.constant(self.crop, tf.int32),
                 self.kernels[v] if self.kernels[v] is not None else tf.ones([1], tf.float32),
                 tf.constant(self.cell, tf.float64), tf.constant(self.n, tf.int32),
                 tf.constant(self.observer, tf.float64), tf.constant(view.rotation, tf.float64),
-                tf.constant(view.r_max, tf.float64), *r, tf.constant(self.fill == "random"))
+                tf.constant(view.r_max, tf.float64), *r, tf.constant(self.fill == "random"),
+                wide_kernel=self.wide_kernels[v])
+        return {"raw": raw, "smooth": smooth, "wide": wide if self.wide else None, "cover": cover}
 
     def build(self, draws: dict):
-        xs, ys, origins, vs = [], [], [], []
+        xs, ys, ws, origins, vs = [], [], [], [], []
         for d in draws["crops"]:
             v = d["input"]
-            raw, smooth, cover = self.crop_fields(d)
+            fields = self.all_fields(d)
+            cover = fields["cover"]
             with tf.device(self.device):
                 chans = []
-                for key, field in (("raw", raw), ("smooth", smooth)):
+                for key in ("raw", "smooth", "wide"):
                     if key in self.norms[v]:
-                        nm = self.norms[v][key]
+                        nm, field = self.norms[v][key], fields[key]
                         x = tf.math.log(field / self.rho_bar[v] + nm.get("floor", FLOOR)) / np.log(10.0)
                         chans.append((x - nm["mean"]) / nm["std"])
                 if self.coverage_channel:
@@ -243,10 +287,14 @@ class SurveySampler(keras.utils.PyDataset):
                 o = d["origin"]
                 y = self.labels[v][o[0]:o[0] + self.crop, o[1]:o[1] + self.crop, o[2]:o[2] + self.crop]
                 ys.append(tf.where(cover, tf.constant(y, tf.int32), IGNORE))
+                if self.thin is not None:
+                    t = self.thin[v][o[0]:o[0] + self.crop, o[1]:o[1] + self.crop, o[2]:o[2] + self.crop]
+                    ws.append(tf.constant(1.0 + (self.thin_weight - 1.0) * t.astype(np.float32), tf.float32))
             origins.append(o)
             vs.append(v)
         with tf.device(self.device):
             x, y = tf.stack(xs), tf.stack(ys)
+            w = tf.stack(ws) if ws else None
             if self.los is not None:
                 g = _line_of_sight(tf.constant(np.array(origins), tf.int32), self.offsets, self.cell, self.box,
                                    self.los["observer"], self.los["r_mean"], self.los["r_std"])
@@ -256,15 +304,16 @@ class SurveySampler(keras.utils.PyDataset):
             if draws["symmetry"] is not None:
                 p, flips = tf.constant(draws["symmetry"][0], tf.int32), tf.constant(draws["symmetry"][1])
                 x, y = _symmetry(x, p, flips), _symmetry(y, p, flips)
+                w = _symmetry(w, p, flips) if w is not None else None
                 if self.los is not None:
                     x = _turn_vectors(x, p, flips, self.n_density)
             x, y = tf.cast(x, tf.float32), tf.cast(y, tf.int32)
         if self.label_copies > 1:
             y = (y,) * self.label_copies
-        if self.spacings is None:
-            return x, y
-        s = tf.reshape(tf.constant([self.spacings[v] for v in vs], tf.float32), [-1, 1, 1, 1, 1])
-        return {"density": x, "spacing": s}, y
+        if self.spacings is not None:
+            s = tf.reshape(tf.constant([self.spacings[v] for v in vs], tf.float32), [-1, 1, 1, 1, 1])
+            x = {"density": x, "spacing": s}
+        return (x, y) if w is None else (x, y, w)
 
 
 _RASTERS: dict = {}      # (id of the SkyMask, device) -> tensors, shared by every sampler
@@ -292,12 +341,14 @@ def _mod360(x):
 
 
 @tf.function(reduce_retracing=True)
-def _crop_fields(pos, w, block_origin, g, rad, crop, kernel, cell, n, observer, rotation, r_max,
-                 values, nlon, nlat, lon0, lat0, step, full_lon, random_fill):
-    """Grid, observe and smooth one padded block; return the crop (raw, smooth, coverage).
+def _crop_fields(pos, w, block_origin, g, rad, rad_smooth, crop, kernel, cell, n, observer, rotation, r_max,
+                 values, nlon, nlat, lon0, lat0, step, full_lon, random_fill, wide_kernel=None):
+    """Grid, observe and smooth one padded block; return the crop (raw, smooth, wide, coverage).
 
     ``pos`` are local cell coordinates in the block (grid point i at i).
-    Same results as ``survey_inputs.build_block`` cut to the crop.
+    Same results as ``survey_inputs.build_block`` cut to the crop. The block is
+    padded by ``rad``, the radius of the widest kernel; ``rad_smooth`` is that of
+    ``kernel``. Without ``wide_kernel`` the wide field is an empty tensor.
     """
     # cloud-in-cell onto (g + 2)^3 (index shifted by one), then the block's g^3
     i0 = tf.floor(pos)
@@ -342,17 +393,29 @@ def _crop_fields(pos, w, block_origin, g, rad, crop, kernel, cell, n, observer, 
 
     if not random_fill:
         raw = raw * tf.cast(cover, tf.float32)
-    # separable Gaussian, no padding: g -> g - 2 rad = crop along each axis
-    stack = tf.stack([raw, tf.cast(cover, tf.float32)])[..., None]          # (2, g, g, g, 1)
-    for shape_k in ([-1, 1, 1, 1, 1], [1, -1, 1, 1, 1], [1, 1, -1, 1, 1]):
-        stack = tf.nn.conv3d(stack, tf.reshape(kernel, shape_k), strides=[1, 1, 1, 1, 1], padding="VALID")
-    num, den = stack[0, ..., 0], stack[1, ..., 0]
     s = tf.stack([rad, rad, rad])
     size_c = tf.stack([crop, crop, crop])
     cover_c = tf.slice(cover, s, size_c)
     raw_c = tf.slice(raw, s, size_c)
-    if random_fill:
-        smooth = num
-    else:
-        smooth = tf.math.divide_no_nan(num, den) * tf.cast(cover_c, tf.float32)
-    return raw_c, smooth, cover_c
+    stack = tf.stack([raw, tf.cast(cover, tf.float32)])[..., None]          # (2, g, g, g, 1)
+    # the narrow kernel needs only the crop and its own radius around it
+    e = rad - rad_smooth
+    side = crop + 2 * rad_smooth
+    inner = tf.slice(stack, tf.stack([0, e, e, e, 0]), tf.stack([2, side, side, side, 1]))
+    inner.set_shape([2, None, None, None, 1])
+    smooth = _smooth(inner, kernel, cover_c, random_fill)
+    wide = _smooth(stack, wide_kernel, cover_c, random_fill) if wide_kernel is not None else tf.zeros([0])
+    return raw_c, smooth, wide, cover_c
+
+
+def _smooth(stack, kernel, cover_c, random_fill):
+    """Gaussian smoothing of (density, coverage), (2, m, m, m, 1), cut to the crop by the kernel's radius.
+
+    Separable, no padding: each axis goes from m to m - 2 radius. With empty
+    fill the density is divided by the smoothed coverage and is 0 where the
+    crop is not observed.
+    """
+    for shape_k in ([-1, 1, 1, 1, 1], [1, -1, 1, 1, 1], [1, 1, -1, 1, 1]):
+        stack = tf.nn.conv3d(stack, tf.reshape(kernel, shape_k), strides=[1, 1, 1, 1, 1], padding="VALID")
+    num, den = stack[0, ..., 0], stack[1, ..., 0]
+    return tf.where(random_fill, num, tf.math.divide_no_nan(num, den) * tf.cast(cover_c, tf.float32))

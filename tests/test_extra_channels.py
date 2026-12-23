@@ -158,6 +158,9 @@ def test_config_validation():
             check_extra_channels(_cfg(extra_channels=[kind], smoothing=None))
     with pytest.raises(ValueError):
         check_extra_channels(_cfg(extra_channels=["counts"], smoothing=SMOOTH, survey={"fill": "empty"}))
+    with pytest.raises(ValueError):
+        check_extra_channels(_cfg(extra_channels=["wide", "color"], smoothing=SMOOTH, survey={"fill": "empty"}))
+    check_extra_channels(_cfg(extra_channels=["wide"], smoothing=SMOOTH, survey={"fill": "empty"}))
 
 
 @pytest.mark.parametrize("extra", [["counts"], ["color"], ["counts", "color"], ["color_wide", "wide", "red"]])
