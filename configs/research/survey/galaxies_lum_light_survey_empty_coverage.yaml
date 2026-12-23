@@ -1,0 +1,47 @@
+# Galaxies through survey masks: the lum-light galaxies seen through the SDSS DR7 mask.
+#
+# galaxies_lum_light_depth5_rsd_radial_cond_all_nodist_wedges_middle (configs/research/rsd/) trained through
+# survey masks, with the survey settings of subhalo_survey_empty_coverage (this folder): each crop is gridded
+# from the view's galaxy catalog, seen through the DR7 mask at a random rotation and a survey depth r_max
+# uniform in 100-355 h^-1 Mpc. Galaxies are thinned by completeness and weighted by luminosity / completeness.
+# Empty fill, one coverage channel, unobserved voxels left out of the loss and the scores. No class weights.
+# Against the run without masks, scored through the same views (notebook 26 section 2e), it shows what training
+# through the mask gives. One seed each, so differences below about 0.01 are not resolved.
+# The color and sigma = lambda luminosity channels and the thin-wall weighting do not work with data.survey yet.
+
+name: galaxies_lum_light_survey_empty_coverage
+output: /content/drive/MyDrive/deepvoid_runs
+seed: 12
+
+data:
+  inputs: [tng300-3/galaxies/lum-light/L3/rsd-radial, tng300-3/galaxies/lum-light/L5/rsd-radial,
+           tng300-3/galaxies/lum-light/L7/rsd-radial, tng300-3/galaxies/lum-light/L10/rsd-radial,
+           tng300-3/galaxies/lum-light/L3/rsd-radial-shift, tng300-3/galaxies/lum-light/L5/rsd-radial-shift,
+           tng300-3/galaxies/lum-light/L7/rsd-radial-shift, tng300-3/galaxies/lum-light/L10/rsd-radial-shift]
+  labels: tng300-3/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+  survey:
+    mask_dir: SDSS/training_masks
+    mask_mix: {dr7: 1.0}
+    validation_mix: {dr7: 1.0}
+    fill: empty
+    coverage_channel: true
+    r_max: [100.0, 355.0]
+    min_observed: 0.1
+    score_views: {dr7: 4, synthetic: 0}
+
+model:
+  depth: 5
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  epochs: 120
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss:
+    name: scce
+    class_weights: null
+  early_stopping: {monitor: val_mcc, patience: 15, min_delta: 0.002}
