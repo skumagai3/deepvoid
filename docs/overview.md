@@ -1,12 +1,10 @@
-# DeepVoid: the whole problem, step by step
+# How DeepVoid works
 
-This document explains what DeepVoid does and why, from the physics to the
-evaluation. It is written for someone comfortable with calculus, linear
-algebra and basic machine learning, but new to cosmology and to this
-particular segmentation problem. Equations are written in LaTeX (GitHub
-renders them).
+The physics, the method and the results in detail, for someone who knows
+calculus, linear algebra and some machine learning but not cosmology. For a
+page without equations, see [What DeepVoid does](overview_short.md).
 
-## The short version
+## Summary
 
 Galaxies are not scattered evenly through space. They trace a web of dense
 knots, threads and sheets, with huge nearly empty regions called voids in
@@ -20,15 +18,19 @@ a computer simulation of the universe, where the right answer is known.
 
 ![Four panels: the simulated dark matter, the true classes computed from it, the sparse tracers DeepVoid is given, and DeepVoid's prediction from those tracers.](figures/deepvoid_summary.png)
 
-*What DeepVoid does, on a part of the simulation the model never trained on.
-Top: the dark matter in one slice of the simulation and the true classes
+*A part of the simulation the model never trained on. Top: the dark matter in one slice of the simulation and the true classes
 computed from it (blue is void). A survey cannot see either of these. Bottom
 left: what a survey does see, a sparse set of galaxy-like objects (subhalos,
 mean spacing $10\,h^{-1}\,\mathrm{Mpc}$; the panel shows those within a slab $10\,h^{-1}\,\mathrm{Mpc}$
 thick). Bottom right: the classes DeepVoid predicts from those points alone.
 The large voids are recovered; thin walls that cross them are often missed.*
 
-The rest of this document explains each step.
+Sections 1 to 12 cover the main model, which works on real-space positions in
+a periodic box. Sections 13 to 16 add what a real survey does to the data:
+redshift space, an edge, the Sloan Digital Sky Survey (SDSS) mask, and
+galaxies as the tracers. Section 17 splits the void voxels into separate
+voids. Section 18 lists the other things we tried, and Section 19 says where
+everything is in the repository.
 
 Contents
 
@@ -44,8 +46,14 @@ Contents
 10. [Predicting a whole box](#10-predicting-a-whole-box)
 11. [Evaluation](#11-evaluation)
 12. [Results so far](#12-results-so-far)
-13. [From voxels to a void catalog](#13-from-voxels-to-a-void-catalog)
-14. [Glossary](#14-glossary)
+13. [Redshift space](#13-redshift-space)
+14. [A mock survey](#14-a-mock-survey)
+15. [The SDSS DR7 mask](#15-the-sdss-dr7-mask)
+16. [Galaxies instead of subhalos](#16-galaxies-instead-of-subhalos)
+17. [From voxels to a void catalog](#17-from-voxels-to-a-void-catalog)
+18. [Other things we tried](#18-other-things-we-tried)
+19. [Where everything is](#19-where-everything-is)
+20. [Glossary](#20-glossary)
 
 ---
 
@@ -63,7 +71,7 @@ cosmic web:
 
 ![Map of galaxies observed by the Sloan Digital Sky Survey, in two wedges out to redshift 0.14.](figures/sdss_galaxy_map.jpg)
 
-*The real thing: a slice of the galaxy map from the Sloan Digital Sky Survey.
+*A slice of the galaxy map from the Sloan Digital Sky Survey.
 We are at the center; each dot is a galaxy, and distance from the center is
 redshift z, the stretching of a galaxy's light by cosmic expansion, which
 grows with distance (z = 0.14 is about 2 billion light years). The galaxies trace
@@ -95,7 +103,7 @@ Szalay 2012), so the initial density profile, and even the pattern of
 primordial fluctuations, is partly preserved inside them (Aragon-Calvo &
 Szalay 2013; Cai & Neyrinck 2025).
 
-Voids only get emptier. Write the density contrast as
+Voids keep getting emptier. Write the density contrast as
 
 $$
 \delta(\mathbf{x}) = \frac{\rho(\mathbf{x}) - \bar\rho}{\bar\rho}.
@@ -152,8 +160,8 @@ closely (Hamaus et al. 2014). As a void expands it becomes more spherical
 from surrounding structure (van de Weygaert & Platen 2011). Averaged over
 many voids, the shape is spherical, which is what the tests below rely on.
 
-They are small universes of their own. A void interior behaves like a
-patch of a lower-density universe that expands faster than its surroundings
+A void interior behaves like a patch of a lower-density universe that
+expands faster than its surroundings
 (Goldberg & Vogeley 2004). Dark energy has the same density everywhere, so
 where there is little matter it dominates earlier and more strongly: voids
 are the most dark-energy-dominated places in the universe (Verza et al.
@@ -222,7 +230,7 @@ All of these tests need a catalog of voids.
   is a clean setting for studying how environment shapes galaxies (Kreckel
   et al. 2011; van de Weygaert & Platen 2011).
 
-### The catch: what is a void?
+### Void definitions
 
 There is no agreed definition. Colberg et al. (2008) ran thirteen void
 finders on the same simulated volume: all of them found the large central
@@ -282,9 +290,10 @@ upcoming surveys will map voids to much greater depth:
 - Euclid (Laureijs et al. 2011; Euclid Collaboration: Mellier et al. 2025);
 - the Nancy Grace Roman Space Telescope (Spergel et al. 2015; Wang et al.
   2022).
- The published model was trained on
+
+The published model was trained on
 real-space positions. Redshift space, a mock survey and the SDSS mask have
-been tried in experiments (see the README), but not a real survey.
+been tried in experiments (Sections 13 to 15), but not a real survey.
 
 Units: Distances are in $h^{-1}\,\mathrm{Mpc}$. Here $h$ is the Hubble constant in units
 of 100 $\mathrm{km\,s^{-1}\,Mpc^{-1}}$. Its value depends on the cosmological model you adopt,
@@ -337,15 +346,11 @@ $$
 The subhalos come from TNG300-1, the run with gas and stars, and the
 dark matter and the true classes from TNG300-3-Dark, a run of the same
 initial conditions with dark matter only. Ranking by subhalo mass is a
-stand-in for how a survey selects galaxies, which is by brightness. Since
-December 2026 the repository also builds galaxy samples ranked by
-luminosity (`observe.select_by_spacing` with `rank`, magnitudes from TNG's
-photometry with dust), with TNG's `SubhaloFlag` applied to drop subhalos
-that are not of cosmological origin (Nelson et al. 2019), to measure
-whether the choice of selection changes the results.
+stand-in for how a survey selects galaxies, which is by brightness. Section 16
+uses galaxies ranked by brightness.
 
 For comparison, DESI's luminous red galaxies (Zhou et al. 2023) and
-emission-line galaxies (Raichoor et al. 2023) have $\lambda \approx 11\text{–}13\,h^{-1}\,\mathrm{Mpc}$. $\lambda = 10$ is the regime that matters for real surveys, and
+emission-line galaxies (Raichoor et al. 2023) have $\lambda \approx 11\text{–}13\,h^{-1}\,\mathrm{Mpc}$. So $\lambda = 10$ is the closest of our four to those surveys, and it's
 the hardest one.
 
 ## 3. From points to a density field
@@ -384,7 +389,7 @@ $\delta = 0$ is average density, $\delta = -1$ is empty space, and halos reach $
 hundreds or more.
 
 At $\lambda = 10$, 8,615 points on $512^3 \approx 1.3 \times 10^8$ cells means 99.95% of cells are
-empty. This is the central difficulty: most of the input is zeros.
+empty.
 
 ## 4. The labels: the tidal tensor (T-web)
 
@@ -409,7 +414,7 @@ $$
 $$
 
 Smoothing: The field is first smoothed with a Gaussian of width $\sigma$, so the
-classification reflects structure on a chosen scale rather than grid noise.
+classification follows structure on a chosen scale and ignores grid noise.
 The grid itself acts as a smoothing of about one cell, $\sigma_G = \Delta$, so we fix
 the effective smoothing
 
@@ -468,8 +473,8 @@ gives the structure type:
 
 The threshold $\lambda_\mathrm{th} = 0.65$ is a choice. With $\lambda_\mathrm{th} = 0$ almost everything is
 wall and voids are tiny; a modest positive threshold gives a web that looks
-like the observed one. Every DeepVoid label uses $\lambda_\mathrm{th} = 0.65$ and
-$\sigma_\mathrm{eff} = 1\,h^{-1}\,\mathrm{Mpc}$.
+like the observed one. The labels use $\lambda_\mathrm{th} = 0.65$ and
+$\sigma_\mathrm{eff} = 1\,h^{-1}\,\mathrm{Mpc}$, except where Sections 17 and 18 say otherwise.
 
 ![Nine panels showing the labels for eigenvalue thresholds from -0.2 to 2.6.](figures/threshold_comparison.png)
 
@@ -483,9 +488,8 @@ different color scheme from the other figures.*
 In TNG300 this gives roughly 65% void, 26% wall, 9% filament and 0.5% halo
 by volume. The classes are strongly imbalanced.
 
-Important: the labels always come from the full dark-matter field, even
-when the input is a sparse set of subhalos. The task is to infer the true
-structure from incomplete data.
+The labels always come from the full dark-matter field, even
+when the input is a sparse set of subhalos.
 
 ## 5. The segmentation problem
 
@@ -494,13 +498,13 @@ channels), predict a label $y_v \in \{0, 1, 2, 3\}$ (void, wall, filament,
 halo) for every voxel v. In computer vision this is semantic
 segmentation: every pixel (here, voxel) gets a class, but separate
 objects of the same class are not told apart. Turning void voxels into
-separate voids is a later step (Section 13).
+separate voids is a later step (Section 17).
 
 Why it is hard:
 
 - Sparse input: At $\lambda = 10$ a typical void voxel is $5\text{–}10\,h^{-1}\,\mathrm{Mpc}$ from the
   nearest subhalo. Walls are thin (about $1\text{–}2\,h^{-1}\,\mathrm{Mpc}$) and often contain no
-  subhalo at all. The input simply does not contain enough information to
+  subhalo at all. The input doesn't have enough information to
   locate every wall, so some error is unavoidable.
 - Non-local labels: $\phi$ depends on $\delta$ everywhere through Poisson's equation,
   so the label at a point depends on matter well away from it. The network
@@ -516,8 +520,8 @@ The left half (orange) repeatedly halves the resolution to see larger
 structures; the right half (green) builds the resolution back up; the grey
 arrows carry fine detail straight across. The output (c) is a label for every
 voxel. Figure by M. A. Aragon-Calvo for Kumagai et al. (2026), adapted from
-Aragon-Calvo (2019). It shows 3 levels and $128^3$ inputs; the current default
-is 4 or 5 levels.*
+Aragon-Calvo (2019). It shows 3 levels and $128^3$ inputs; the default
+here is 4 levels, and the main model has 5.*
 
 A convolutional neural network (CNN) applies the same small filter at
 every position. One 3D convolution layer with $C_\mathrm{in}$ input and
@@ -579,10 +583,8 @@ void sizes, which is why more depth helped.
 ## 7. Data splits
 
 We have one simulation box, so all training and evaluation data come from
-it. The standard machine learning rule is that a model must be scored on
-data it was not trained on and that played no part in choosing the model.
-Otherwise the score measures how well it fits the training data, not how
-well it generalizes.
+it. A model has to be scored on data it was not trained on and that played no
+part in choosing it, or the score says little about how it does on new data.
 
 The box is cut along x into three slabs, before anything else happens:
 
@@ -601,7 +603,7 @@ used for training or for any decision about the model.
 
 Limitations: the slabs come from one box, and a large void can span two
 slabs, so the test set is unseen but not statistically independent of the
-training set. A second simulation is the real independence test.
+training set. Two other simulations give an independent test (Section 12).
 
 How the first DeepVoid paper split the data: The paper cut the box into
 $128^3$ subcubes, stored each with three rotated copies (90°, 180°, 270° about
@@ -611,8 +613,8 @@ both sides. The paper treated a rotated subcube as a new example, because a
 convolutional network is not rotation-invariant, and reported its scores on
 that validation set, saying so.
 
-I tested whether the rotated copies in training help the model on the
-validation regions. I trained a model on subhalos at $\lambda = 10\,h^{-1}\,\mathrm{Mpc}$ with
+We tested whether the rotated copies in training help the model on the
+validation regions. We trained a model on subhalos at $\lambda = 10\,h^{-1}\,\mathrm{Mpc}$ with
 the paper's split (64 non-overlapping subcubes, four rotations each, 80/20
 over copies), after first setting aside 16 subcubes that the model never
 saw in any orientation. Every validation subcube had a rotated copy of its
@@ -629,8 +631,25 @@ them in quadrature. The difference is consistent with zero, and an advantage
 larger than about 0.01 in MCC is excluded at $2\sigma$. For this model, a rotated
 copy of a training region is as good as a new region. The test covers one
 model (depth 3, 32 filters, trained directly at $\lambda = 10$ with the new
-optimizer settings); I did not repeat it for the dense dark-matter model or
+optimizer settings); we did not repeat it for the dense dark-matter model or
 the curriculum models.
+
+Wedges for redshift space: With an observer at a corner of the box (Section
+13), slabs at different x are also at different distances from the observer,
+so the training and test regions would look different for that reason alone.
+Those models are split by angle instead, in azimuth around the z axis through
+the observer. Validation is 33.4° to 45°, test is 45° to 56.6°, and the model
+trains on both sides of them, on 66% of the box. There are no gaps between
+the wedges. Scores against distance from the training region (notebook 26)
+show no consistent rise close to it.
+
+A second test of rotated copies: The table above is one model in real space.
+We repeated the question for the galaxy model of Section 16, with 64 subcubes
+on a $256^3$ grid and three runs that each hold out a different eight. Having
+trained on a subcube in other orientations raises its four-class MCC by 0.005
+to 0.008 over the whole subcube, and by 0.012 to 0.021 in its center
+(notebook 36). So here there's a small gain, and our scores come from regions
+the model never saw in any orientation.
 
 ## 8. Inputs: normalization and the smoothed channel
 
@@ -691,11 +710,11 @@ $$
 \mathcal{L} = -\frac{1}{|V|} \sum_{v \in V} w_{y_v} \log s_{v, y_v} .
 $$
 
-Two optional terms exist:
+Two optional terms (Sections 16 and 18 have others):
 
 - Void-vs-rest term: Adds $w_v$ times the binary cross-entropy of the
   void score: $-[\,\mathbb{1}(y = \mathrm{void}) \log s_\mathrm{void} + (1 - \mathbb{1}(y = \mathrm{void})) \log(1 - s_\mathrm{void})\,]$.
-  In practice it shifted the void boundary rather than improving it.
+  In practice it moved the void boundary without making it more accurate.
 - Deep supervision: Extra outputs at 1/2, 1/4, … resolution, trained
   against the labels averaged over $2^\ell \times 2^\ell \times 2^\ell$ blocks (so a block that
   straddles a boundary has fractional targets), with weights proportional
@@ -714,7 +733,7 @@ v_t &= \beta_2 v_{t-1} + (1-\beta_2) g_t^2, \\
 \end{aligned}
 $$
 
-with $\beta_1 = 0.9$, $\beta_2 = 0.999$, weight decay $w_d = 10^{-3}$, and gradients clipped to
+with $\beta_1 = 0.9$, $\beta_2 = 0.999$, weight decay $w_d = 10^{-3}$ (the package default is $10^{-4}$), and gradients clipped to
 norm at most 1. The learning rate $\eta_t$ rises linearly for 3 epochs, then
 follows a cosine decay to 1% of its peak ($10^{-3}$):
 
@@ -753,7 +772,9 @@ with 16 cells, seams between tiles were visible.
 
 ## 11. Evaluation
 
-Every score is computed on the test slab only.
+Final scores are computed on the test region only. Comparisons between
+settings, and the more detailed checks, use the validation region, and we say
+so where we quote them.
 
 Confusion matrix: $C_{kl}$ counts voxels of true class k predicted as l.
 Normalizing each row by its sum gives, for example, the fraction of true
@@ -841,7 +862,7 @@ smoothed channel):
 (depth 5 with deep supervision). From left: the smoothed tracer field the
 network is given, the true classes, the predicted classes, the void score,
 and the voxels the model got wrong, colored by their true class. Most errors
-are true wall (green) predicted as void: thin walls far from any tracer.*
+are true wall (green) predicted as void: thin walls with no tracer nearby.*
 
 ![Line chart of void MCC against tracer spacing for the depth-4 and depth-5 models.](figures/void_mcc_vs_spacing.png)
 
@@ -849,14 +870,175 @@ are true wall (green) predicted as void: thin walls far from any tracer.*
 three seeds, which differ by at most 0.002; depth 5 is a single run.*
 
 At $\lambda = 10$, about 27% of true wall voxels are predicted void, and the model's
-void scores depend mostly on distance to the nearest tracer. Thin walls far
-from any tracer are effectively invisible in the input. Retraining with
+void scores depend mostly on distance to the nearest tracer. Thin walls
+with no tracer nearby barely show up in the input. Retraining with
 different random seeds changes the scores by at most 0.002.
 
-## 13. From voxels to a void catalog
+How much is lost to distance: At $\lambda = 10$, 32% of test voxels are more than
+$8\,h^{-1}\,\mathrm{Mpc}$ from any tracer, but those aren't the main problem,
+because most of them are void and the model calls them void. If every voxel
+beyond $8\,h^{-1}\,\mathrm{Mpc}$ were right, the four-class MCC would only go from 0.683 to
+0.720. If every voxel beyond 4 were right, it would be 0.902. Most of the
+loss is 4 to $8\,h^{-1}\,\mathrm{Mpc}$ from a tracer, at the walls between
+voids (notebook 14).
 
-Cosmology needs individual voids (positions, sizes, shapes), not just
-void voxels. The simplest approach:
+On other simulations: The same model, without retraining, scores 0.881, 0.834,
+0.769 and 0.678 in four-class MCC over the whole Bolshoi box at $\lambda = 3$,
+5, 7 and 10, within 0.012 of TNG300. The Small MultiDark Planck simulation
+(SMDPL) comes on a coarser grid, so there the comparison is with TNG300 at the
+same voxel size: 0.82, 0.78 and 0.64 on SMDPL at $\lambda = 3$, 5 and 10, against 0.81,
+0.77 and 0.62. The three simulations use different codes, box sizes, halo
+finders and cosmologies (notebooks 12 and 16).
+
+## 13. Redshift space
+
+A survey measures redshifts, so each galaxy appears shifted along the line of
+sight by its own velocity. At $z = 0$, with distances in
+$h^{-1}\,\mathrm{Mpc}$ and velocities in $\mathrm{km\,s^{-1}}$,
+
+$$
+\mathbf{s} = \mathbf{x} + \frac{\mathbf{v}\cdot\hat{\mathbf{r}}}{100}\,\hat{\mathbf{r}},
+$$
+
+where $\hat{\mathbf{r}}$ points from the observer to the galaxy. We move the
+tracers this way and leave the labels in real space, so the network has to
+learn to undo the distortion as well as label the web.
+
+One direction for the whole box: The simplest version takes the z axis as the
+line of sight everywhere, as if the observer were infinitely far away. The
+box stays periodic. Training keeps z fixed, so only the 16 cube symmetries
+that do so are used. On the test slab the four-class MCC is 0.698, 0.677,
+0.653 and 0.595 at $\lambda = 3$, 5, 7 and 10. Voids hold up best and halos
+worst, because the random velocities inside a halo smear it out along the
+line of sight (notebook 13).
+
+![Slices through the test slab in redshift space at tracer spacings 3 and 10: the input, the true classes, the prediction and the misclassified voxels.](figures/rsd_slices_L3_L10.png)
+
+*A slice of the test slab with the line of sight vertical, at $\lambda = 3$ and
+10. The input is in redshift space, smoothed with $\sigma = \lambda/2$. The true classes are in real space.*
+
+An observer in the corner: In a real survey the line of sight changes from
+galaxy to galaxy. We put an observer at one corner of the TNG300 box and move
+every tracer along its own line of sight. The box then has real edges, so
+nothing wraps around, and one octant of the sky is seen. A copy of the box
+shifted by half a side in y and z gives a second view of the same structures.
+
+The network is told the direction of the line of sight. Giving it
+$\hat{\mathbf{r}}$ as extra input channels did nothing: the model
+ignored them. What works is using $\hat{\mathbf{r}}$ to scale and shift the
+features inside every block of the U-Net (`model.los_conditioning`), an
+extension of FiLM (feature-wise linear modulation; Perez et al. 2018) with a
+different value at each voxel. On the test wedge (four-class MCC):
+
+| $\lambda$ ($h^{-1}\,\mathrm{Mpc}$) | 3 | 5 | 7 | 10 |
+|---|---|---|---|---|
+| Not told the direction | 0.645 | 0.629 | 0.606 | 0.557 |
+| Told the direction | 0.686 | 0.668 | 0.640 | 0.582 |
+
+Feeding this model a wrong direction lowers its scores a lot (notebook 26), so it
+does use it. The corner is the easiest place to put an
+observer, and it's very close to everything in a box this small. Scoring the
+same model with the observer moved 150 and $450\,h^{-1}\,\mathrm{Mpc}$ outside
+the box costs roughly 0.01 and 0.02.
+
+## 14. A mock survey
+
+A survey also has an edge. To see what that does, we made a mock from SMDPL,
+a different simulation with a larger box ($400\,h^{-1}\,\mathrm{Mpc}$). An observer at one corner
+sees one octant out to $333\,h^{-1}\,\mathrm{Mpc}$ ($z = 0.114$). The
+tracers are the most massive halos and subhalos, as many per unit volume as SDSS has
+galaxies brighter than $M_r = -20$, which gives
+$\lambda \approx 5.5\,h^{-1}\,\mathrm{Mpc}$.
+
+It only imitates a volume-limited sample. The halos have no luminosities, so
+halo mass stands in for them, and there's no SDSS footprint, no holes and no
+fiber collisions.
+
+Inside the survey the model does nearly as well as with the whole box. The
+exception is the outer edge, where it takes the empty space beyond the survey
+for a void (notebook 24).
+
+## 15. The SDSS DR7 mask
+
+A real survey also has an irregular footprint, holes, and places where only
+some of the galaxies have redshifts. We put those into the training using the
+mask of the seventh SDSS data release (DR7), from the New York University
+Value-Added Galaxy Catalog (NYU-VAGC; Blanton et al. 2005):
+
+| Piece | What it is |
+|---|---|
+| Window | 7,967 deg² of sky, on 1 arcmin cells |
+| Completeness | the fraction of target galaxies with good redshifts in each sector, median 0.90 |
+| Bright stars | about 200,000 circular holes, median radius 0.84 arcmin, 1.9% of the window |
+
+Each training crop is made from the tracer catalog on the fly:
+
+1. Turn the footprint to a random orientation around the corner observer and
+   draw a survey depth between 100 and $355\,h^{-1}\,\mathrm{Mpc}$.
+2. Keep each tracer with a probability equal to the completeness in its
+   direction, and drop those behind a bright star.
+3. Weight the tracers that are left by one over the completeness.
+4. Divide the smoothed density by the smoothed observed volume, so an edge
+   doesn't look like an underdensity.
+5. Add a channel that says which voxels were observed. Voxels that weren't
+   don't count in the loss or the scores.
+
+The simulation box is a much cleaner sample than any survey, and the mask puts
+back some of what a survey does to the data, so the scores go down. To see how
+much, we trained the luminosity-only galaxy model of Section 16 with and
+without the mask. The masked one is scored through four orientations of the
+footprint, on observed voxels only (four-class MCC, validation wedge, corner
+view):
+
+| $\lambda$ ($h^{-1}\,\mathrm{Mpc}$) | 3 | 5 | 7 | 10 |
+|---|---|---|---|---|
+| Whole wedge, no mask | 0.645 | 0.623 | 0.585 | 0.538 |
+| Through the DR7 mask | 0.619 | 0.597 | 0.564 | 0.513 |
+| Through the mask, within $10\,h^{-1}\,\mathrm{Mpc}$ of the edge | 0.573 | 0.541 | 0.510 | 0.456 |
+
+The mask costs 0.02 to 0.03. The edge here is the survey's far
+edge, the edge of the footprint or a face of the box, whichever is nearest.
+Voids lose little: their F1 is 0.92 to 0.89 without the mask and 0.91 to 0.88
+through it. Halos are lost. The model without the mask finds very few (F1 of
+0.05 or less) and the one trained through it predicts none. These are single
+runs (notebook 26).
+
+Missing so far: fiber collisions (which happen most in dense regions, while
+our thinning is random within a sector), the changes in the magnitude limit
+across the sky, and a run on the real DR7 galaxies. Code: `observe/sky_mask.py`
+and the three `survey_*.py` modules. Notebooks: 29 to 31 for the mask and the
+crops, 26 for the scores.
+
+## 16. Galaxies instead of subhalos
+
+A survey can't rank subhalos by mass. So we also train on TNG300-1 galaxies
+ranked by their r-band luminosity, with dust, and weighted by luminosity
+(`observe/photometry.py`, notebook 25). The number density at each $\lambda$ is the same as before.
+
+Luminosity says less about the dark matter than mass does. With luminosity
+alone, the four-class MCC on the validation wedge is 0.037 to 0.053 lower than
+with subhalos. Three additions win some of that back:
+
+- the galaxies' $g - r$ color, as another channel;
+- the luminosity density smoothed more widely, at $\sigma = \lambda$;
+- a loss in which voxels in thin walls (up to $2.4\,h^{-1}\,\mathrm{Mpc}$ thick) count three times as much.
+
+| $\lambda$ ($h^{-1}\,\mathrm{Mpc}$), validation wedge | 3 | 5 | 7 | 10 |
+|---|---|---|---|---|
+| Subhalos, weighted by mass | 0.682 | 0.666 | 0.638 | 0.585 |
+| Galaxies, luminosity only | 0.645 | 0.623 | 0.585 | 0.538 |
+| Galaxies, with the three additions | 0.672 | 0.645 | 0.604 | 0.548 |
+
+These are single runs. The galaxy models were trained without class weights and
+the subhalo model with them, so the gap isn't only about the tracers. The galaxies are matched to a number density, not a
+magnitude limit. At the same number density, TNG300-1 galaxies come out about
+0.7 mag fainter than SDSS galaxies, so a magnitude cut can't be carried over
+directly from one to the other.
+
+## 17. From voxels to a void catalog
+
+Measurements in cosmology need individual voids, with positions, sizes and
+shapes. The simplest way to get them from void voxels:
 
 1. Take the predicted void voxels (or those with $s_\mathrm{void} \ge t$).
 2. Group touching voxels into connected components: two void voxels
@@ -875,7 +1057,7 @@ So `deepvoid.voids` splits it up. For each void voxel it finds the distance to
 the nearest wall, filament or halo. The peaks of that distance are the void
 centers. Two neighboring voids are merged if the opening between them is
 nearly as wide as the smaller void. How close counts as "nearly" is a setting,
-$\Delta$, and the data don't pick a value for it, so the code keeps the full
+$\Delta$ (not the cell size of Section 3), and the data don't pick a value for it, so the code keeps the full
 merger tree and you can cut it at whatever $\Delta$ you like.
 
 The biggest problem left is merging. If the model misses the thin wall
@@ -883,7 +1065,110 @@ between two voids, changing $\Delta$ won't bring it back. At $\lambda = 5$ it
 recovers 68% of the true voids. At $\lambda = 10$ it recovers only 16%, and 69%
 end up inside a bigger void.
 
-## 14. Glossary
+### Compared with VoidFinder and VIDE
+
+We ran two standard void finders on the same subhalos. VoidFinder (El-Ad &
+Piran 1997; Hoyle & Vogeley 2002) builds voids from large, nearly empty
+spheres, and we use the version in the Void Analysis Software Toolkit (VAST;
+Douglass et al. 2022). VIDE (Sutter et al. 2015) joins Voronoi cells around
+density minima, and we use [pyVIDE](https://github.com/nicosmo/pyVIDE). Both
+keep their default settings at every $\lambda$. This is the share of each
+catalog's void volume that the T-web calls void. The T-web's voids fill 65%
+of the box, so a random volume would give 0.65:
+
+| $\lambda$ ($h^{-1}\,\mathrm{Mpc}$) | 3 | 5 | 10 |
+|---|---|---|---|
+| DeepVoid | 0.97 | 0.96 | 0.90 |
+| VoidFinder | 0.95 | 0.84 | 0.68 |
+| VIDE | 0.63 | 0.63 | 0.65 |
+
+DeepVoid is trained on the T-web's voids and the other two define a void
+differently, so the table shows how far apart the definitions are. VIDE's
+voids reach up to the density ridges around them and include walls (notebook
+18).
+
+### Voids in the mock survey
+
+The same comparison on the mock survey of Section 14 uses Voronoi Voids (V²)
+from VAST in place of pyVIDE, which needs a periodic box. V² is run with
+VIDE's rules for joining and dropping voids.
+
+![A slice through the SMDPL mock survey with the true voids and the voids from DeepVoid, VoidFinder and V2, one color per void.](figures/smdpl_mock_voids.png)
+
+*Voids in one slice of the SMDPL mock, one color per void. The true voids are
+in real space. The others are found from redshift-space tracers.*
+
+For true voids with $R_\mathrm{eff} > 10\,h^{-1}\,\mathrm{Mpc}$, DeepVoid matches 33% one to one with tracers from the
+whole box, and 30% with only those inside the survey. Counting a DeepVoid
+void that covers several true ones as a match for each, those become 80% and
+76%. Most of the difference from the truth is merging, with or without the
+survey's edge (notebook 34).
+
+### Other void definitions
+
+At a T-web threshold of zero, a void is where all three eigenvalues are
+negative. Those voids are separate on their own, so there's no $\Delta$ to
+choose. With labels smoothed at $2\,h^{-1}\,\mathrm{Mpc}$ there are about 340 of
+them on the $256^3$ grid with $R_\mathrm{eff} \ge 3\,h^{-1}\,\mathrm{Mpc}$ in TNG300, and they fill 14% of the box.
+
+The V-web (Hoffman et al. 2012) uses the velocity shear instead of the tidal
+tensor. In linear theory the two agree. In TNG300 most V-web voids sit inside
+T-web voids and are slightly smaller, because near the edges the flow already
+compresses along one axis where the tidal field doesn't yet. `labels/vweb.py`
+makes these labels (notebooks 20 and 33).
+
+## 18. Other things we tried
+
+Each of these is still in the code, off by default. Changes are in four-class
+MCC. The $256^3$ runs are quick tests on a coarser grid, three seeds each.
+
+| What | Result |
+|---|---|
+| Starting from the dark-matter model's weights | 0.009 to 0.015 lower than starting from scratch. A control run suggests most of that is its lower learning rate |
+| Learning from the dark-matter model's class scores as well as the labels (distillation) | Same MCC. The void scores are better calibrated: the calibration error at $\lambda = 10$ falls from 0.044 to 0.033 |
+| A vision transformer encoder (UNETR; Hatamizadeh et al. 2022) in place of the U-Net's | 0.073 lower at $\lambda = 3$, 0.027 lower at 10, one run |
+| Pooling along the line of sight (strip pooling) | No change |
+| Half the training volume | 0.001 to 0.008 lower in real space, 0.017 to 0.034 lower with the corner observer |
+| Four views of the box (the corner view and three shifted ones) instead of two | 0.006 to 0.010 lower |
+| A second output: the distance to the void boundary ($256^3$) | No gain in the classes or the void catalogs |
+| A loss term that rewards unbroken walls (clDice, $256^3$) | No gain. At a high weight the model misses fewer walls but loses 0.04 to 0.06 |
+| Labels smoothed at $2\,h^{-1}\,\mathrm{Mpc}$ ($256^3$) | The model still calls 29% of the smoother walls void at $\lambda = 10$, the same as a model trained on the usual labels |
+| Outputs that say which void a voxel belongs to ($256^3$) | Works on the true voids, but adds almost nothing on top of the predicted void regions |
+
+There are also options with their own sections in [training.md](training.md):
+conditioning on the tracer spacing, a dense-to-sparse curriculum, deep
+supervision and training on a coarser grid.
+
+## 19. Where everything is
+
+Code is in `src/deepvoid`, configs in `configs/research` and notebooks in
+`notebooks/research`. Each research notebook is described in
+[notebooks/research/README.md](../notebooks/research/README.md).
+
+| Topic | Code | Configs | Notebooks |
+|---|---|---|---|
+| Simulations and downloads | `sources/`, `data.py`, `catalog.py`, `io.py`, `volume.py` | | 00, 23, 27, 28 |
+| Tracers and grids (2, 3) | `observe/tracers.py`, `grid.py`, `resample.py` | | 07 |
+| T-web and V-web labels (4, 17) | `labels/` | | 00, 20, 21, 33 |
+| Network and losses (6, 9) | `models/`, `losses.py`, `thin.py` | `subhalo/`, `vit/` | 05 |
+| Splits (7) | `split.py`, `subcubes.py`, `rotated_subcubes.py` | `papersplit/`, `datalimit/` | 36 |
+| Inputs and training (8, 9) | `inputs.py`, `preprocess.py`, `pipeline.py`, `curriculum.py`, `callbacks.py`, `stopping.py`, `config.py`, `train.py` | `tng_dm_baseline.yaml`, `subhalo/`, `pretrain/`, `distill/`, `light/` | 01, 02, 04, 05 |
+| Prediction and scores (10, 11) | `predict.py`, `evaluate.py`, `calibrate.py`, `runs.py` | | 06, 14 |
+| Published model, other simulations (12) | `pretrained.py` | | 03, 11, 12, 16 |
+| Redshift space (13) | `observe/rsd.py`, `geometry.py`, `models/film.py` | `rsd/` | 13, 25, 26 |
+| Mock survey (14) | `observe/survey.py` | | 24, 34 |
+| SDSS mask (15) | `observe/sky_mask.py`, `survey_inputs.py`, `survey_sampler.py`, `survey_run.py` | `survey/` | 26, 29, 30, 31 |
+| Galaxies (16) | `observe/photometry.py` | `rsd/`, `coarse/` | 25, 26, 32, 33 |
+| Void catalogs (17) | `voids.py`, `instances.py` | | 17, 18, 22, 34 |
+| Figures and looking inside a model | `figures.py`, `report.py`, `interpret.py`, `pointcloud.py` | | 08, 09, 10, 35 |
+| Using it on your own simulation | `project.py` | `template.yaml` (in `configs/`) | `01` to `03` in `notebooks/` |
+
+The other documents: [conventions.md](conventions.md) has units, axes and file
+formats, [training.md](training.md) has every setting,
+[data_release.md](data_release.md) and [model_release.md](model_release.md)
+describe the published files.
+
+## 20. Glossary
 
 | Term | Meaning |
 |---|---|
@@ -909,6 +1194,11 @@ end up inside a bigger void.
 | EMA | exponential moving average of the weights |
 | MCC | Matthews correlation coefficient |
 | ECE | expected calibration error |
+| Wedge split | splitting the box by azimuth around the observer |
+| V-web | classes from the velocity shear instead of the tidal tensor |
+| $R_\mathrm{eff}$ | effective radius: the radius of a sphere with the void's volume |
+| $\Delta$ | how much narrower than the smaller void an opening must be to keep two voids apart |
+| Completeness (of a survey) | the fraction of target galaxies in a patch of sky with a good redshift |
 | Redshift space | positions inferred from redshift, distorted by galaxy velocities |
 
 ### References
@@ -917,6 +1207,7 @@ end up inside a bigger void.
 - Aragon-Calvo & Szalay 2013, MNRAS 428, 3409, [arXiv:1203.0248](https://arxiv.org/abs/1203.0248)
 - Aragon-Calvo 2019, MNRAS 484, 5771, [arXiv:1804.00816](https://arxiv.org/abs/1804.00816)
 - Baker et al. 2018, Phys. Rev. D 98, 023511, [arXiv:1803.07533](https://arxiv.org/abs/1803.07533)
+- Blanton et al. 2005, AJ 129, 2562 (NYU-VAGC), [arXiv:astro-ph/0410166](https://arxiv.org/abs/astro-ph/0410166)
 - Bond, Kofman & Pogosyan 1996, Nature 380, 603, [arXiv:astro-ph/9512141](https://arxiv.org/abs/astro-ph/9512141)
 - Bos et al. 2012, MNRAS 426, 440, [arXiv:1205.4238](https://arxiv.org/abs/1205.4238)
 - Bromley & Geller 2025, JCAP 01, 011, [arXiv:2407.03882](https://arxiv.org/abs/2407.03882)
@@ -934,7 +1225,9 @@ end up inside a bigger void.
 - de Jong et al. 2016, Proc. SPIE 9908, 473 (4MOST)
 - DESI Collaboration 2016, The DESI Experiment Part I: Science, Targeting, and Survey Design, [arXiv:1611.00036](https://arxiv.org/abs/1611.00036)
 - Doré et al. 2018, Science Impacts of the SPHEREx All-Sky Optical to Near-Infrared Spectral Survey II, [arXiv:1805.05489](https://arxiv.org/abs/1805.05489)
+- Douglass et al. 2022, Journal of Open Source Software 7(77), 4033 (VAST)
 - Eisenstein et al. 2011, AJ 142, 72 (SDSS-III)
+- El-Ad & Piran 1997, ApJ 491, 421 (VoidFinder)
 - Euclid Collaboration: Mellier et al. 2025, A&A 697, A1 (Euclid. I. Overview of the Euclid mission), [arXiv:2405.13491](https://arxiv.org/abs/2405.13491)
 - Falck & Neyrinck 2015, MNRAS 450, 3239, [arXiv:1410.4751](https://arxiv.org/abs/1410.4751)
 - Falck, Neyrinck & Szalay 2012, ApJ 754, 126, [arXiv:1201.2353](https://arxiv.org/abs/1201.2353)
@@ -945,6 +1238,9 @@ end up inside a bigger void.
 - Hahn, Porciani, Carollo & Dekel 2007, MNRAS 375, 489 (tidal-tensor classification), [arXiv:astro-ph/0610280](https://arxiv.org/abs/astro-ph/0610280)
 - Hamaus et al. 2020, JCAP 12, 023, [arXiv:2007.07895](https://arxiv.org/abs/2007.07895)
 - Hamaus, Sutter & Wandelt 2014, Phys. Rev. Lett. 112, 251302, [arXiv:1403.5499](https://arxiv.org/abs/1403.5499)
+- Hatamizadeh et al. 2022, WACV (UNETR), [arXiv:2103.10504](https://arxiv.org/abs/2103.10504)
+- Hoffman et al. 2012, MNRAS 425, 2049 (V-web), [arXiv:1201.3367](https://arxiv.org/abs/1201.3367)
+- Hoyle & Vogeley 2002, ApJ 566, 641 (VoidFinder)
 - Icke 1984, MNRAS 206, 1P
 - Ivezić et al. 2019, ApJ 873, 111 (LSST), [arXiv:0805.2366](https://arxiv.org/abs/0805.2366)
 - Jackson 1972, MNRAS 156, 1P, [arXiv:0810.3908](https://arxiv.org/abs/0810.3908)
@@ -971,6 +1267,7 @@ end up inside a bigger void.
 - Neyrinck 2008, MNRAS 386, 2101, [arXiv:0712.3049](https://arxiv.org/abs/0712.3049)
 - Palmer & Voglis 1983, MNRAS 205, 543
 - Pan et al. 2012, MNRAS 421, 926, [arXiv:1103.4156](https://arxiv.org/abs/1103.4156)
+- Perez et al. 2018, AAAI (FiLM), [arXiv:1709.07871](https://arxiv.org/abs/1709.07871)
 - Pillepich et al. 2018, MNRAS 475, 648 (IllustrisTNG), [arXiv:1707.03406](https://arxiv.org/abs/1707.03406)
 - Pisani et al. 2015, Phys. Rev. D 92, 083531, [arXiv:1503.07690](https://arxiv.org/abs/1503.07690)
 - Planck Collaboration 2016, A&A 594, A13 (Planck 2015 results. XIII. Cosmological parameters), [arXiv:1502.01589](https://arxiv.org/abs/1502.01589)

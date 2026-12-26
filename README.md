@@ -15,8 +15,9 @@ not available.
 
 This repository is a rewrite of the research code behind the DeepVoid paper
 ([Kumagai et al. 2026, ApJ 998, 85](https://doi.org/10.3847/1538-4357/ae2c80)) and dissertation,
-made to be used on other simulations. [docs/overview.md](docs/overview.md)
-explains the whole problem from the physics up.
+made to be used on other simulations. For a short introduction with no
+equations, read [What DeepVoid does](docs/overview_short.md). For the physics,
+methods and results in detail, read [How DeepVoid works](docs/overview.md).
 
 ## Status
 
@@ -272,7 +273,7 @@ configs/template.yaml   every setting, explained
 configs/research/       the experiments behind the results
 notebooks/              quickstart and your-simulation notebooks; research/ has the rest
 sample/                 a small TNG300-3 sample for the quickstart
-docs/                   overview, conventions, training
+docs/                   overviews (short and detailed), conventions, training
 src/deepvoid/
   project.py            Project: your grids, their catalog and your runs
   volume.py, io.py      a periodic grid with its metadata; reading and writing
