@@ -387,6 +387,38 @@ def boundary_subsets(scored: np.ndarray, dist: dict) -> dict:
     return out
 
 
+def _view_key(view) -> tuple:
+    return view.mask, np.asarray(view.rotation).tobytes(), float(view.r_max)
+
+
+def _region_distances(region: np.ndarray, observed: np.ndarray, footprint_mask, view, box: float, observer,
+                      cache: dict) -> dict:
+    """:func:`boundary_distances` at the region's voxels (1D, in the order of ``array[region]``).
+
+    They don't depend on the tracers, so ``cache`` keeps them per view for the
+    next tracer spacing. They are used again only if exactly the same voxels
+    are observed. One cache serves one region.
+    """
+    key, packed = _view_key(view), np.packbits(observed)
+    if key not in cache or not np.array_equal(cache[key][0], packed):
+        d = boundary_distances(region, observed, footprint_mask, view, box, observer)
+        cache[key] = packed, {k: d[k][region] for k in ("outer", "gap", "nearest")}
+    return cache[key][1]
+
+
+def _view_counts(y: np.ndarray, pred: np.ndarray, observed: np.ndarray, region: np.ndarray, dist: dict):
+    """(confusion matrix, {subset: (its confusion matrix, share of the scored voxels)}) of one view.
+
+    ``dist``: from :func:`_region_distances`. Only the region's voxels are counted.
+    """
+    from .evaluate import confusion_matrix
+    scored, y = observed[region], y[region]
+    pred = np.where(scored, pred[region], 0)
+    subsets = {key: (confusion_matrix(y, pred, mask=m), float(m.sum() / max(scored.sum(), 1)))
+               for key, m in boundary_subsets(scored, dist).items()}
+    return confusion_matrix(y, pred, mask=scored), subsets
+
+
 MAX_VIEW_MISMATCH = 1e-3         # share of voxels on a view's edges that float32 rounding may put on the other side
 
 
@@ -405,8 +437,21 @@ def _save_prediction(path: Path, pred: np.ndarray, region: np.ndarray, settings:
                         shape=np.array(pred.shape), settings=json.dumps(settings))
 
 
+def _view_observed(region: np.ndarray, tile: int, margin: int, masks: dict, view, box: float, observer) -> np.ndarray:
+    """The voxels ``view`` observes (bool, n^3) in the tiles that :func:`predict_view` keeps."""
+    from .survey_inputs import _grid_points, observed_voxels
+    kept = [slice(t[0][1], t[-1][2]) for t in _region_tiles(region, tile, margin)]
+    size = [k.stop - k.start for k in kept]
+    observed = np.zeros(region.shape, bool)
+    for x in range(kept[0].start, kept[0].stop, 16):
+        d = min(16, kept[0].stop - x)
+        pts = _grid_points((x, kept[1].start, kept[2].start), (d, size[1], size[2]), box / region.shape[0])
+        observed[x:x + d, kept[1], kept[2]] = observed_voxels(pts, masks, view, box, observer)
+    return observed
+
+
 def _load_prediction(path: Path, weights: Path, region: np.ndarray, settings: dict, masks: dict, view,
-                     box: float, observer=(0.0, 0.0, 0.0)):
+                     box: float, observer=(0.0, 0.0, 0.0), cache: dict | None = None):
     """(classes, observed) as from :func:`predict_view`, read from a saved file; None if it can't be used.
 
     The file has to be newer than ``weights``, cover the same bounding box,
@@ -414,9 +459,9 @@ def _load_prediction(path: Path, weights: Path, region: np.ndarray, settings: di
     been saved with the same ``settings``. Files written before the settings
     were saved are judged on the rest. The file stops at the bounding box, so
     beyond it the classes are IGNORE and ``observed`` comes from the view.
+    ``cache``: keeps the view's observed voxels for the next call with the same region.
     """
     from .labels import IGNORE
-    from .survey_inputs import _grid_points, observed_voxels
 
     def no(why):
         print(f"{path.name}: not reused, {why}", flush=True)
@@ -436,14 +481,11 @@ def _load_prediction(path: Path, weights: Path, region: np.ndarray, settings: di
         return no("saved for another region")
     if saved is not None and saved != settings:
         return no("saved with other settings: " + ", ".join(k for k in settings if saved.get(k) != settings[k]))
-    n = region.shape[0]
-    kept = [slice(t[0][1], t[-1][2]) for t in _region_tiles(region, settings["crop"], settings["margin"])]
-    size = [k.stop - k.start for k in kept]
-    observed = np.zeros(region.shape, bool)
-    for x in range(kept[0].start, kept[0].stop, 16):
-        d = min(16, kept[0].stop - x)
-        pts = _grid_points((x, kept[1].start, kept[2].start), (d, size[1], size[2]), box / n)
-        observed[x:x + d, kept[1], kept[2]] = observed_voxels(pts, masks, view, box, observer)
+    cache, key = {} if cache is None else cache, _view_key(view)
+    if key not in cache:
+        cache[key] = np.packbits(_view_observed(region, settings["crop"], settings["margin"], masks, view, box,
+                                                observer))
+    observed = np.unpackbits(cache[key], count=region.size).reshape(region.shape).astype(bool)
     inside = tuple(slice(l, h) for l, h in zip(lo, hi))
     if (observed[inside] != (classes != IGNORE)).mean() > MAX_VIEW_MISMATCH:
         return no("saved for another view")
@@ -481,7 +523,6 @@ def score_survey(out, split: str = "test", catalog=None, model=None, inputs: lis
     """
     from .catalog import Catalog
     from .config import input_label, load_config
-    from .evaluate import confusion_matrix
     from .inputs import shifted_labels
     from .labels import IGNORE
     from .models import load_model
@@ -508,9 +549,11 @@ def score_survey(out, split: str = "test", catalog=None, model=None, inputs: lis
     los = _line_of_sight(cfg, out)
     observer = cfg["data"]["line_of_sight"]["observer"]
     conditioned = cfg["model"]["conditioning"] is not None
-    results = {}
+    results, shift = {}, None
     for i, name in enumerate(names):
-        region = _rolled(regions[split].mask(n), _shift(catalog, name))
+        if shift is None or tuple(_shift(catalog, name)) != shift:      # another region: other distances
+            shift, distances, view_observed = tuple(_shift(catalog, name)), {}, {}
+        region = _rolled(regions[split].mask(n), shift)
         y = shifted_labels(catalog, [name], [labels.data])[0]
         views = scoring_views(masks, groups[split], region, box, sv["r_max"], sv["score_views"],
                               seed=cfg["seed"] + (1 if split == "val" else 2), observer=observer)
@@ -527,26 +570,24 @@ def score_survey(out, split: str = "test", catalog=None, model=None, inputs: lis
         for label, view, thin_seed in views:
             path = out / "predictions" / f"{split}_{input_label(name)}_{label}.npz"
             settings = _prediction_settings(sv, tile, ev["margin"], view, thin_seed)
-            saved = (_load_prediction(path, out / "best.keras", region, settings, masks, view, box, observer)
+            saved = (_load_prediction(path, out / "best.keras", region, settings, masks, view, box, observer,
+                                      view_observed)
                      if reuse_predictions else None)
             if saved is not None:
                 pred, observed = saved
             else:
                 pred = predict_view(model, sampler, view, thin_seed, region, tile, ev["margin"], ev["batch_size"])
                 observed = pred != IGNORE
-            scored = region & observed
-            cm = confusion_matrix(y, np.where(observed, pred, 0), mask=scored)
-            dist = boundary_distances(region, observed, footprints[view.mask], view, box, observer)
+            dist = _region_distances(region, observed, footprints[view.mask], view, box, observer, distances)
+            cm, subsets = _view_counts(y, pred, observed, region, dist)
             bands = {}
-            for key, m in boundary_subsets(scored, dist).items():
-                bcm = confusion_matrix(y, np.where(observed, pred, 0), mask=m)
-                bands[key] = {**_scores(bcm), "confusion_matrix": bcm.tolist(),
-                              "share_of_scored_voxels": float(m.sum() / max(scored.sum(), 1))}
+            for key, (bcm, share) in subsets.items():
+                bands[key] = {**_scores(bcm), "confusion_matrix": bcm.tolist(), "share_of_scored_voxels": share}
                 total_bands[key] = total_bands.get(key, 0) + bcm
             if save_predictions and saved is None:
                 _save_prediction(path, pred, region, settings)
             per_view[label] = {**_scores(cm), "confusion_matrix": cm.tolist(),
-                               "observed_share_of_region": float(scored.sum() / region.sum()),
+                               "observed_share_of_region": float(cm.sum() / region.sum()),
                                "mask": view.mask, "rotation": np.asarray(view.rotation).tolist(),
                                "r_max": view.r_max, "subsets": bands}
             total = total + cm

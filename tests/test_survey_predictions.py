@@ -78,3 +78,42 @@ def test_missing_or_cut_off_file_is_not_reused(case):
     assert _load_prediction(**args) is None
     args["path"].unlink()
     assert _load_prediction(**args) is None
+
+
+def test_counts_match_the_whole_grid_and_distances_are_computed_once_per_view(case, monkeypatch):
+    from deepvoid import survey_run
+    from deepvoid.evaluate import confusion_matrix
+    args, pred = case
+    region, view, observed = args["region"], args["view"], pred != IGNORE
+    y = np.random.default_rng(5).integers(0, 4, (N,) * 3).astype(np.uint8)
+    footprint = fill_enclosed_gaps(args["masks"]["dr7"])
+    whole = boundary_distances(region, observed, footprint, view, BOX)
+    calls = []
+    monkeypatch.setattr(survey_run, "boundary_distances", lambda *a, **k: calls.append(1) or whole)
+    cache = {}
+    for _ in range(2):                                   # two tracer spacings, one view
+        dist = survey_run._region_distances(region, observed, footprint, view, BOX, (0.0, 0.0, 0.0), cache)
+    assert len(calls) == 1
+    cm, subsets = survey_run._view_counts(y, pred, observed, region, dist)
+    scored, filled = region & observed, np.where(observed, pred, 0)
+    assert cm.sum() == scored.sum()
+    np.testing.assert_array_equal(cm, confusion_matrix(y, filled, mask=scored))
+    expected = boundary_subsets(scored, whole)
+    assert set(subsets) == set(expected)
+    for key, m in expected.items():
+        np.testing.assert_array_equal(subsets[key][0], confusion_matrix(y, filled, mask=m))
+        assert subsets[key][1] == m.sum() / scored.sum()
+    other = observed.copy()
+    other[tuple(np.argwhere(scored)[0])] = False         # one voxel less observed: computed again
+    survey_run._region_distances(region, other, footprint, view, BOX, (0.0, 0.0, 0.0), cache)
+    assert len(calls) == 2
+
+
+def test_cached_view_gives_the_same_reused_prediction(case):
+    args, pred = case
+    cache = {}
+    for _ in range(2):
+        got, observed = _load_prediction(**args, cache=cache)
+        np.testing.assert_array_equal(observed, pred != IGNORE)
+        np.testing.assert_array_equal(got[args["region"]], pred[args["region"]])
+    assert len(cache) == 1
