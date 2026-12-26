@@ -13,6 +13,8 @@ from __future__ import annotations
 import json
 import time
 import warnings
+import zipfile
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -219,6 +221,19 @@ def tile_starts(n: int, tile: int, margin: int) -> list[tuple[int, int, int]]:
     return out
 
 
+def _region_tiles(region_mask: np.ndarray, tile: int, margin: int) -> list[list[tuple[int, int, int]]]:
+    """Per axis, the tiles of :func:`tile_starts` whose kept part reaches the region's bounding box."""
+    lo, hi = _bounding_box(region_mask)
+    return [[t for t in tile_starts(region_mask.shape[0], tile, margin) if t[2] > lo[a] and t[1] < hi[a]]
+            for a in range(3)]
+
+
+def _bounding_box(mask: np.ndarray) -> tuple[list[int], list[int]]:
+    """(first, end) index of the True voxels along each axis."""
+    idx = [np.flatnonzero(mask.any(axis=tuple(b for b in range(3) if b != a))) for a in range(3)]
+    return [int(i[0]) for i in idx], [int(i[-1]) + 1 for i in idx]
+
+
 def predict_view(model, sampler, view, thin_seed: int, region_mask: np.ndarray, tile: int, margin: int,
                  batch_size: int, fill_seed: int = 0):
     """Classes (uint8, IGNORE where not predicted or not observed) over the region's bounding box.
@@ -230,8 +245,7 @@ def predict_view(model, sampler, view, thin_seed: int, region_mask: np.ndarray, 
     from .survey_inputs import gather_tracers
     n = region_mask.shape[0]
     pred = np.full((n, n, n), IGNORE, np.uint8)
-    lo = [np.flatnonzero(region_mask.any(axis=tuple(b for b in range(3) if b != a))) for a in range(3)]
-    axes = [[t for t in tile_starts(n, tile, margin) if t[2] > lo[a][0] and t[1] <= lo[a][-1]] for a in range(3)]
+    axes = _region_tiles(region_mask, tile, margin)
     tiles = [(x, y, z) for x in axes[0] for y in axes[1] for z in axes[2]]
     rng = np.random.default_rng((fill_seed, thin_seed % 2 ** 32))
     for b in range(0, len(tiles), batch_size):
@@ -373,13 +387,70 @@ def boundary_subsets(scored: np.ndarray, dist: dict) -> dict:
     return out
 
 
-def _save_prediction(path: Path, pred: np.ndarray, region: np.ndarray) -> None:
-    """The predicted classes on the region's bounding box (uint8, IGNORE outside), compressed."""
-    lo = [int(np.flatnonzero(region.any(axis=tuple(b for b in range(3) if b != a)))[0]) for a in range(3)]
-    hi = [int(np.flatnonzero(region.any(axis=tuple(b for b in range(3) if b != a)))[-1]) + 1 for a in range(3)]
+MAX_VIEW_MISMATCH = 1e-3         # share of voxels on a view's edges that float32 rounding may put on the other side
+
+
+def _prediction_settings(sv: dict, tile: int, margin: int, view, thin_seed: int) -> dict:
+    """What a saved prediction depends on besides the weights and the input."""
+    return {"fill": sv["fill"], "coverage_channel": sv["coverage_channel"], "crop": tile, "margin": margin,
+            "mask": view.mask, "rotation": np.asarray(view.rotation).tolist(), "r_max": view.r_max,
+            "thin_seed": thin_seed}
+
+
+def _save_prediction(path: Path, pred: np.ndarray, region: np.ndarray, settings: dict) -> None:
+    """The predicted classes on the region's bounding box (uint8, IGNORE where not observed), compressed."""
+    lo, hi = _bounding_box(region)
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(path, classes=pred[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]], origin=np.array(lo),
-                        shape=np.array(pred.shape))
+                        shape=np.array(pred.shape), settings=json.dumps(settings))
+
+
+def _load_prediction(path: Path, weights: Path, region: np.ndarray, settings: dict, masks: dict, view,
+                     box: float, observer=(0.0, 0.0, 0.0)):
+    """(classes, observed) as from :func:`predict_view`, read from a saved file; None if it can't be used.
+
+    The file has to be newer than ``weights``, cover the same bounding box,
+    observe the same voxels as ``view`` (up to ``MAX_VIEW_MISMATCH``) and have
+    been saved with the same ``settings``. Files written before the settings
+    were saved are judged on the rest. The file stops at the bounding box, so
+    beyond it the classes are IGNORE and ``observed`` comes from the view.
+    """
+    from .labels import IGNORE
+    from .survey_inputs import _grid_points, observed_voxels
+
+    def no(why):
+        print(f"{path.name}: not reused, {why}", flush=True)
+
+    if not path.exists():
+        return None
+    if path.stat().st_mtime <= weights.stat().st_mtime:
+        return no("older than the model's weights")
+    try:
+        with np.load(path) as f:
+            classes, origin, shape = f["classes"], f["origin"].tolist(), tuple(f["shape"].tolist())
+            saved = json.loads(str(f["settings"])) if "settings" in f.files else None
+    except (OSError, EOFError, KeyError, ValueError, zipfile.BadZipFile, zlib.error) as err:
+        return no(f"unreadable ({type(err).__name__})")
+    lo, hi = _bounding_box(region)
+    if shape != region.shape or origin != lo or classes.shape != tuple(h - l for l, h in zip(lo, hi)):
+        return no("saved for another region")
+    if saved is not None and saved != settings:
+        return no("saved with other settings: " + ", ".join(k for k in settings if saved.get(k) != settings[k]))
+    n = region.shape[0]
+    kept = [slice(t[0][1], t[-1][2]) for t in _region_tiles(region, settings["crop"], settings["margin"])]
+    size = [k.stop - k.start for k in kept]
+    observed = np.zeros(region.shape, bool)
+    for x in range(kept[0].start, kept[0].stop, 16):
+        d = min(16, kept[0].stop - x)
+        pts = _grid_points((x, kept[1].start, kept[2].start), (d, size[1], size[2]), box / n)
+        observed[x:x + d, kept[1], kept[2]] = observed_voxels(pts, masks, view, box, observer)
+    inside = tuple(slice(l, h) for l, h in zip(lo, hi))
+    if (observed[inside] != (classes != IGNORE)).mean() > MAX_VIEW_MISMATCH:
+        return no("saved for another view")
+    observed[inside] = classes != IGNORE
+    pred = np.full(region.shape, IGNORE, np.uint8)
+    pred[inside] = classes
+    return pred, observed
 
 
 def _scores(cm) -> dict:
@@ -391,7 +462,8 @@ def _scores(cm) -> dict:
 
 
 def score_survey(out, split: str = "test", catalog=None, model=None, inputs: list[str] | None = None,
-                 cfg: dict | None = None, save_predictions: bool = True) -> dict:
+                 cfg: dict | None = None, save_predictions: bool = True,
+                 reuse_predictions: bool = False) -> dict:
     """Score a survey run on ``split`` ("test" or "val") through its fixed scoring views.
 
     For each input and view: the region's voxels that the view observes are
@@ -403,6 +475,9 @@ def score_survey(out, split: str = "test", catalog=None, model=None, inputs: lis
     config with any overrides (default: read from the run folder).
     ``save_predictions``: also save each view's predicted classes to
     ``predictions/<split>_<input>_<view>.npz`` in the run folder.
+    ``reuse_predictions``: read those files instead of predicting, where they
+    are newer than ``best.keras`` and match the view and settings
+    (:func:`_load_prediction`); the other views are predicted.
     """
     from .catalog import Catalog
     from .config import input_label, load_config
@@ -413,6 +488,8 @@ def score_survey(out, split: str = "test", catalog=None, model=None, inputs: lis
     from .split import load_split
     from .survey_sampler import SurveySampler
     from .train import _line_of_sight, _rolled, _shift, _spacing
+    if reuse_predictions and model is not None:
+        raise ValueError("reuse_predictions compares the files with best.keras, so it can't be used with model")
     out = Path(out)
     cfg = cfg or load_config(out / "config.yaml")
     catalog = Catalog.for_config(cfg, catalog)
@@ -421,6 +498,7 @@ def score_survey(out, split: str = "test", catalog=None, model=None, inputs: lis
     names = inputs or ev["inputs"] or cfg["data"]["inputs"]
     labels = catalog.load(cfg["data"]["labels"])
     n, box = labels.n, labels.box_size
+    tile = min(ev["crop"], n)
     regions = load_split(json.loads((out / "split.json").read_text()))
     norms = json.loads((out / "normalization.json").read_text())
     masks, groups = load_masks(cfg, catalog)
@@ -440,16 +518,22 @@ def score_survey(out, split: str = "test", catalog=None, model=None, inputs: lis
                                 mask_mix={"dr7": 1.0}, norms=[norm_list[i]], rho_bar=[rho_bar[i]],
                                 sigma_cells=[sigma[i]], n=n, box=box, fill=sv["fill"],
                                 coverage_channel=sv["coverage_channel"], r_max=sv["r_max"],
-                                min_observed=0.0, crop=min(ev["crop"], n), batch_size=ev["batch_size"],
+                                min_observed=0.0, crop=tile, batch_size=ev["batch_size"],
                                 steps_per_epoch=1, rotate=False, seed=0,
                                 spacings=[_spacing(catalog, name)] if conditioned else None,
                                 line_of_sight=los, shifts=[_shift(catalog, name)], observer=observer,
                                 star_fractions=stars)
         per_view, total, total_bands = {}, 0, {}
         for label, view, thin_seed in views:
-            pred = predict_view(model, sampler, view, thin_seed, region, min(ev["crop"], n), ev["margin"],
-                                ev["batch_size"])
-            observed = pred != IGNORE
+            path = out / "predictions" / f"{split}_{input_label(name)}_{label}.npz"
+            settings = _prediction_settings(sv, tile, ev["margin"], view, thin_seed)
+            saved = (_load_prediction(path, out / "best.keras", region, settings, masks, view, box, observer)
+                     if reuse_predictions else None)
+            if saved is not None:
+                pred, observed = saved
+            else:
+                pred = predict_view(model, sampler, view, thin_seed, region, tile, ev["margin"], ev["batch_size"])
+                observed = pred != IGNORE
             scored = region & observed
             cm = confusion_matrix(y, np.where(observed, pred, 0), mask=scored)
             dist = boundary_distances(region, observed, footprints[view.mask], view, box, observer)
@@ -459,15 +543,16 @@ def score_survey(out, split: str = "test", catalog=None, model=None, inputs: lis
                 bands[key] = {**_scores(bcm), "confusion_matrix": bcm.tolist(),
                               "share_of_scored_voxels": float(m.sum() / max(scored.sum(), 1))}
                 total_bands[key] = total_bands.get(key, 0) + bcm
-            if save_predictions:
-                _save_prediction(out / "predictions" / f"{split}_{input_label(name)}_{label}.npz", pred, region)
+            if save_predictions and saved is None:
+                _save_prediction(path, pred, region, settings)
             per_view[label] = {**_scores(cm), "confusion_matrix": cm.tolist(),
                                "observed_share_of_region": float(scored.sum() / region.sum()),
                                "mask": view.mask, "rotation": np.asarray(view.rotation).tolist(),
                                "r_max": view.r_max, "subsets": bands}
             total = total + cm
             print(f"{name}, {label}: MCC {per_view[label]['mcc']:.3f} on "
-                  f"{per_view[label]['observed_share_of_region']:.0%} of the {split} region", flush=True)
+                  f"{per_view[label]['observed_share_of_region']:.0%} of the {split} region"
+                  + (" (saved prediction)" if saved is not None else ""), flush=True)
         per_view["all views"] = {**_scores(total), "confusion_matrix": total.tolist(),
                                  "subsets": {k: {**_scores(v), "confusion_matrix": v.tolist()}
                                              for k, v in total_bands.items()}}

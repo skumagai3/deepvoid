@@ -210,8 +210,11 @@ crops use the validation masks (`validation_mix`). After training, the test
 wedge is scored through fixed views (`score_views`: DR7 rotations and
 masks of the synthetic test set, each observing at least 20% of the
 region), predicted tile by tile through the same GPU path, also by distance
-to the nearest unobserved point (`survey_run.score_survey`). Notebook 31
-draws what a training crop sees.
+to the nearest unobserved point (`survey_run.score_survey`). Each view's
+predicted classes are saved in the run folder; with
+`score_survey(..., reuse_predictions=True)` (off by default) a view whose file
+is newer than `best.keras` and matches the view and settings is read from it
+instead of being predicted again. Notebook 31 draws what a training crop sees.
 
 ## Void scores and the void threshold
 
