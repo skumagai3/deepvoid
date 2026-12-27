@@ -1168,7 +1168,7 @@ Code is in `src/deepvoid`, configs in `configs/research` and notebooks in
 | Redshift space (13) | `observe/rsd.py`, `geometry.py`, `models/film.py` | `rsd/` | 13, 25, 26 |
 | Mock survey (14) | `observe/survey.py` | | 24, 34 |
 | SDSS mask (15) | `observe/sky_mask.py`, `survey_inputs.py`, `survey_sampler.py`, `survey_run.py` | `survey/` | 26, 29, 30, 31 |
-| Real DR7 galaxies | `sources/sdss.py`, `survey_predict.py` | | 37, 38 |
+| Real DR7 galaxies | `sources/sdss.py`, `sources/vast.py`, `survey_predict.py`, `survey_voids.py` | | 37, 38, 39 |
 | Galaxies (16) | `observe/photometry.py` | `rsd/`, `coarse/` | 25, 26, 32, 33 |
 | Void catalogs (17) | `voids.py`, `instances.py` | | 17, 18, 22, 34 |
 | Figures and looking inside a model | `figures.py`, `report.py`, `interpret.py`, `pointcloud.py` | | 08, 09, 10, 35 |
