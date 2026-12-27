@@ -59,7 +59,8 @@ class SurveySampler(keras.utils.PyDataset):
         positions in the view's frame, observer at ``observer``).
     labels:
         One integer label array (n, n, n) per input, already shifted to the
-        input's view (``inputs.shifted_labels``).
+        input's view (``inputs.shifted_labels``). None where there are no
+        labels (a real survey): the batches then hold 0 where observed.
     region:
         The training slab or wedge; with a wedge, ``shifts`` gives each
         input's ``grid_shift_cells`` as for ``CropSampler``. None for a
@@ -111,7 +112,7 @@ class SurveySampler(keras.utils.PyDataset):
         groups = [g for g, p in mask_mix.items() if p > 0]
         if not groups or any(g not in mask_groups or not mask_groups[g] for g in groups):
             raise ValueError(f"mask_mix {mask_mix} needs masks in each group used: {mask_groups}")
-        self.indexes, self.labels = indexes, [np.asarray(y, np.uint8) for y in labels]
+        self.indexes, self.labels = indexes, [None if y is None else np.asarray(y, np.uint8) for y in labels]
         self.masks, self.groups = masks, groups
         self.group_members = {g: list(mask_groups[g]) for g in groups}
         p = np.array([mask_mix[g] for g in groups], float)
@@ -172,7 +173,8 @@ class SurveySampler(keras.utils.PyDataset):
                 raise ValueError(f"line_of_sight n ({los['n']}) differs from the grid ({n})")
             self.los = {"observer": tf.constant(np.asarray(los.get("observer", (0, 0, 0)), np.float32)),
                         "r_mean": float(los["r_mean"]), "r_std": float(los["r_std"]),
-                        "distance": bool(los.get("distance", True))}
+                        "distance": bool(los.get("distance", True)),
+                        "box": self.box if los.get("wrap", True) else None}
         self.set_epoch(0)
 
     # -- PyDataset interface, as CropSampler
@@ -265,7 +267,7 @@ class SurveySampler(keras.utils.PyDataset):
                 tf.constant(self.cell, tf.float64), tf.constant(self.n, tf.int32),
                 tf.constant(self.observer, tf.float64), tf.constant(view.rotation, tf.float64),
                 tf.constant(view.r_max, tf.float64), *r, tf.constant(self.fill == "random"),
-                wide_kernel=self.wide_kernels[v])
+                wide_kernel=self.wide_kernels[v], r_min=tf.constant(view.r_min, tf.float64))
         return {"raw": raw, "smooth": smooth, "wide": wide if self.wide else None, "cover": cover}
 
     def build(self, draws: dict):
@@ -285,7 +287,8 @@ class SurveySampler(keras.utils.PyDataset):
                     chans.append(tf.cast(cover, tf.float32))
                 xs.append(tf.stack(chans, axis=-1))
                 o = d["origin"]
-                y = self.labels[v][o[0]:o[0] + self.crop, o[1]:o[1] + self.crop, o[2]:o[2] + self.crop]
+                y = (0 if self.labels[v] is None else
+                     self.labels[v][o[0]:o[0] + self.crop, o[1]:o[1] + self.crop, o[2]:o[2] + self.crop])
                 ys.append(tf.where(cover, tf.constant(y, tf.int32), IGNORE))
                 if self.thin is not None:
                     t = self.thin[v][o[0]:o[0] + self.crop, o[1]:o[1] + self.crop, o[2]:o[2] + self.crop]
@@ -296,7 +299,7 @@ class SurveySampler(keras.utils.PyDataset):
             x, y = tf.stack(xs), tf.stack(ys)
             w = tf.stack(ws) if ws else None
             if self.los is not None:
-                g = _line_of_sight(tf.constant(np.array(origins), tf.int32), self.offsets, self.cell, self.box,
+                g = _line_of_sight(tf.constant(np.array(origins), tf.int32), self.offsets, self.cell, self.los["box"],
                                    self.los["observer"], self.los["r_mean"], self.los["r_std"])
                 if not self.los["distance"]:
                     g = g[..., :3]
@@ -342,7 +345,7 @@ def _mod360(x):
 
 @tf.function(reduce_retracing=True)
 def _crop_fields(pos, w, block_origin, g, rad, rad_smooth, crop, kernel, cell, n, observer, rotation, r_max,
-                 values, nlon, nlat, lon0, lat0, step, full_lon, random_fill, wide_kernel=None):
+                 values, nlon, nlat, lon0, lat0, step, full_lon, random_fill, wide_kernel=None, r_min=0.0):
     """Grid, observe and smooth one padded block; return the crop (raw, smooth, wide, coverage).
 
     ``pos`` are local cell coordinates in the block (grid point i at i).
@@ -389,7 +392,7 @@ def _crop_fields(pos, w, block_origin, g, rad, rad_smooth, crop, kernel, cell, n
     flat = tf.where(on_map, i * nlat + j, tf.zeros_like(i))
     c = tf.gather(values, flat)
     in_box = (inside_axis[0][:, None, None] & inside_axis[1][None, :, None] & inside_axis[2][None, None, :])
-    cover = in_box & (r > 0) & (r <= r_max) & on_map & (c > 0)
+    cover = in_box & (r > tf.cast(r_min, tf.float64)) & (r <= r_max) & on_map & (c > 0)
 
     if not random_fill:
         raw = raw * tf.cast(cover, tf.float32)

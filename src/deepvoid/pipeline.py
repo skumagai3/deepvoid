@@ -489,10 +489,11 @@ def _line_of_sight(origins, offsets, cell, box, observer, r_mean, r_std):
 
     Same values as ``geometry.line_of_sight_channels`` (grid point i at
     i * cell, positions modulo the box measured from the observer).
+    ``box`` None: no box to wrap around, for an observer with voxels on every side.
     """
     def coord(a):
         idx = tf.cast(origins[:, a, None] + offsets, tf.float32) * cell
-        return tf.math.floormod(idx - observer[a], box)
+        return idx - observer[a] if box is None else tf.math.floormod(idx - observer[a], box)
     x = coord(0)[:, :, None, None]
     y = coord(1)[:, None, :, None]
     z = coord(2)[:, None, None, :]

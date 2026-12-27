@@ -23,7 +23,7 @@ Fill of the unobserved space:
   a plain Gaussian.
 
 A voxel is observed if its grid point (i * cell) is inside the box, at
-distance 0 < r <= r_max, and its direction has completeness > 0 in the map
+distance r_min < r <= r_max (r_min is 0 in training), and its direction has completeness > 0 in the map
 (star holes ignored: they are far smaller than a voxel at most distances and
 act only as thinning).
 
@@ -73,11 +73,18 @@ def star_fraction(mask: SkyMask) -> float:
 
 @dataclass
 class View:
-    """How one crop or box sees the survey: which mask, turned how, out to what distance."""
+    """How one crop or box sees the survey: which mask, turned how, out to what distance.
+
+    ``r_min``: nothing is observed at this distance or closer. ``thinned``: the
+    tracers are a survey's own galaxies, which its incompleteness has already
+    thinned, so every one of them is kept (outside star holes) and only weighted.
+    """
 
     mask: str
     rotation: np.ndarray
     r_max: float
+    r_min: float = 0.0
+    thinned: bool = False
 
 
 def uniform_hash(seed: int, ids: np.ndarray) -> np.ndarray:
@@ -136,7 +143,7 @@ def observed_voxels(points: np.ndarray, masks: dict, view: View, box: float,
     """True where a position (h^-1 Mpc, box frame) counts as observed (module docstring)."""
     d = np.asarray(points, np.float64) - np.asarray(observer, np.float64)
     r = np.linalg.norm(d, axis=-1)
-    inside = np.all((points >= 0) & (points < box), axis=-1) & (r > 0) & (r <= view.r_max)
+    inside = np.all((points >= 0) & (points < box), axis=-1) & (r > view.r_min) & (r <= view.r_max)
     out = np.zeros(r.shape, bool)
     if inside.any():
         m = d[inside] @ np.asarray(view.rotation).T
@@ -149,7 +156,8 @@ def observe_tracers(pos: np.ndarray, mass: np.ndarray, u: np.ndarray, masks: dic
     """The tracers the survey keeps and their weights, mass / (c (1 - f_star)).
 
     ``pos`` must lie inside the box; ``u`` is one uniform number per tracer
-    (:func:`uniform_hash`): a tracer is kept if u < its completeness.
+    (:func:`uniform_hash`): a tracer is kept if u < its completeness, or
+    wherever the completeness is above 0 if ``view.thinned``.
     """
     d = np.asarray(pos, np.float64) - np.asarray(observer, np.float64)
     r = np.linalg.norm(d, axis=1)
@@ -157,7 +165,7 @@ def observe_tracers(pos: np.ndarray, mass: np.ndarray, u: np.ndarray, masks: dic
     mask = masks[view.mask]
     c_map = mask.map_completeness(m)
     c = np.where(mask.in_star_hole(m), 0.0, c_map) if len(mask.star_radii) else c_map
-    keep = (r > 0) & (r <= view.r_max) & (u < c)
+    keep = (r > view.r_min) & (r <= view.r_max) & ((c > 0) if view.thinned else (u < c))
     w = mass[keep] / (c_map[keep].astype(np.float64) * (1.0 - star_fractions[view.mask]))
     return pos[keep], w
 
