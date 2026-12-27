@@ -47,7 +47,7 @@ in `configs/research/`.
 | `36_rotated_subcubes.ipynb` | Whether orientations a radial model never saw are as good a test as subcubes it never saw: 256³ galaxy models trained on 56 subcubes in 40 of their 48 orientations, scored on unseen orientations and on 8 fully held-out subcubes; three folds, compared subcube by subcube. GPU |
 | `37_dr7_galaxies.ipynb` | The real SDSS DR7 galaxies (NYU-VAGC dr72): a volume-limited sample inside the DR7 mask, with galaxies that lost their redshift to a fiber collision dropped; its density against distance and completeness, with and without those galaxies, and its luminosities against the TNG300 training galaxies. No model. CPU |
 | `38_dr7_predictions.ipynb` | The model trained through the DR7 mask on TNG300 galaxies, applied to the real DR7 sample of notebook 37, with the measured luminosities and with each galaxy given the luminosity of the TNG300 galaxy of the same rank: class shares against TNG300 and against distance, where the two runs differ, slices. No truth, so no scores. GPU |
-| `39_dr7_voids.ipynb` | Voids from the DR7 prediction of notebook 38, with narrow survey gaps filled and not filled, next to the VoidFinder and V² catalogs of Douglass et al. (2023) in the volume they share: numbers, sizes, how much of the void volume agrees (VoidFinder), slices. CPU, High-RAM |
+| `39_dr7_voids.ipynb` | Voids from the DR7 prediction of notebook 38, with narrow survey gaps filled and not filled, next to the VoidFinder and V² catalogs of Douglass et al. (2023) in the volume they share: numbers, sizes, how much of the void volume agrees (VoidFinder), the share of galaxies in voids against TNG300, galaxy density profiles around void centers, slices. CPU, High-RAM |
 
 Planned:
 

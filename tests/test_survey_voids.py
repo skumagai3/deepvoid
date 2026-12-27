@@ -5,7 +5,7 @@ from scipy import ndimage
 from deepvoid import voids as V
 from deepvoid.labels import IGNORE
 from deepvoid.sources.vast import read_table, read_v2, read_voidfinder
-from deepvoid.survey_voids import VoidGrid, coarsen, fill_narrow_gaps, paint_spheres, split_voids, survey_catalog
+from deepvoid.survey_voids import VoidGrid, coarsen, fill_narrow_gaps, galaxy_profile, paint_spheres, split_voids, survey_catalog
 
 
 def _ball(shape, center, r):
@@ -128,3 +128,23 @@ def test_slabs_fill_the_same_gaps():
     np.testing.assert_array_equal(one.observed, many.observed)
     # the class comes from an observed voxel at the smallest distance; between equally near ones either will do
     assert (one.void != many.void).sum() <= 0.05 * (one.observed & ~grid.observed).sum()
+
+
+def test_galaxy_profile_recovers_the_density_next_to_a_survey_edge():
+    rng = np.random.default_rng(0)
+    centers = np.array([[30.0, 30, 30], [30, 80, 80], [95, 40, 75], [70, 75, 25]])     # the third is near the edge at x = 100
+    radii = np.array([8.0, 12.0, 10.0, 9.0])
+    pos = rng.uniform(0, 110, (400_000, 3))
+    inside = np.zeros(len(pos), bool)
+    for c, r in zip(centers, radii):
+        inside |= np.linalg.norm(pos - c, axis=1) < r
+    pos = pos[~inside | (rng.random(len(pos)) < 0.2)]                                  # voids at 0.2 of the mean
+
+    def expected(p):                                                                   # half complete for z < 50
+        return np.where((p[:, 0] < 100) & np.all((p >= 0) & (p < 110), axis=1), np.where(p[:, 2] < 50, 0.5, 1.0), 0.0)
+
+    pos = pos[rng.random(len(pos)) < expected(pos)]
+    edges = np.array([0, 0.5, 1, 1.3])
+    mean, error = galaxy_profile(centers, radii, pos, expected, 400_000 / 110 ** 3, edges, n_points=4000)
+    np.testing.assert_allclose(mean, [0.2, 0.2, 1.0], atol=0.06)
+    assert (error < 0.1).all()

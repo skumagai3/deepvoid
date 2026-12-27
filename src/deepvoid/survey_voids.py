@@ -270,3 +270,41 @@ def paint_spheres(centers, radii, ids, grid: VoidGrid) -> np.ndarray:
         block = out[lo[0]:hi[0], lo[1]:hi[1], lo[2]:hi[2]]
         block[inside & (block == 0)] = ids[k]
     return out
+
+
+def galaxy_profile(centers, radii, pos, expected, density: float, edges, n_points: int = 200,
+                   n_bootstrap: int = 200, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """Mean galaxy density around void centers over the survey's mean, and its standard error.
+
+    ``edges``: shells in units of each void's radius. ``expected``: function of
+    positions giving the share of galaxies the survey would have there (the
+    completeness; 0 where nothing was observed). ``pos``: the survey's galaxies,
+    where ``expected`` is above 0. ``density``: galaxies per (h^-1 Mpc)^3 where it is 1.
+
+    A void's shell has N galaxies in a volume V of which the share f is observed
+    (from ``n_points`` random points per shell). The profile is the sum of N / V over
+    the voids divided by the sum of ``density`` * f: the plain mean over voids where
+    everything was observed, and a mean weighted by the observed share where it wasn't.
+    The error is the scatter of the profile over voids drawn again with replacement.
+    """
+    from scipy.spatial import cKDTree
+    rng = np.random.default_rng(seed)
+    centers, radii, edges = np.asarray(centers, float), np.asarray(radii, float), np.asarray(edges, float)
+    tree, pos, m = cKDTree(pos), np.asarray(pos, float), len(edges) - 1
+    found, seen = np.zeros((len(radii), m)), np.zeros((len(radii), m))
+    lo, hi = edges[:-1, None] ** 3, edges[1:, None] ** 3
+    for i, (c, r) in enumerate(zip(centers, radii)):
+        near = pos[tree.query_ball_point(c, edges[-1] * r)]
+        volume = 4 / 3 * np.pi * np.diff((edges * r) ** 3)
+        found[i] = np.histogram(np.linalg.norm(near - c, axis=1) / r, edges)[0] / volume
+        u = rng.normal(size=(m, n_points, 3))
+        u /= np.linalg.norm(u, axis=-1, keepdims=True)
+        d = np.cbrt(lo + (hi - lo) * rng.random((m, n_points))) * r        # uniform in each shell's volume
+        seen[i] = np.asarray(expected((c + u * d[..., None]).reshape(-1, 3)), float).reshape(m, n_points).mean(axis=1)
+
+    def ratio(pick):
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return found[pick].sum(axis=0) / (density * seen[pick].sum(axis=0))
+
+    draws = np.array([ratio(rng.integers(len(radii), size=len(radii))) for _ in range(n_bootstrap)])
+    return ratio(slice(None)), draws.std(axis=0)
