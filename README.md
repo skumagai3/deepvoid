@@ -283,7 +283,7 @@ src/deepvoid/
   grid.py               cloud-in-cell gridding of point tracers
   labels/               T-web and V-web classification
   observe/              tracer selection, redshift space, mock surveys, sky masks, galaxy magnitudes
-  sources/              simulation readers
+  sources/              simulation readers, SDSS DR7 galaxies
   split.py              train / validation / test slabs
   preprocess.py, inputs.py   input scaling and channels
   pipeline.py           random training crops

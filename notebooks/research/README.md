@@ -45,6 +45,7 @@ in `configs/research/`.
 | `34_survey_voids.ipynb` | Voids on the SMDPL mock survey of notebook 24: DeepVoid, VoidFinder and VIDE-style V² (both from VAST, with the survey's edge as their mask) against the true voids: counts, composition, matching by size, center and size errors, a slice. CPU |
 | `35_figures.ipynb` | Finished figures from saved results: void sizes and profiles by catalog, voids in the mock survey, recovered void sizes and centers, missed walls, accuracy against distance to the nearest tracer, one region at every spacing, what goes in and comes out, expected scores. CPU |
 | `36_rotated_subcubes.ipynb` | Whether orientations a radial model never saw are as good a test as subcubes it never saw: 256³ galaxy models trained on 56 subcubes in 40 of their 48 orientations, scored on unseen orientations and on 8 fully held-out subcubes; three folds, compared subcube by subcube. GPU |
+| `37_dr7_galaxies.ipynb` | The real SDSS DR7 galaxies (NYU-VAGC dr72): a volume-limited sample inside the DR7 mask, with galaxies that lost their redshift to a fiber collision dropped; its density against distance and completeness, with and without those galaxies, and its luminosities against the TNG300 training galaxies. No model. CPU |
 
 Planned:
 
