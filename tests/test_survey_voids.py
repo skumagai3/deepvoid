@@ -5,7 +5,7 @@ from scipy import ndimage
 from deepvoid import voids as V
 from deepvoid.labels import IGNORE
 from deepvoid.sources.vast import read_table, read_v2, read_voidfinder
-from deepvoid.survey_voids import VoidGrid, coarsen, fill_narrow_gaps, galaxy_profile, paint_spheres, split_voids, survey_catalog
+from deepvoid.survey_voids import VoidGrid, coarsen, fill_narrow_gaps, galaxy_profile, paint_spheres, split_voids, survey_catalog, survey_edge
 
 
 def _ball(shape, center, r):
@@ -148,3 +148,11 @@ def test_galaxy_profile_recovers_the_density_next_to_a_survey_edge():
     mean, error = galaxy_profile(centers, radii, pos, expected, 400_000 / 110 ** 3, edges, n_points=4000)
     np.testing.assert_allclose(mean, [0.2, 0.2, 1.0], atol=0.06)
     assert (error < 0.1).all()
+
+
+def test_distance_to_the_survey_edge():
+    mask = np.ones((30, 40, 50), bool)
+    mask[20:23] = False                                                # a gap inside
+    grid = VoidGrid(mask, mask, np.array([10.0, 0.0, 0.0]), 0.5)
+    pos = np.array([[10 + 0.5 * 12, 10.0, 12.0], [10 + 0.5 * 4, 10.0, 12.0], [10 + 0.5 * 12, 1.0, 12.0]])
+    np.testing.assert_allclose(survey_edge(mask, grid).query(pos)[0], [8 * 0.5, 5 * 0.5, 3 * 0.5])

@@ -250,6 +250,14 @@ def survey_catalog(labels: np.ndarray, grid: VoidGrid) -> dict:
     return {"volume": volume, "r_eff": (3 * volume / (4 * np.pi)) ** (1 / 3), "center": center, "edge": edge[1:]}
 
 
+def survey_edge(mask: np.ndarray, grid: VoidGrid):
+    """KD-tree of the voxels just outside ``mask`` (an array on the grid): ``.query(pos)[0]`` is the distance to its edge."""
+    from scipy.spatial import cKDTree
+    m = np.pad(np.asarray(mask, bool), 1)                              # the end of the grid is an edge too
+    outside = np.argwhere(ndimage.binary_dilation(m) & ~m) - 1
+    return cKDTree(grid.origin + outside * grid.step)
+
+
 def paint_spheres(centers, radii, ids, grid: VoidGrid) -> np.ndarray:
     """Void ids (int32, 0: none) from the spheres that make up each void, such as VoidFinder's.
 
