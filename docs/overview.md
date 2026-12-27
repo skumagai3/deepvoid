@@ -995,13 +995,23 @@ view):
 | Whole wedge, no mask | 0.645 | 0.623 | 0.585 | 0.538 |
 | Through the DR7 mask | 0.619 | 0.597 | 0.564 | 0.513 |
 | Through the mask, within $10\,h^{-1}\,\mathrm{Mpc}$ of the edge | 0.573 | 0.541 | 0.510 | 0.456 |
+| Through the mask, with the wider smoothing and thin-wall loss | 0.625 | 0.603 | 0.569 | 0.516 |
 
-The mask costs 0.02 to 0.03. The edge here is the survey's far
-edge, the edge of the footprint or a face of the box, whichever is nearest.
+The mask costs the luminosity-only model 0.02 to 0.03. The edge here is the
+survey's far edge, the edge of the footprint or a face of the box, whichever is
+nearest.
 Voids lose little: their F1 is 0.92 to 0.89 without the mask and 0.91 to 0.88
 through it. Halos are lost. The model without the mask finds very few (F1 of
-0.05 or less) and the one trained through it predicts none. These are single
-runs (notebook 26).
+0.05 or less) and the one trained through it predicts none.
+
+The last row adds two of the three changes of Section 16 to the masked model
+(galaxy color doesn't work with the mask yet). The MCC goes up by 0.003 to
+0.006 here and by 0.008 to 0.016 in the shifted view. The clearer change is in
+the walls: 21% of true wall voxels are called void at $\lambda = 3$ instead of
+26%, and 36% instead of 42% at $\lambda = 10$. In exchange, about 10% of void
+voxels are called wall instead of 7%. This model also trained for longer (99
+epochs against 53), so not all of the gain has to come from the two changes.
+All of these are single runs (notebook 26).
 
 Missing so far: fiber collisions (which happen most in dense regions, while
 our thinning is random within a sector), the changes in the magnitude limit
