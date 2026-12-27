@@ -254,29 +254,14 @@ def _pair_saddles(labels: np.ndarray, field: np.ndarray):
     return k // (n + 1), k % (n + 1), saddle
 
 
-def merge_basins(labels: np.ndarray, field: np.ndarray,
-                 rule: Callable[[float, float, float], bool], return_pairs: bool = False):
-    """Merge touching basins, widest throat first.
-
-    For each touching pair, in order of decreasing throat value s (see
-    :func:`_pair_saddles`), the two current groups are merged when
-    ``rule(s, peak_a, peak_b)`` is true, where peak is the highest value of
-    ``field`` in each group so far. This is the order ZOBOV merges zones in.
-
-    Returns the merged labels, their number, and the merge history: one
-    row (lower peak, throat) per merge, i.e. the birth and death of the basin
-    that disappeared, for a persistence diagram. With ``return_pairs``,
-    also, per merge, the labels (child, parent, child_edge, parent_edge):
-    the peak basins of the lower and the higher group (elder rule), and the
-    two touching basins whose throat joined them.
-    """
-    n = int(labels.max())
-    if n == 0:
-        out = (labels, 0, np.zeros((0, 2)))
-        return out + (np.zeros((0, 4), np.int64),) if return_pairs else out
-    peak = np.asarray(ndimage.maximum(field, labels, index=np.arange(n + 1)), dtype=np.float64)
+def _merge_pairs(peak: np.ndarray, a, b, s, rule):
+    """The merging of :func:`merge_basins`, from the basins' peaks (index =
+    label, index 0 unused) and the touching pairs a, b with their throats s:
+    the root of every basin, the history and the merges (child, parent,
+    child_edge, parent_edge)."""
+    n = len(peak) - 1
+    peak = np.array(peak, dtype=np.float64)
     peak[0] = -np.inf
-    a, b, s = _pair_saddles(labels, field)
     parent = np.arange(n + 1)
     history, pairs = [], []
 
@@ -300,9 +285,34 @@ def merge_basins(labels: np.ndarray, field: np.ndarray,
             pairs.append((rb, ra, eb, ea))
             parent[rb] = ra
     roots = np.array([find(i) for i in range(n + 1)])
+    return roots, np.array(history, dtype=np.float64).reshape(-1, 2), np.array(pairs, dtype=np.int64).reshape(-1, 4)
+
+
+def merge_basins(labels: np.ndarray, field: np.ndarray,
+                 rule: Callable[[float, float, float], bool], return_pairs: bool = False):
+    """Merge touching basins, widest throat first.
+
+    For each touching pair, in order of decreasing throat value s (see
+    :func:`_pair_saddles`), the two current groups are merged when
+    ``rule(s, peak_a, peak_b)`` is true, where peak is the highest value of
+    ``field`` in each group so far. This is the order ZOBOV merges zones in.
+
+    Returns the merged labels, their number, and the merge history: one
+    row (lower peak, throat) per merge, i.e. the birth and death of the basin
+    that disappeared, for a persistence diagram. With ``return_pairs``,
+    also, per merge, the labels (child, parent, child_edge, parent_edge):
+    the peak basins of the lower and the higher group (elder rule), and the
+    two touching basins whose throat joined them.
+    """
+    n = int(labels.max())
+    if n == 0:
+        out = (labels, 0, np.zeros((0, 2)))
+        return out + (np.zeros((0, 4), np.int64),) if return_pairs else out
+    peak = np.asarray(ndimage.maximum(field, labels, index=np.arange(n + 1)), dtype=np.float64)
+    roots, history, pairs = _merge_pairs(peak, *_pair_saddles(labels, field), rule)
     merged, count = _relabel(roots[labels])
-    out = (merged, count, np.array(history, dtype=np.float64).reshape(-1, 2))
-    return out + (np.array(pairs, dtype=np.int64).reshape(-1, 4),) if return_pairs else out
+    out = (merged, count, history)
+    return out + (pairs,) if return_pairs else out
 
 
 def _drop_small(labels: np.ndarray, distance: np.ndarray, min_radius: float):
@@ -471,17 +481,9 @@ def merge_mask(tree: dict, persistence: float | None = None, constriction: float
     return np.asarray(tree["pass_"]) >= constriction * np.asarray(tree["child_peak"])
 
 
-def cut_tree(basins: np.ndarray, tree: dict, persistence: float | None = None,
-             distance: np.ndarray | None = None, min_radius: float = 0.0,
-             constriction: float | None = None) -> np.ndarray:
-    """Voids from a :func:`merge_tree`, cut at Δ = ``persistence`` (every
-    merge with ``child_peak - pass_ <= persistence`` is applied; the same
-    voids as :func:`distance_voids` with that ``persistence``, tested) or at
-    a ``constriction`` ratio (see :func:`merge_mask`). ``min_radius`` needs
-    ``distance``."""
-    n = int(basins.max())
+def _cut_roots(n: int, tree: dict, keep: np.ndarray) -> np.ndarray:
+    """The group of every basin 0..n once the merges ``keep`` of a :func:`merge_tree` are applied."""
     parent = np.arange(n + 1)
-    keep = merge_mask(tree, persistence, constriction)
 
     def find(i):
         while parent[i] != i:
@@ -493,7 +495,18 @@ def cut_tree(basins: np.ndarray, tree: dict, persistence: float | None = None,
         rc, rp = find(c), find(p)
         if rc != rp:
             parent[rc] = rp
-    roots = np.array([find(i) for i in range(n + 1)])
+    return np.array([find(i) for i in range(n + 1)])
+
+
+def cut_tree(basins: np.ndarray, tree: dict, persistence: float | None = None,
+             distance: np.ndarray | None = None, min_radius: float = 0.0,
+             constriction: float | None = None) -> np.ndarray:
+    """Voids from a :func:`merge_tree`, cut at Δ = ``persistence`` (every
+    merge with ``child_peak - pass_ <= persistence`` is applied; the same
+    voids as :func:`distance_voids` with that ``persistence``, tested) or at
+    a ``constriction`` ratio (see :func:`merge_mask`). ``min_radius`` needs
+    ``distance``."""
+    roots = _cut_roots(int(basins.max()), tree, merge_mask(tree, persistence, constriction))
     labels, _ = _relabel(roots[basins])
     if min_radius > 0:
         if distance is None:

@@ -1,6 +1,8 @@
 import numpy as np
 import pytest
+from scipy import ndimage
 
+from deepvoid import voids as V
 from deepvoid.labels import IGNORE
 from deepvoid.sources.vast import read_table, read_v2, read_voidfinder
 from deepvoid.survey_voids import VoidGrid, coarsen, fill_narrow_gaps, paint_spheres, split_voids, survey_catalog
@@ -84,3 +86,45 @@ def test_catalog_files_and_spheres(tmp_path):
     (tmp_path / "bad.txt").write_text("1 2 3\n4 5 6\n")
     with pytest.raises(ValueError):
         read_table(tmp_path / "bad.txt")
+
+
+def _survey(seed, shape=(70, 44, 38)):
+    rng = np.random.default_rng(seed)
+    field = ndimage.gaussian_filter(rng.normal(size=shape), 3)
+    g = np.indices(shape)
+    r = np.sqrt(g[0] ** 2 + (g[1] - 22) ** 2 + (g[2] - 19) ** 2)
+    observed = (r > 12) & (r < 66)
+    observed[rng.random(shape) < 0.002] = False                    # specks
+    observed[:, 10] = False                                        # and a line across the survey
+    observed[31:33] = False
+    return VoidGrid((field < np.quantile(field, 0.7)) & observed, observed, np.zeros(3), 0.5)
+
+
+@pytest.mark.parametrize("seed", [0, 1])
+def test_slabs_give_the_same_voids_as_the_whole_array(seed):
+    grid = _survey(seed)
+    void = np.pad(grid.void & grid.observed, 1)
+    distance = (ndimage.distance_transform_edt(void) * grid.step).astype(np.float32)
+    basins = V.ascent_basins(distance, void)[0]
+    whole = V.cut_tree(basins, V.merge_tree(basins, distance), 0.4, distance=distance, min_radius=0.8)[1:-1, 1:-1, 1:-1]
+    assert whole.max() > 5
+    for slab in (7, 64, 1000):
+        labels, d = split_voids(grid, 0.4, 0.8, slab=slab)
+        np.testing.assert_allclose(d, distance[1:-1, 1:-1, 1:-1], rtol=1e-6)
+        np.testing.assert_array_equal(labels, whole)
+
+
+def test_a_void_wider_than_the_first_margin():
+    void = np.ones((150, 90, 90), bool)                            # radius 45 voxels, more than the 32 a slab starts with
+    grid = VoidGrid(void, void, np.zeros(3), 1.0)
+    _, d = split_voids(grid, 1.0, 1.0, slab=10)
+    np.testing.assert_allclose(d, ndimage.distance_transform_edt(np.pad(void, 1))[1:-1, 1:-1, 1:-1], rtol=1e-6)
+
+
+def test_slabs_fill_the_same_gaps():
+    grid = _survey(2)
+    one, many = fill_narrow_gaps(grid, 2.0, slab=1000), fill_narrow_gaps(grid, 2.0, slab=9)
+    assert one.observed.sum() > grid.observed.sum()
+    np.testing.assert_array_equal(one.observed, many.observed)
+    # the class comes from an observed voxel at the smallest distance; between equally near ones either will do
+    assert (one.void != many.void).sum() <= 0.05 * (one.observed & ~grid.observed).sum()
