@@ -29,13 +29,13 @@ methods and results in detail, read [How DeepVoid works](docs/overview.md).
   tracers. The same model also works on halos from the Bolshoi and SMDPL
   (Small MultiDark Planck) simulations without retraining.
 - Experimental: redshift space, survey masks (Sloan Digital Sky Survey, SDSS,
-  data release 7), galaxies picked by luminosity, velocity-shear (V-web)
-  labels, and void catalogs. The code and configs are here
+  data release 7), galaxies picked by luminosity, a first run on the real SDSS
+  galaxies, velocity-shear (V-web) labels, and void catalogs. The code and configs are here
   (`configs/research/`, `notebooks/research/`), but there are no trained
   weights for these yet.
-- Not tested on: real galaxy surveys, or tracers sparser than
-  $10\,h^{-1}\,\mathrm{Mpc}$. The published model was trained in real space, and
-  it does much worse on redshift-space positions. Check it on your own data
+- Not tested on: tracers sparser than $10\,h^{-1}\,\mathrm{Mpc}$. The published
+  model was trained in real space and does much worse on redshift-space
+  positions, so it isn't the one to use on a real survey. Check it on your own data
   before you trust it.
 
 ## Results so far
@@ -175,6 +175,36 @@ settings, with voids joined and dropped by the rules of VIDE (Sutter et al.
 The code that finds these voids and draws the figure is in this repository, in
 the Jupyter notebook
 [`34_survey_voids.ipynb`](notebooks/research/34_survey_voids.ipynb).
+
+The real SDSS galaxies: We ran the model trained through the SDSS mask on the
+real thing, 113,495 galaxies from data release 7 out to $z = 0.106$, with no
+retraining. Splitting its void cells into separate voids gives 875 with an
+effective radius above $10\,h^{-1}\,\mathrm{Mpc}$.
+
+Nobody knows the true voids here, so we compared with two things. One is the
+void catalogs already published for this part of the sky (Douglass, Veyrat &
+BenZvi 2023): DeepVoid calls 82% of the volume inside VoidFinder's voids void,
+and 43% of the volume outside them. The other is a map of the dark matter that
+Jasche, Leclercq & Wandelt (2015) reconstructed from SDSS. DeepVoid's voids are
+empty in it, about a third of the average density at their centers, and its
+four classes come out in the right order:
+
+| Mean dark matter density over the cosmic mean | Void | Wall | Filament | Halo |
+|---|---|---|---|---|
+| SDSS, in DeepVoid's classes | 0.57 | 1.54 | 3.61 | 6.18 |
+| TNG300, in the true classes | 0.38 | 1.20 | 4.39 | 12.6 |
+
+<p align="center">
+  <img src="docs/figures/dr7_void_matter_slices.png" width="900"
+       alt="Two slices through the reconstructed dark matter around us, with the outlines of the voids from DeepVoid and VoidFinder">
+</p>
+
+The reconstructed dark matter in two slices, blue where it's emptier than
+average and red where it's denser, with the outlines of DeepVoid's voids (left)
+and VoidFinder's (right). The map was made from the same SDSS catalog, so this
+is two methods agreeing and not a test on independent data. The details are in
+[Section 18 of the overview](docs/overview.md#18-the-real-sdss-galaxies), and
+the code is in notebooks 37 to 39 in `notebooks/research`.
 
 ## Install
 
@@ -413,6 +443,18 @@ The void finders DeepVoid is compared with:
 - VIDE: Sutter et al. 2015, Astronomy and Computing 9, 1; pyVIDE, a Python
   re-implementation by Nico Schuster, doi:10.5281/zenodo.22737440
 - ZOBOV, the method behind VIDE and V²: Neyrinck 2008, MNRAS 386, 2101
+
+The SDSS data and what was made from them:
+
+- The Sloan Digital Sky Survey (York et al. 2000, AJ 120, 1579), data release 7
+  (Abazajian et al. 2009, ApJS 182, 543). SDSS asks publications to include
+  [its acknowledgment](https://classic.sdss.org/collaboration/credits.php).
+- The galaxies and the mask: the New York University Value-Added Galaxy Catalog,
+  Blanton et al. 2005, AJ 129, 2562
+- The published void catalogs: Douglass, Veyrat & BenZvi 2023, ApJS 265, 7,
+  doi:10.5281/zenodo.11043278
+- The reconstructed dark matter: Jasche & Wandelt 2013, MNRAS 432, 894; Jasche,
+  Leclercq & Wandelt 2015, JCAP 01, 036; doi:10.5281/zenodo.1455729
 
 ## License
 

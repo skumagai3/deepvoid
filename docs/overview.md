@@ -29,8 +29,9 @@ Sections 1 to 12 cover the main model, which works on real-space positions in
 a periodic box. Sections 13 to 16 add what a real survey does to the data:
 redshift space, an edge, the Sloan Digital Sky Survey (SDSS) mask, and
 galaxies as the tracers. Section 17 splits the void voxels into separate
-voids. Section 18 lists the other things we tried, and Section 19 says where
-everything is in the repository.
+voids, and Section 18 runs it all on the real SDSS galaxies. Section 19 lists
+the other things we tried, and Section 20 says where everything is in the
+repository.
 
 Contents
 
@@ -51,9 +52,10 @@ Contents
 15. [The SDSS DR7 mask](#15-the-sdss-dr7-mask)
 16. [Galaxies instead of subhalos](#16-galaxies-instead-of-subhalos)
 17. [From voxels to a void catalog](#17-from-voxels-to-a-void-catalog)
-18. [Other things we tried](#18-other-things-we-tried)
-19. [Where everything is](#19-where-everything-is)
-20. [Glossary](#20-glossary)
+18. [The real SDSS galaxies](#18-the-real-sdss-galaxies)
+19. [Other things we tried](#19-other-things-we-tried)
+20. [Where everything is](#20-where-everything-is)
+21. [Glossary](#21-glossary)
 
 ---
 
@@ -292,8 +294,8 @@ upcoming surveys will map voids to much greater depth:
   2022).
 
 The published model was trained on
-real-space positions. Redshift space, a mock survey and the SDSS mask have
-been tried in experiments (Sections 13 to 15), but not a real survey.
+real-space positions. Redshift space, a mock survey, the SDSS mask and the real
+SDSS galaxies are experiments so far (Sections 13 to 15 and 18).
 
 Units: Distances are in $h^{-1}\,\mathrm{Mpc}$. Here $h$ is the Hubble constant in units
 of 100 $\mathrm{km\,s^{-1}\,Mpc^{-1}}$. Its value depends on the cosmological model you adopt,
@@ -474,7 +476,7 @@ gives the structure type:
 The threshold $\lambda_\mathrm{th} = 0.65$ is a choice. With $\lambda_\mathrm{th} = 0$ almost everything is
 wall and voids are tiny; a modest positive threshold gives a web that looks
 like the observed one. The labels use $\lambda_\mathrm{th} = 0.65$ and
-$\sigma_\mathrm{eff} = 1\,h^{-1}\,\mathrm{Mpc}$, except where Sections 17 and 18 say otherwise.
+$\sigma_\mathrm{eff} = 1\,h^{-1}\,\mathrm{Mpc}$, except where Sections 17 and 19 say otherwise.
 
 ![Nine panels showing the labels for eigenvalue thresholds from -0.2 to 2.6.](figures/threshold_comparison.png)
 
@@ -710,7 +712,7 @@ $$
 \mathcal{L} = -\frac{1}{|V|} \sum_{v \in V} w_{y_v} \log s_{v, y_v} .
 $$
 
-Two optional terms (Sections 16 and 18 have others):
+Two optional terms (Sections 16 and 19 have others):
 
 - Void-vs-rest term: Adds $w_v$ times the binary cross-entropy of the
   void score: $-[\,\mathbb{1}(y = \mathrm{void}) \log s_\mathrm{void} + (1 - \mathbb{1}(y = \mathrm{void})) \log(1 - s_\mathrm{void})\,]$.
@@ -1014,9 +1016,9 @@ epochs against 53), so not all of the gain has to come from the two changes.
 All of these are single runs (notebook 26).
 
 Missing so far: fiber collisions (which happen most in dense regions, while
-our thinning is random within a sector), the changes in the magnitude limit
-across the sky, and a run on the real DR7 galaxies. Code: `observe/sky_mask.py`
-and the three `survey_*.py` modules. Notebooks: 29 to 31 for the mask and the
+our thinning is random within a sector) and the changes in the magnitude limit
+across the sky. Code: `observe/sky_mask.py`, `survey_inputs.py`,
+`survey_sampler.py` and `survey_run.py`. Notebooks: 29 to 31 for the mask and the
 crops, 26 for the scores.
 
 ## 16. Galaxies instead of subhalos
@@ -1127,7 +1129,122 @@ T-web voids and are slightly smaller, because near the edges the flow already
 compresses along one axis where the tidal field doesn't yet. `labels/vweb.py`
 makes these labels (notebooks 20 and 33).
 
-## 18. Other things we tried
+## 18. The real SDSS galaxies
+
+This is the first run on a real survey. There's no true answer to score
+against here, so we look at three things: whether the prediction looks like it
+does in TNG300, how its voids compare with published catalogs of the same part
+of the sky, and whether they're empty in someone else's estimate of the dark
+matter.
+
+### The galaxies
+
+They come from the same catalog as the mask, NYU-VAGC: galaxies brighter than
+$M_r = -20$ with $0.02 < z < 0.106$ in the northern part of the survey. That's
+113,495 galaxies over 7,069 deg², in a volume of 21 million
+$(h^{-1}\,\mathrm{Mpc})^3$, with $\lambda = 5.5\,h^{-1}\,\mathrm{Mpc}$. The brightness and
+redshift limits go together, so that a galaxy at the brightness limit can be
+seen all the way to the far edge.
+
+When two galaxies are very close on the sky, SDSS often couldn't measure both
+(a fiber collision), and the catalog can fill in the missing redshift with the
+neighbor's. We leave those galaxies out, as missing galaxies were in
+training. It thins out clusters and filaments more than voids.
+
+The model is the last row of the table in Section 15, trained on TNG300-1
+galaxies through this mask, with no retraining. It needs positions,
+luminosities and the mask. It predicts void in 68% of the volume. On the
+TNG300 validation wedge, seen through the same mask, it predicts 66%. The
+Sloan Great Wall comes out as a long wall with filaments along it.
+
+### Next to the published catalogs
+
+We split the void voxels into voids as in Section 17, and set them next to the
+DR7 catalogs of Douglass, Veyrat & BenZvi (2023), who ran VoidFinder and V² on
+a slightly different set of SDSS galaxies. Everything is compared in the volume
+both cover.
+
+![Slices through the real SDSS galaxies with the voids from DeepVoid and from the published VoidFinder catalog, one color per void.](figures/dr7_void_slices.png)
+
+*Voids in two slices of SDSS DR7, one color per void, with the observer at the
+bottom center. Left: DeepVoid, which predicts the real-space classes. Right:
+VoidFinder, from redshift-space galaxies. Black dots are the galaxies near each
+slice, in redshift space. The dashed line is $10\,h^{-1}\,\mathrm{Mpc}$ inside
+the survey's edge, measured in three dimensions, so it also reacts to an edge
+just below the slice.*
+
+| Voids with $R_\mathrm{eff} > 10\,h^{-1}\,\mathrm{Mpc}$ | Number | Median $R_\mathrm{eff}$ ($h^{-1}\,\mathrm{Mpc}$) | Largest $R_\mathrm{eff}$ ($h^{-1}\,\mathrm{Mpc}$) |
+|---|---|---|---|
+| DeepVoid | 875 | 13.9 | 29.1 |
+| VoidFinder | 935 | 15.6 | 30.6 |
+| V², VIDE rules | 445 | 16.9 | 53.1 |
+| V², REVOLVER rules | 444 | 19.7 | 40.9 |
+
+DeepVoid and VoidFinder mostly agree on where the voids are: DeepVoid calls
+82% of the volume inside VoidFinder's voids void, and 43% of the volume outside
+them. They split it up differently. VoidFinder's voids are built from spheres,
+while DeepVoid's follow the T-web and have irregular shapes, so a void in one
+catalog rarely has an exact partner in the other.
+
+### Next to the reconstructed dark matter
+
+Jasche, Leclercq & Wandelt (2015) worked out which dark matter density could
+have produced the SDSS galaxies. They start from the early universe, let
+gravity act, and keep the versions that match what SDSS saw. Their public map
+is the average of many such versions, on voxels of $2.93\,h^{-1}\,\mathrm{Mpc}$.
+
+![Mean dark matter density around void centers for the four void catalogs, in three versions that treat voids at the survey's edge differently.](figures/dr7_void_matter_profiles.png)
+
+*The reconstructed dark matter density around void centers, averaged over each
+catalog's voids. Distances are in units of each void's radius. The three panels
+treat voids at the survey's edge differently, and it hardly matters.*
+
+All four catalogs' voids are empty in this map. At the center the density is
+0.34 of the cosmic mean for DeepVoid and VoidFinder, and 0.39 to 0.40 for V².
+It rises to a ridge just outside the void: 1.10 times the mean for DeepVoid,
+1.06 for VoidFinder and 1.18 to 1.22 for V².
+
+DeepVoid's four classes also come out in the right order. This is the mean
+density in each class over the cosmic mean, next to TNG300, where the dark
+matter is known (averaged to about the same voxel size):
+
+| | Void | Wall | Filament | Halo |
+|---|---|---|---|---|
+| SDSS DR7, predicted classes | 0.57 | 1.54 | 3.61 | 6.18 |
+| TNG300, predicted classes | 0.41 | 1.29 | 5.13 | 17.3 |
+| TNG300, true classes | 0.38 | 1.20 | 4.39 | 12.6 |
+
+![Distribution of the dark matter density in each class, for SDSS DR7 and for TNG300.](figures/dr7_density_in_classes.png)
+
+*How the density is spread within each class.*
+
+The SDSS numbers are closer to 1. Averaging many versions of the density
+smooths out its extremes, which pushes them that way, but we haven't measured
+how much of the difference that explains. The model predicts very few halo
+voxels, 0.006% of the volume, so that column is rough.
+
+### What to keep in mind
+
+- The reconstruction uses the same SDSS catalog, mostly fainter galaxies than
+  ours. Two very different methods agree, but it isn't a test on independent
+  data. It's also built from redshift-space positions, so its structures can be
+  shifted a little along the line of sight from DeepVoid's real-space voids.
+- How many galaxies count as void galaxies depends a lot on where a void's edge
+  is drawn. In TNG300, 9.7% of galaxies are inside true voids in redshift
+  space, and 2.5% are inside predicted ones. The true-void galaxies that the
+  model leaves out are mostly right at the edge: 72% are within
+  $1\,h^{-1}\,\mathrm{Mpc}$ of it and 92% are within
+  $2\,h^{-1}\,\mathrm{Mpc}$.
+- Narrow gaps in the mask, up to $4\,h^{-1}\,\mathrm{Mpc}$ wide, are filled
+  with the class of the nearest observed voxel. Without that, nearly every
+  large void touches a gap.
+- This is one model and one galaxy sample.
+
+Code: `sources/sdss.py`, `sources/vast.py`, `sources/borg.py`,
+`survey_predict.py` and `survey_voids.py`. Notebooks: 37 for the galaxies, 38
+for the prediction, 39 for everything else.
+
+## 19. Other things we tried
 
 Each of these is still in the code, off by default. Changes are in four-class
 MCC. The $256^3$ runs are quick tests on a coarser grid, three seeds each.
@@ -1149,7 +1266,7 @@ There are also options with their own sections in [training.md](training.md):
 conditioning on the tracer spacing, a dense-to-sparse curriculum, deep
 supervision and training on a coarser grid.
 
-## 19. Where everything is
+## 20. Where everything is
 
 Code is in `src/deepvoid`, configs in `configs/research` and notebooks in
 `notebooks/research`. Each research notebook is described in
@@ -1168,7 +1285,7 @@ Code is in `src/deepvoid`, configs in `configs/research` and notebooks in
 | Redshift space (13) | `observe/rsd.py`, `geometry.py`, `models/film.py` | `rsd/` | 13, 25, 26 |
 | Mock survey (14) | `observe/survey.py` | | 24, 34 |
 | SDSS mask (15) | `observe/sky_mask.py`, `survey_inputs.py`, `survey_sampler.py`, `survey_run.py` | `survey/` | 26, 29, 30, 31 |
-| Real DR7 galaxies | `sources/sdss.py`, `sources/vast.py`, `sources/borg.py`, `survey_predict.py`, `survey_voids.py` | | 37, 38, 39 |
+| Real DR7 galaxies (18) | `sources/sdss.py`, `sources/vast.py`, `sources/borg.py`, `survey_predict.py`, `survey_voids.py` | | 37, 38, 39 |
 | Galaxies (16) | `observe/photometry.py` | `rsd/`, `coarse/` | 25, 26, 32, 33 |
 | Void catalogs (17) | `voids.py`, `instances.py` | | 17, 18, 22, 34 |
 | Figures and looking inside a model | `figures.py`, `report.py`, `interpret.py`, `pointcloud.py` | | 08, 09, 10, 35 |
@@ -1179,7 +1296,7 @@ formats, [training.md](training.md) has every setting,
 [data_release.md](data_release.md) and [model_release.md](model_release.md)
 describe the published files.
 
-## 20. Glossary
+## 21. Glossary
 
 | Term | Meaning |
 |---|---|
@@ -1237,6 +1354,7 @@ describe the published files.
 - DESI Collaboration 2016, The DESI Experiment Part I: Science, Targeting, and Survey Design, [arXiv:1611.00036](https://arxiv.org/abs/1611.00036)
 - Doré et al. 2018, Science Impacts of the SPHEREx All-Sky Optical to Near-Infrared Spectral Survey II, [arXiv:1805.05489](https://arxiv.org/abs/1805.05489)
 - Douglass et al. 2022, Journal of Open Source Software 7(77), 4033 (VAST)
+- Douglass, Veyrat & BenZvi 2023, ApJS 265, 7 (SDSS DR7 void catalogs), [arXiv:2202.01226](https://arxiv.org/abs/2202.01226)
 - Eisenstein et al. 2011, AJ 142, 72 (SDSS-III)
 - El-Ad & Piran 1997, ApJ 491, 421 (VoidFinder)
 - Euclid Collaboration: Mellier et al. 2025, A&A 697, A1 (Euclid. I. Overview of the Euclid mission), [arXiv:2405.13491](https://arxiv.org/abs/2405.13491)
@@ -1255,6 +1373,7 @@ describe the published files.
 - Icke 1984, MNRAS 206, 1P
 - Ivezić et al. 2019, ApJ 873, 111 (LSST), [arXiv:0805.2366](https://arxiv.org/abs/0805.2366)
 - Jackson 1972, MNRAS 156, 1P, [arXiv:0810.3908](https://arxiv.org/abs/0810.3908)
+- Jasche, Leclercq & Wandelt 2015, JCAP 01, 036 (reconstructed SDSS density), [arXiv:1409.6308](https://arxiv.org/abs/1409.6308)
 - Kaiser 1987, MNRAS 227, 1
 - Kovács 2018, MNRAS 475, 1777, [arXiv:1701.08583](https://arxiv.org/abs/1701.08583)
 - Kreckel et al. 2011, AJ 141, 4, [arXiv:1008.4616](https://arxiv.org/abs/1008.4616)

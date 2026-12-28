@@ -56,11 +56,16 @@ should be separate.
 
 ## Toward real surveys
 
-DeepVoid hasn't been run on real galaxies yet. A survey distorts distances,
-has edges and holes, and picks out bright galaxies. We've trained experimental
-models with each of those effects, including the actual sky coverage of the
-Sloan Digital Sky Survey. They score lower than the numbers above, as
-expected, and their weights aren't published.
+A survey distorts distances, has edges and holes, and picks out bright
+galaxies. We've trained experimental models with each of those effects,
+including the actual sky coverage of the Sloan Digital Sky Survey (SDSS). They
+score lower than the numbers above, as expected, and their weights aren't
+published.
+
+We've also run one of them on real SDSS galaxies, about 113,000 of them. The
+voids it finds mostly fall in the same places as in published catalogs, and
+they're also empty in a map of the dark matter that another group reconstructed
+from SDSS.
 
 ## What's in the repository
 
