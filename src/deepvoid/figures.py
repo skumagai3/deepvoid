@@ -112,7 +112,12 @@ def fields_figure(fields: dict[str, np.ndarray], mask: np.ndarray | None, index:
         show_mask(axes[0, -1], take_slice(mask, index, axis), box_size, "T-web classes")
         _label_axes(axes[0, -1], box_size)
         mask_legend(axes[0, -1], loc="upper right", fontsize=8, framealpha=0.9)
-    where = f"slice {'xyz'[axis]} = {index}" + (f", {thickness} cells thick" if thickness > 1 else "")
+    if box_size:
+        cell = box_size / n_ref
+        where = f"slice {'xyz'[axis]} = {(index + 0.5) * cell:.0f} h⁻¹ Mpc" + (
+            f", {thickness * cell:.1f} h⁻¹ Mpc thick" if thickness > 1 else "")
+    else:
+        where = f"slice {'xyz'[axis]} index {index}" + (f", {thickness} cells thick" if thickness > 1 else "")
     fig.suptitle(title or f"Density fields and T-web classes ({where}; color: log10(ρ/ρ̄ + 0.01))",
                  y=0.99)
     fig.tight_layout(rect=(0, 0, 1, 0.93))
