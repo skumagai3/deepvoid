@@ -1558,6 +1558,100 @@ datasets:
     tracers: tng300-3/galaxies/lum-light/L10/rsd-radial-shift/tracers
     extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L10/rsd-radial-shift, color: tng300-3/n256/galaxies/lum-light-color/L10/rsd-radial-shift, red: tng300-3/n256/galaxies/lum-light-red/L10/rsd-radial-shift}
     grid_shift_cells: [0, 128, 128]
+  # Sparser lum-light samples (notebook 25 section 6g, 256^3 grids from notebook 32 section 7a). Only the
+  # luminosity weights were made at these spacings, so there are no extra grids (no counts, color or red).
+  tng300-3/galaxies/lum-light/L12/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/lum_light_L12_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: luminosity
+    spacing: 12.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-light/L12/rsd-radial
+  tng300-3/n256/galaxies/lum-light/L12/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_L12_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: luminosity
+    spacing: 12.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-light/L12/rsd-radial/tracers
+  tng300-3/galaxies/lum-light/L12/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/lum_light_L12_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: luminosity
+    spacing: 12.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-light/L12/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/lum-light/L12/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_L12_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: luminosity
+    spacing: 12.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-light/L12/rsd-radial-shift/tracers
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/galaxies/lum-light/L15/rsd-radial/tracers:
+    file: TNG/galaxies/rsd/lum_light_L15_rsd_radial_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: luminosity
+    spacing: 15.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-light/L15/rsd-radial
+  tng300-3/n256/galaxies/lum-light/L15/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_L15_rsd_radial_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: luminosity
+    spacing: 15.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-light/L15/rsd-radial/tracers
+  tng300-3/galaxies/lum-light/L15/rsd-radial-shift/tracers:
+    file: TNG/galaxies/rsd/lum_light_L15_rsd_radial_shift_tracers.npz
+    sim: tng300-3
+    field: tracers
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: luminosity
+    spacing: 15.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    grid: tng300-3/n256/galaxies/lum-light/L15/rsd-radial-shift
+    grid_shift_cells: [0, 256, 256]
+  tng300-3/n256/galaxies/lum-light/L15/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_L15_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: density
+    tracer: galaxies
+    selection: brightest in 0.1r (catalog k, dust, 30 kpc) among SubhaloFlag = 1 with stars
+    weights: luminosity
+    spacing: 15.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    tracers: tng300-3/galaxies/lum-light/L15/rsd-radial-shift/tracers
+    grid_shift_cells: [0, 128, 128]
   tng300-3/galaxies/lum-light-color/L3/rsd-radial/tracers:
     file: TNG/galaxies/rsd/lum_light_color_L3_rsd_radial_tracers.npz
     sim: tng300-3
