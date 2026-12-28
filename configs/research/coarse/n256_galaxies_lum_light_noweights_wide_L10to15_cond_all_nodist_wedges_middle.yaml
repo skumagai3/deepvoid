@@ -1,6 +1,7 @@
 # The luminosity plus sigma = lambda model trained on sparse samples only: lambda = 10, 12 and 15 h^-1 Mpc.
 # Whether a model for sparse samples does better there than one trained on every spacing.
-# An epoch has the same number of crops, shared among 6 inputs instead of 8.
+# An epoch has the usual 200 steps, shared among 6 inputs instead of 8, so each spacing is seen a third more
+# often per epoch.
 # Otherwise identical to n256_galaxies_lum_light_noweights_wide_cond_all_nodist_wedges_middle.
 # Scores on this grid compare only with other 256^3 scores.
 name: n256_galaxies_lum_light_noweights_wide_L10to15_cond_all_nodist_wedges_middle
