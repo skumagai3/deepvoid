@@ -171,13 +171,15 @@ def prediction_figure(inp: np.ndarray, truth: np.ndarray, scores: np.ndarray, in
     im = axes[3].imshow(take_slice_scores(scores, index, axis)[..., 0].T, origin="lower",
                         extent=ext, cmap="Blues", vmin=0, vmax=1)
     axes[3].set_title("void score")
-    fig.colorbar(im, ax=axes[3], fraction=0.046)
+    fig.colorbar(im, cax=axes[3].inset_axes([1.03, 0, 0.04, 1]))   # an inset keeps this panel as large as the others
     show_mask(axes[4], np.where(pred != tru, tru, np.nan), box_size,
               "misclassified voxels, colored by true class")
     axes[4].set_facecolor("#eeeeee")
     for ax in axes:
         _label_axes(ax, box_size)
-    fig.suptitle(title or f"Prediction at slice {'xyz'[axis]} = {index}", y=0.99)
+    where = (f"{'xyz'[axis]} = {(index + 0.5) * box_size / truth.shape[axis]:.0f} h⁻¹ Mpc" if box_size
+             else f"{'xyz'[axis]} index {index}")
+    fig.suptitle(title or f"Prediction at slice {where}", y=0.99)
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     mask_legend(fig, loc="upper center", ncol=4, fontsize=9, bbox_to_anchor=(0.5, -0.04))
     return fig
