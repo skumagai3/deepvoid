@@ -1103,7 +1103,8 @@ voids reach up to the density ridges around them and include walls (notebook
 
 The same comparison on the mock survey of Section 14 uses Voronoi Voids (V²)
 from VAST in place of pyVIDE, which needs a periodic box. V² is run with
-VIDE's rules for joining and dropping voids.
+VAST's settings for SDSS DR7 and VIDE's rules for joining and dropping voids, and
+VoidFinder with VAST's default settings.
 
 ![A slice through the SMDPL mock survey with the true voids and the voids from DeepVoid, VoidFinder and V2, one color per void.](figures/smdpl_mock_voids.png)
 
