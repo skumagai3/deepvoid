@@ -280,6 +280,15 @@ def paint_spheres(centers, radii, ids, grid: VoidGrid) -> np.ndarray:
     return out
 
 
+def _shell_points(rng, center, radius: float, edges: np.ndarray, n: int) -> np.ndarray:
+    # n random points, uniform in volume, in each shell around a void: (shells * n, 3)
+    m, lo, hi = len(edges) - 1, edges[:-1, None] ** 3, edges[1:, None] ** 3
+    u = rng.normal(size=(m, n, 3))
+    u /= np.linalg.norm(u, axis=-1, keepdims=True)
+    d = np.cbrt(lo + (hi - lo) * rng.random((m, n))) * radius
+    return (center + u * d[..., None]).reshape(-1, 3)
+
+
 def galaxy_profile(centers, radii, pos, expected, density: float, edges, n_points: int = 200,
                    n_bootstrap: int = 200, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
     """Mean galaxy density around void centers over the survey's mean, and its standard error.
@@ -300,19 +309,46 @@ def galaxy_profile(centers, radii, pos, expected, density: float, edges, n_point
     centers, radii, edges = np.asarray(centers, float), np.asarray(radii, float), np.asarray(edges, float)
     tree, pos, m = cKDTree(pos), np.asarray(pos, float), len(edges) - 1
     found, seen = np.zeros((len(radii), m)), np.zeros((len(radii), m))
-    lo, hi = edges[:-1, None] ** 3, edges[1:, None] ** 3
     for i, (c, r) in enumerate(zip(centers, radii)):
         near = pos[tree.query_ball_point(c, edges[-1] * r)]
         volume = 4 / 3 * np.pi * np.diff((edges * r) ** 3)
         found[i] = np.histogram(np.linalg.norm(near - c, axis=1) / r, edges)[0] / volume
-        u = rng.normal(size=(m, n_points, 3))
-        u /= np.linalg.norm(u, axis=-1, keepdims=True)
-        d = np.cbrt(lo + (hi - lo) * rng.random((m, n_points))) * r        # uniform in each shell's volume
-        seen[i] = np.asarray(expected((c + u * d[..., None]).reshape(-1, 3)), float).reshape(m, n_points).mean(axis=1)
+        seen[i] = np.asarray(expected(_shell_points(rng, c, r, edges, n_points)), float).reshape(m, n_points).mean(axis=1)
 
     def ratio(pick):
         with np.errstate(invalid="ignore", divide="ignore"):
             return found[pick].sum(axis=0) / (density * seen[pick].sum(axis=0))
+
+    draws = np.array([ratio(rng.integers(len(radii), size=len(radii))) for _ in range(n_bootstrap)])
+    return ratio(slice(None)), draws.std(axis=0)
+
+
+def field_profile(centers, radii, field, inside, edges, n_points: int = 200,
+                  n_bootstrap: int = 200, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """Mean of a field (a density over the mean, say) around void centers, and its standard error.
+
+    ``field`` and ``inside``: functions of positions, the field's value and
+    whether the place counts. ``edges``: shells in units of each void's radius.
+    The profile is the plain mean over voids where all of a shell counts and a
+    mean weighted by the share that does where it doesn't, as in
+    :func:`galaxy_profile`; the error comes from drawing the voids again with
+    replacement.
+    """
+    rng = np.random.default_rng(seed)
+    centers, radii, edges = np.asarray(centers, float), np.asarray(radii, float), np.asarray(edges, float)
+    m = len(edges) - 1
+    total, seen = np.zeros((len(radii), m)), np.zeros((len(radii), m))
+    for i, (c, r) in enumerate(zip(centers, radii)):
+        p = _shell_points(rng, c, r, edges, n_points)
+        on = np.asarray(inside(p), bool)
+        values = np.zeros(len(p))
+        values[on] = field(p[on])
+        total[i] = values.reshape(m, n_points).mean(axis=1)
+        seen[i] = on.reshape(m, n_points).mean(axis=1)
+
+    def ratio(pick):
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return total[pick].sum(axis=0) / seen[pick].sum(axis=0)
 
     draws = np.array([ratio(rng.integers(len(radii), size=len(radii))) for _ in range(n_bootstrap)])
     return ratio(slice(None)), draws.std(axis=0)

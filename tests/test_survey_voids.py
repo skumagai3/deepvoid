@@ -5,7 +5,7 @@ from scipy import ndimage
 from deepvoid import voids as V
 from deepvoid.labels import IGNORE
 from deepvoid.sources.vast import read_table, read_v2, read_voidfinder
-from deepvoid.survey_voids import VoidGrid, coarsen, fill_narrow_gaps, galaxy_profile, paint_spheres, split_voids, survey_catalog, survey_edge
+from deepvoid.survey_voids import VoidGrid, coarsen, field_profile, fill_narrow_gaps, galaxy_profile, paint_spheres, split_voids, survey_catalog, survey_edge
 
 
 def _ball(shape, center, r):
@@ -156,3 +156,16 @@ def test_distance_to_the_survey_edge():
     grid = VoidGrid(mask, mask, np.array([10.0, 0.0, 0.0]), 0.5)
     pos = np.array([[10 + 0.5 * 12, 10.0, 12.0], [10 + 0.5 * 4, 10.0, 12.0], [10 + 0.5 * 12, 1.0, 12.0]])
     np.testing.assert_allclose(survey_edge(mask, grid).query(pos)[0], [8 * 0.5, 5 * 0.5, 3 * 0.5])
+
+
+def test_field_profile_leaves_out_what_does_not_count():
+    centers, radii = np.array([[30.0, 30, 30], [2.0, 30, 30]]), np.array([10.0, 8.0])
+
+    def field(p):                                                      # 0.3 inside the void, 1 outside, and a wrong value at x < 0
+        d = np.linalg.norm(p[:, None] - centers, axis=-1) / radii
+        return np.where(p[:, 0] < 0, 99.0, np.where(d.min(axis=1) < 1, 0.3, 1.0))
+
+    mean, error = field_profile(centers[:1], radii[:1], field, lambda p: p[:, 0] >= 0, [0, 0.5, 1, 1.5], n_points=500)
+    np.testing.assert_allclose(mean, [0.3, 0.3, 1.0])
+    mean, _ = field_profile(centers[1:], radii[1:], field, lambda p: p[:, 0] >= 0, [0, 0.5, 1, 1.5], n_points=500)
+    np.testing.assert_allclose(mean, [0.3, 0.3, 1.0])
