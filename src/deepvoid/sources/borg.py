@@ -7,8 +7,9 @@ Wandelt (2013) and Jasche, Leclercq & Wandelt (2015).
 The reconstruction is a large set of density fields that all fit the observed
 galaxies. The file has their mean and their voxel-wise standard deviation, as a
 density contrast on 256^3 voxels of 2.93 h^-1 Mpc. The mean is smoother than any
-one of the fields. Redshift-space distortions weren't modeled. The observer is at
-the origin and the axes are those of
+one of the fields. It was fitted to galaxies at their redshift-space positions,
+with the line-of-sight velocities treated as noise. The observer is at the
+origin and the axes are those of
 :meth:`deepvoid.sources.sdss.GalaxySample.positions`; distances were computed with
 omega_m = 0.272.
 
