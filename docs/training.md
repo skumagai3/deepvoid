@@ -234,6 +234,11 @@ validation and test slabs (`void_curve`). These describe the scores and do
 not change any prediction; notebook 06 draws them as precision-recall
 curves.
 
+`class_curves.json`, next to it, has the precision-recall and ROC curves of
+all four classes on both slabs. Research notebook 35 draws them for any
+finished run (`CURVE_RUNS`). Runs trained through a survey mask save
+classes only, so they don't have this file.
+
 Optionally, `evaluate.void_threshold` also scores the test slab with a
 void-score threshold: void wherever the void score is at least t,
 otherwise the highest-scoring other class. With `tune`, t maximizes

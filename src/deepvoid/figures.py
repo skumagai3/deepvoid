@@ -6,6 +6,7 @@ call :func:`save_and_display` or ``fig.savefig``.
 
 - :func:`fields_figure`: slices of density fields and a T-web mask
 - :func:`training_curves`: validation scores and loss by epoch, for runs
+- :func:`class_curves_figure`: precision-recall and ROC curves of any class
 - :func:`prediction_figure`: input, truth, prediction, void score and errors
 - :func:`summary_figure`: the one-figure overview of what DeepVoid does
 - :func:`evaluation_figure`, :func:`void_pr_figure`: used by evaluation
@@ -351,6 +352,65 @@ def save_and_display(fig, path: str | Path) -> Path:
     except ImportError:
         pass
     return path
+
+
+def class_curves_figure(panels: list[list[dict | None]], kind: str = "pr", title: str | None = None):
+    """Precision-recall (``kind="pr"``) or ROC (``"roc"``) curves, a grid of panels.
+
+    ``panels`` is a list of rows of panels. A panel is None (left empty) or a
+    dict with ``title``, ``class_name`` and ``lines``, a list of (label,
+    curve, color) with curves from ``evaluate.class_threshold_curve``. Dots
+    mark the class map (the class with the highest score). Dotted lines show
+    random guesses: the share of the voxels that are the class for
+    precision-recall, the diagonal for ROC. Each panel's legend, under it,
+    gives the average precision or the area under the ROC curve.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+
+    from .evaluate import average_precision, roc_area
+
+    if kind not in ("pr", "roc"):
+        raise ValueError(f"kind must be 'pr' or 'roc', not {kind!r}")
+    x_key = "recall" if kind == "pr" else "false_positive_rate"
+    y_key = "precision" if kind == "pr" else "recall"
+    ncols = max(len(row) for row in panels)
+    fig, axes = plt.subplots(len(panels), ncols, figsize=(5.2 * ncols, 6.1 * len(panels)), squeeze=False,
+                             layout="constrained")
+    for ax_row, row in zip(axes, panels):
+        for ax, panel in zip(ax_row, list(row) + [None] * (ncols - len(row))):
+            if panel is None:
+                ax.axis("off")
+                continue
+            name, handles = panel["class_name"], []
+            shares = {}
+            for label, c, color in panel["lines"]:
+                area = average_precision(c) if kind == "pr" else roc_area(c)
+                x, y = np.asarray(c[x_key], float), np.asarray(c[y_key], float)
+                # Precision is undefined where no voxel reaches the threshold.
+                keep = np.asarray(c["recall"], float) > 0 if kind == "pr" else np.ones(len(x), bool)
+                ax.plot(x[keep], y[keep], "-", color=color, lw=1.6)
+                ax.plot(c["class_map"][x_key], c["class_map"][y_key], "o", color=color, ms=6, mec="k", mew=0.6)
+                handles.append(Line2D([], [], color=color, lw=1.6, label=f"{label}: {area:.3f}"))
+                shares.setdefault(round(c["class_share"], 3), c["class_share"])
+            if kind == "pr":
+                for share in shares.values():
+                    ax.axhline(share, color="0.4", ls=":", lw=1.2)
+            else:
+                ax.plot([0, 1], [0, 1], color="0.4", ls=":", lw=1.2)
+            handles += [Line2D([], [], color="0.6", marker="o", mec="k", mew=0.6, ls="", label="class map"),
+                        Line2D([], [], color="0.4", ls=":", lw=1.2, label="random guesses")]
+            ax.set_xlim(-0.01, 1.01); ax.set_ylim(-0.01, 1.01); ax.set_aspect("equal"); ax.grid(alpha=0.3)
+            ax.set_xlabel(f"{name} recall (completeness)" if kind == "pr"
+                          else f"false positive rate (other voxels called {name})")
+            ax.set_ylabel(f"{name} precision (purity)" if kind == "pr" else f"true positive rate ({name} recall)")
+            ax.set_title(panel["title"], fontsize=11)
+            ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.13), ncol=2, fontsize=8.5, frameon=False,
+                      title="average precision" if kind == "pr" else "area under the curve", title_fontsize=8.5)
+    if title:
+        fig.suptitle(title)
+    fig.get_layout_engine().set(h_pad=0.1, hspace=0.04)
+    return fig
 
 
 def void_pr_figure(curves: dict[str, dict[str, dict]], points: dict | None = None,

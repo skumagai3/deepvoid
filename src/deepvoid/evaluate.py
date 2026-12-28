@@ -90,14 +90,84 @@ def void_threshold_curve(p_void: np.ndarray, truth: np.ndarray, mask: np.ndarray
     """
     p = p_void if mask is None else p_void[mask]
     is_void = (truth if mask is None else truth[mask]) == 0
-    edges = np.concatenate([[-np.inf], thresholds, [np.inf]])
-    void_hist = np.histogram(p[is_void], edges)[0]
-    other_hist = np.histogram(p[~is_void], edges)[0]
-    # Voxels with p >= thresholds[i] fall in bins i+1 and above.
-    tp = np.cumsum(void_hist[::-1])[::-1][1:]
-    fp = np.cumsum(other_hist[::-1])[::-1][1:]
-    fn, tn = is_void.sum() - tp, (~is_void).sum() - fp
+    tp, fp, fn, tn = _threshold_counts(p, is_void, thresholds)
     return {"thresholds": thresholds, **binary_scores(tp, fp, fn, tn)}
+
+
+def _threshold_counts(p, is_class, thresholds):
+    """tp, fp, fn, tn at each threshold, a voxel being called the class if p >= t."""
+    edges = np.concatenate([[-np.inf], thresholds, [np.inf]])
+    class_hist = np.histogram(p[is_class], edges)[0]
+    other_hist = np.histogram(p[~is_class], edges)[0]
+    # Voxels with p >= thresholds[i] fall in bins i+1 and above.
+    tp = np.cumsum(class_hist[::-1])[::-1][1:]
+    fp = np.cumsum(other_hist[::-1])[::-1][1:]
+    return tp, fp, is_class.sum() - tp, (~is_class).sum() - fp
+
+
+# Steps of 0.005, finer near 0 and 1, where most voxels of a confident model sit.
+CURVE_THRESHOLDS = np.unique(np.round(np.concatenate(
+    [np.linspace(0, 1, 201), np.logspace(-4, -2.35, 25), 1 - np.logspace(-4, -2.35, 25)]), 6))
+
+
+def class_threshold_curve(p: np.ndarray, truth: np.ndarray, pred: np.ndarray, c: int,
+                          thresholds: np.ndarray = CURVE_THRESHOLDS) -> dict:
+    """Precision-recall and ROC curves of one class against the other three.
+
+    ``p`` is the class's score, ``truth`` and ``pred`` the true and predicted
+    (highest-score) classes, all over the same voxels. At each threshold t a
+    voxel counts as the class if p >= t. Returned: ``precision``, ``recall``
+    (the true positive rate) and ``false_positive_rate`` at every threshold,
+    ``class_share``, the share of the voxels that are the class (the precision
+    of random guesses), and ``class_map``, the same three numbers for the
+    highest-score prediction.
+    """
+    is_class = truth == c
+    tp, fp, fn, tn = _threshold_counts(p, is_class, thresholds)
+    b = binary_scores(tp, fp, fn, tn)
+    n_other = max(int((~is_class).sum()), 1)
+    called = pred == c
+    m_tp, m_fp = int((called & is_class).sum()), int((called & ~is_class).sum())
+    m = binary_scores(m_tp, m_fp, is_class.sum() - m_tp, n_other - m_fp)
+    return {"thresholds": thresholds, "precision": b["precision"], "recall": b["recall"],
+            "false_positive_rate": fp / n_other, "class_share": float(is_class.mean()),
+            "class_map": {"precision": float(m["precision"]), "recall": float(m["recall"]),
+                          "false_positive_rate": m_fp / n_other}}
+
+
+def class_threshold_curves(scores: np.ndarray, truth: np.ndarray, names=CLASS_NAMES,
+                           thresholds: np.ndarray = CURVE_THRESHOLDS) -> dict:
+    """:func:`class_threshold_curve` of every class, by name; ``scores`` is (..., classes)."""
+    pred = scores.argmax(-1)
+    return {name: class_threshold_curve(scores[..., c].astype(np.float32), truth, pred, c, thresholds)
+            for c, name in enumerate(names)}
+
+
+def curve_from_void_curve(curve: dict, cm) -> dict:
+    """A saved void curve (``test_scores.json``) in the form of :func:`class_threshold_curve`.
+
+    ``cm`` is the confusion matrix over the same voxels (true classes as rows).
+    """
+    cm = np.asarray(cm, float)
+    precision, recall = np.asarray(curve["precision"], float), np.asarray(curve["recall"], float)
+    n_void, n_other = cm[0].sum(), cm[1:].sum()
+    with np.errstate(invalid="ignore", divide="ignore"):
+        fp = np.where(precision > 0, recall * n_void * (1 - precision) / precision, 0.0)
+    return {"thresholds": np.asarray(curve["thresholds"], float), "precision": precision, "recall": recall,
+            "false_positive_rate": fp / n_other, "class_share": float(n_void / cm.sum()),
+            "class_map": {"precision": float(cm[0, 0] / cm[:, 0].sum()), "recall": float(cm[0, 0] / n_void),
+                          "false_positive_rate": float(cm[1:, 0].sum() / n_other)}}
+
+
+def roc_area(curve: dict) -> float:
+    """Area under the ROC curve: recall against the false positive rate (trapezoids).
+
+    It is the chance that a voxel of the class has a higher score than a
+    voxel of another class; 0.5 for a score that says nothing.
+    """
+    x = np.concatenate([[1.0], np.asarray(curve["false_positive_rate"], float), [0.0]])
+    y = np.concatenate([[1.0], np.asarray(curve["recall"], float), [0.0]])
+    return float(np.sum((x[:-1] - x[1:]) * (y[:-1] + y[1:]) / 2))
 
 
 def best_void_threshold(curve: dict, objective: str = "mcc") -> float:

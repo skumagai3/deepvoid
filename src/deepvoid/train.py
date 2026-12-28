@@ -45,7 +45,7 @@ from .callbacks import EMA, RunState, TimeLeft, Validation, read_log
 from .catalog import Catalog
 from .config import (DISTANCE_SUFFIX, check_line_of_sight, check_unique_labels, input_label, load_config,
                      los_swap, n_los_channels, save_config)
-from .evaluate import (best_void_threshold, confusion_matrix, decide, scores,
+from .evaluate import (best_void_threshold, class_threshold_curve, confusion_matrix, decide, scores,
                        void_reliability, void_threshold_curve)
 from .inputs import build as build_input
 from .inputs import align_line_of_sight, n_channels, shifted_labels, smoothing_edges
@@ -348,7 +348,9 @@ def evaluate_run(out: str | Path, catalog: Catalog | None = None, **overrides) -
 
     Writes ``test_scores.json`` (scores and confusion matrix per input) and
     ``test_figure.png`` (a slice through the test slab and the confusion
-    matrix for each input), and returns the scores. Keyword arguments override the run's
+    matrix for each input), and returns the scores. The precision-recall and
+    ROC curves of every class on the validation and test slabs go to
+    ``class_curves.json``. Keyword arguments override the run's
     ``evaluate`` settings, e.g. ``evaluate_run(out, margin=32)`` to re-score
     a finished run; the results then go to ``test_scores_margin32.json`` and
     ``test_figure_margin32.png`` so the originals are kept.
@@ -415,6 +417,9 @@ def evaluate_run(out: str | Path, catalog: Catalog | None = None, **overrides) -
     suffix = "".join(f"_{k}{v}" for k, v in sorted(overrides.items())
                      if k not in ("void_threshold", "void_objective")
                      and not isinstance(v, (list, dict)))
+    # The curves are long, so they get a file of their own.
+    curves = {name: r.pop("class_curves") for name, r in results.items()}
+    (out / f"class_curves{suffix}.json").write_text(json.dumps(curves))
     (out / f"test_scores{suffix}.json").write_text(json.dumps(results, indent=2))
     _figure(out, rows, suffix, catalog.info(names[0]).get("box_size"), (axis, mid))
     return results
@@ -477,6 +482,7 @@ def spacing_sweep(out: str | Path, name: str, spacings: list[float],
     for s in spacings:
         results[str(s)], _ = _score(model, x, labels, masks, cfg["evaluate"], s, factor,
                                     periodic=_periodic(catalog, name))
+        results[str(s)].pop("class_curves")      # long; the sweep only needs the scores
         _print_scores(f"{name} told {s}", results[str(s)])
     (out / f"spacing_sweep_{_label(name)}.json").write_text(json.dumps(results, indent=2))
     return results
@@ -634,6 +640,14 @@ def _score(model, x, labels, masks, ev, spacing=None, factor=1, keep=None, extra
     # describe the scores; they do not change the predicted classes.
     curves = {k: void_threshold_curve(void_score, labels, masks[k]) for k in ("val", "test")}
     result["void_curve"] = plain(curves)
+    # Precision-recall and ROC curves of every class, on both slabs (class_curves.json).
+    class_curves = {k: {} for k in curves}
+    for c, class_name in enumerate(CLASS_NAMES):
+        p = void_score if c == 0 else upsample(class_scores[..., c], factor)
+        for k, by_class in class_curves.items():
+            by_class[class_name] = class_threshold_curve(p[masks[k]], labels[masks[k]], pred[masks[k]], c)
+        del p
+    result["class_curves"] = plain(class_curves)
     kept = np.take(pred, keep[1], axis=keep[0]) if keep else None   # argmax prediction
 
     # Optional: also score a void-threshold decision (evaluate.void_threshold).

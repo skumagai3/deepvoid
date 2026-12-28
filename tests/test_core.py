@@ -576,6 +576,34 @@ def test_average_precision_limits():
     assert average_precision(blind) == pytest.approx((truth == 0).mean(), abs=0.02)
 
 
+def test_class_curves_match_brute_force(tmp_path):
+    import matplotlib
+    matplotlib.use("Agg")
+    from deepvoid.evaluate import (class_threshold_curves, confusion_matrix, curve_from_void_curve,
+                                   roc_area, void_threshold_curve)
+    from deepvoid.figures import class_curves_figure, save_and_display
+    truth = rng.integers(0, 4, 4000)
+    s = rng.random((4000, 4)) + 0.6 * np.eye(4)[truth]
+    s /= s.sum(-1, keepdims=True)
+    curves = class_threshold_curves(s, truth)
+    for c, name in enumerate(("void", "wall", "filament", "halo")):
+        curve, is_c = curves[name], truth == c
+        for i in (0, 60, 120):
+            called = s[:, c].astype(np.float32) >= curve["thresholds"][i]
+            assert curve["recall"][i] == pytest.approx((called & is_c).sum() / is_c.sum())
+            assert curve["false_positive_rate"][i] == pytest.approx((called & ~is_c).sum() / (~is_c).sum())
+        a, b = s[is_c, c], s[~is_c, c]
+        assert roc_area(curve) == pytest.approx((a[:, None] > b[None]).mean(), abs=0.005)
+        assert curve["class_map"]["recall"] == pytest.approx((s.argmax(-1)[is_c] == c).mean())
+        assert curve["class_share"] == pytest.approx(is_c.mean())
+    old = curve_from_void_curve(void_threshold_curve(s[:, 0], truth), confusion_matrix(truth, s.argmax(-1)))
+    assert roc_area(old) == pytest.approx(roc_area(curves["void"]), abs=0.005)
+    assert old["class_map"] == pytest.approx(curves["void"]["class_map"])
+    panel = {"title": "a", "class_name": "void", "lines": [("x", curves["void"], "k")]}
+    for kind in ("pr", "roc"):
+        assert save_and_display(class_curves_figure([[panel, None]], kind), tmp_path / f"{kind}.png").exists()
+
+
 # ---------------------------------------------------------------- runs and figures
 
 def _toy_run(tmp_path):
