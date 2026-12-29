@@ -580,7 +580,7 @@ def test_class_curves_match_brute_force(tmp_path):
     import matplotlib
     matplotlib.use("Agg")
     from deepvoid.evaluate import (class_threshold_curves, confusion_matrix, curve_from_void_curve,
-                                   roc_area, void_threshold_curve)
+                                   mean_score, roc_area, void_threshold_curve)
     from deepvoid.figures import class_curves_figure, save_and_display
     truth = rng.integers(0, 4, 4000)
     s = rng.random((4000, 4)) + 0.6 * np.eye(4)[truth]
@@ -596,6 +596,7 @@ def test_class_curves_match_brute_force(tmp_path):
         assert roc_area(curve) == pytest.approx((a[:, None] > b[None]).mean(), abs=0.005)
         assert curve["class_map"]["recall"] == pytest.approx((s.argmax(-1)[is_c] == c).mean())
         assert curve["class_share"] == pytest.approx(is_c.mean())
+        assert mean_score(curve) == pytest.approx(s[:, c].mean(), abs=1e-3)
     old = curve_from_void_curve(void_threshold_curve(s[:, 0], truth), confusion_matrix(truth, s.argmax(-1)))
     assert roc_area(old) == pytest.approx(roc_area(curves["void"]), abs=0.005)
     assert old["class_map"] == pytest.approx(curves["void"]["class_map"])

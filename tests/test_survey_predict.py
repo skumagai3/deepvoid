@@ -72,17 +72,23 @@ def test_tiles_fill_a_box_that_is_not_a_cube():
     truth = np.random.default_rng(3).integers(0, 4, shape).astype(np.uint8)
     truth[:, 30:, :] = IGNORE
 
+    score = np.random.default_rng(5).integers(0, 256, shape).astype(np.uint8)
+    score[truth == IGNORE] = 0
+
     def classify(origins):
-        out = np.full((len(origins),) + (tile,) * 3, 9, np.uint8)          # 9: must never be kept
-        for c, o in zip(out, origins):
-            part = truth[tuple(slice(a, a + tile) for a in o)]
-            c[tuple(slice(0, s) for s in part.shape)] = part
+        out = np.full((2, len(origins)) + (tile,) * 3, 9, np.uint8)        # 9: must never be kept
+        for filled, values in zip(out, (truth, score)):
+            for c, o in zip(filled, origins):
+                part = values[tuple(slice(a, a + tile) for a in o)]
+                c[tuple(slice(0, s) for s in part.shape)] = part
         return out
 
     tiles, shares = observed_tiles(shape, tile, margin, lambda i: truth[i[..., 0], i[..., 1], i[..., 2]] != IGNORE, 1)
     assert min(shares) > 0 and max(shares) == 1
     assert len(tiles) < len(observed_tiles(shape, tile, margin, lambda i: np.ones(i.shape[:-1], bool))[0])
-    np.testing.assert_array_equal(classify_tiles(shape, tiles, classify, 3), truth)
+    got, void = classify_tiles(shape, tiles, classify, 3)
+    np.testing.assert_array_equal(got, truth)
+    np.testing.assert_array_equal(void, score)
 
 
 def test_survey_classes(tmp_path):
@@ -100,3 +106,12 @@ def test_survey_classes(tmp_path):
     edges, r = np.array([4.0, 10.5, 20.5]), np.linalg.norm(pos, axis=1)
     want = [[((r >= a) & (r < b) & (classes.ravel() == c)).sum() for c in range(4)] for a, b in zip(edges, edges[1:])]
     np.testing.assert_array_equal(s.counts_by_distance(edges), want)
+    assert s.void_score is None                                            # as saved before the scores were kept
+    with pytest.raises(ValueError):
+        s.void_score_by_distance(edges)
+    score = rng.integers(0, 256, classes.shape).astype(np.uint8)
+    SurveyClasses(classes, first, CELL, {}, score).save(tmp_path / "s.npz")
+    s, on = SurveyClasses.load(tmp_path / "s.npz"), classes.ravel() != IGNORE
+    np.testing.assert_array_equal(s.void_score, score)
+    want = [score.ravel()[on & (r >= a) & (r < b)].sum() / 255 for a, b in zip(edges, edges[1:])]
+    np.testing.assert_allclose(s.void_score_by_distance(edges), want)

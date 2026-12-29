@@ -185,6 +185,19 @@ def roc_area(curve: dict) -> float:
     return float(np.sum((x[:-1] - x[1:]) * (y[:-1] + y[1:]) / 2))
 
 
+def mean_score(curve: dict) -> float:
+    """The class's mean score over the voxels, from a :func:`class_threshold_curve`.
+
+    The mean of a score between 0 and 1 is the integral over the threshold t
+    of the share of voxels with a score of at least t (trapezoids). If the
+    scores are calibrated it equals ``class_share``.
+    """
+    called = (np.asarray(curve["recall"], float) * curve["class_share"]
+              + np.asarray(curve["false_positive_rate"], float) * (1 - curve["class_share"]))
+    t = np.asarray(curve["thresholds"], float)
+    return float(np.sum(np.diff(t) * (called[1:] + called[:-1]) / 2))
+
+
 def best_void_threshold(curve: dict, objective: str = "mcc") -> float:
     """Threshold that maximizes ``objective`` (e.g. 'mcc', 'f1', 'iou') on a curve."""
     return float(curve["thresholds"][int(np.argmax(curve[objective]))])

@@ -30,7 +30,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .labels import CLASS_NAMES, IGNORE
+from .labels import CLASS_NAMES, IGNORE, VOID
 from .observe.sky_mask import SkyMask, unit_vectors
 from .survey_inputs import View, observe_tracers, observed_voxels, star_fraction
 
@@ -42,22 +42,26 @@ class SurveyClasses:
     """Predicted classes on a survey's bounding box (uint8, IGNORE where nothing was observed).
 
     Voxel (i, j, k) sits at ``(first + (i, j, k)) * cell`` h^-1 Mpc from the
-    observer, along the axes of the sky mask.
+    observer, along the axes of the sky mask. ``void_score``, if kept, is the
+    model's void score in steps of 1/255 (uint8, 0 where nothing was observed).
     """
 
     classes: np.ndarray
     first: np.ndarray
     cell: float
     info: dict = field(default_factory=dict)
+    void_score: np.ndarray | None = None
 
     def save(self, path) -> None:
+        extra = {} if self.void_score is None else {"void_score": self.void_score}
         np.savez_compressed(path, classes=self.classes, first=np.asarray(self.first), cell=self.cell,
-                            info=np.array(json.dumps(self.info)))
+                            info=np.array(json.dumps(self.info)), **extra)
 
     @classmethod
     def load(cls, path) -> "SurveyClasses":
         with np.load(path) as f:
-            return cls(f["classes"], f["first"], float(f["cell"]), json.loads(str(f["info"])))
+            return cls(f["classes"], f["first"], float(f["cell"]), json.loads(str(f["info"])),
+                       f["void_score"] if "void_score" in f.files else None)
 
     def at(self, pos: np.ndarray) -> np.ndarray:
         """Class of the voxel nearest each position (h^-1 Mpc from the observer); IGNORE off the box."""
@@ -69,14 +73,32 @@ class SurveyClasses:
     def counts_by_distance(self, edges) -> np.ndarray:
         """Observed voxels per distance bin and class, shape (len(edges) - 1, classes)."""
         n_class = len(CLASS_NAMES)
+        out = np.zeros((len(edges) + 1) * n_class, np.int64)
+        for i, on, k in self._bins(edges):
+            out += np.bincount(k * n_class + self.classes[i][on], minlength=out.size)
+        return out.reshape(-1, n_class)[1:-1]
+
+    def void_score_by_distance(self, edges) -> np.ndarray:
+        """Sum of the void score over the observed voxels in each distance bin.
+
+        Divided by the voxels in the bin (:meth:`counts_by_distance`) it is the
+        mean void score.
+        """
+        if self.void_score is None:
+            raise ValueError("this prediction was saved without its void score")
+        out = np.zeros(len(edges) + 1)
+        for i, on, k in self._bins(edges):
+            out += np.bincount(k, weights=self.void_score[i][on], minlength=out.size)
+        return out[1:-1] / 255
+
+    def _bins(self, edges):
+        """For each plane: its index, the observed voxels, and their distance bins (0: before the first edge)."""
         edges = np.asarray(edges, np.float64)
         axes = [((self.first[a] + np.arange(s)) * self.cell) ** 2 for a, s in enumerate(self.classes.shape)]
-        out = np.zeros((len(edges) + 1) * n_class, np.int64)
-        for x2, plane in zip(axes[0], self.classes):
+        for i, plane in enumerate(self.classes):
             on = plane != IGNORE
-            r = np.sqrt((x2 + axes[1][:, None] + axes[2][None, :])[on])
-            out += np.bincount(np.searchsorted(edges, r, side="right") * n_class + plane[on], minlength=out.size)
-        return out.reshape(-1, n_class)[1:-1]
+            r = np.sqrt((axes[0][i] + axes[1][:, None] + axes[2][None, :])[on])
+            yield i, on, np.searchsorted(edges, r, side="right")
 
 
 def survey_extent(mask: SkyMask, r_max: float, cell: float, every: int = 8, pad: float = 2.0):
@@ -124,15 +146,19 @@ def observed_tiles(shape, tile: int, margin: int, observed, stride: int = 2) -> 
     return tiles, shares
 
 
-def classify_tiles(shape, tiles, classify, batch_size: int, label: str = "") -> np.ndarray:
-    """Classes (uint8, IGNORE elsewhere) from ``classify(origins)`` -> (batch, tile, tile, tile), with an ETA."""
-    out = np.full(shape, IGNORE, np.uint8)
+def classify_tiles(shape, tiles, classify, batch_size: int, label: str = "") -> tuple[np.ndarray, np.ndarray]:
+    """Classes (uint8, IGNORE elsewhere) and void scores (uint8, steps of 1/255, 0 elsewhere), with an ETA.
+
+    ``classify(origins)`` gives both for a batch of tiles, each (batch, tile, tile, tile).
+    """
+    out, void = np.full(shape, IGNORE, np.uint8), np.zeros(shape, np.uint8)
     t0, next_print = time.time(), 0
     for b in range(0, len(tiles), batch_size):
         group = tiles[b:b + batch_size]
-        cls = classify([np.array([t[0] for t in g], np.int64) for g in group])
-        for c, g in zip(cls, group):
-            out[tuple(slice(t[1], t[2]) for t in g)] = c[tuple(slice(t[1] - t[0], t[2] - t[0]) for t in g)]
+        cls, score = classify([np.array([t[0] for t in g], np.int64) for g in group])
+        for c, p, g in zip(cls, score, group):
+            kept, inner = tuple(slice(t[1], t[2]) for t in g), tuple(slice(t[1] - t[0], t[2] - t[0]) for t in g)
+            out[kept], void[kept] = c[inner], p[inner]
         if b == 0:
             t0 = time.time()                       # the first batch also builds the graph
         elif time.time() - t0 > next_print:
@@ -140,12 +166,12 @@ def classify_tiles(shape, tiles, classify, batch_size: int, label: str = "") -> 
             print(f"  {label}: {b + len(group)} of {len(tiles)} tiles, about {el * left / done / 60:.1f} min left",
                   flush=True)
             next_print = el + 60
-    return out
+    return out, void
 
 
 def predict_survey(run, pos, weight, mask: SkyMask, r_range, spacing: float, catalog=None, model=None,
                    label: str = "survey") -> SurveyClasses:
-    """Classes for a survey's galaxies from a run trained with ``data.survey``.
+    """Classes and void scores for a survey's galaxies from a run trained with ``data.survey``.
 
     ``pos``: (N, 3) h^-1 Mpc from the observer along the mask's axes, in
     redshift space. ``weight``: what the run's tracers are weighted by
@@ -227,14 +253,16 @@ def predict_survey(run, pos, weight, mask: SkyMask, r_range, spacing: float, cat
     def classify(origins):
         x, y = sampler.build({"crops": [crop(o) for o in origins], "symmetry": None})
         out = model.predict_on_batch(x)
-        cls = np.asarray(out[0] if isinstance(out, (list, tuple)) else out).argmax(-1).astype(np.uint8)
-        cls[np.asarray(y) == IGNORE] = IGNORE
-        return cls
+        out, hidden = np.asarray(out[0] if isinstance(out, (list, tuple)) else out), np.asarray(y) == IGNORE
+        cls, void = out.argmax(-1).astype(np.uint8), np.rint(255 * out[..., VOID]).astype(np.uint8)
+        cls[hidden], void[hidden] = IGNORE, 0
+        return cls, void
 
-    classes = classify_tiles(shape, tiles, classify, ev["batch_size"], label)
+    classes, void_score = classify_tiles(shape, tiles, classify, ev["batch_size"], label)
     return SurveyClasses(classes, first, cell, {
         "run": run.name, "galaxies": len(pos), "spacing": float(spacing), "r_range": [float(r) for r in r_range],
-        "volume": volume, "mean_density": density, "input_statistics": nearest, "tile": tile, "margin": ev["margin"]})
+        "volume": volume, "mean_density": density, "input_statistics": nearest, "tile": tile, "margin": ev["margin"]},
+        void_score)
 
 
 def _grid_cell(catalog, name: str) -> float:
