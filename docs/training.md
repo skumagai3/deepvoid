@@ -236,8 +236,10 @@ curves.
 
 `class_curves.json`, next to it, has the precision-recall and ROC curves of
 all four classes on both slabs. Research notebook 35 draws them for any
-finished run (`CURVE_RUNS`). Runs trained through a survey mask save
-classes only, so they don't have this file.
+finished run (`CURVE_RUNS`). For a run trained through a survey mask the
+curves are for the test region only, over the observed voxels of all its
+scoring views; `survey_run.survey_curves(run_folder)` makes them for a run
+that was scored before this file existed.
 
 Optionally, `evaluate.void_threshold` also scores the test slab with a
 void-score threshold: void wherever the void score is at least t,

@@ -109,6 +109,44 @@ def test_counts_match_the_whole_grid_and_distances_are_computed_once_per_view(ca
     assert len(calls) == 2
 
 
+def test_curves_from_tiles_match_the_whole_region(case, monkeypatch):
+    """Scores handed out tile by tile cover every observed voxel of the region once."""
+    from types import SimpleNamespace
+    from deepvoid import survey_inputs, survey_run
+    from deepvoid.evaluate import class_threshold_counts, class_threshold_curves, curve_from_counts
+    args, pred = case
+    region, observed = args["region"], pred != IGNORE
+    rng = np.random.default_rng(6)
+    p = rng.random((N,) * 3 + (4,)).astype(np.float32)
+    p /= p.sum(-1, keepdims=True)
+    y = rng.integers(0, 4, (N,) * 3).astype(np.uint8)
+    monkeypatch.setattr(survey_inputs, "gather_tracers",
+                        lambda *a, **k: (np.zeros((0, 3)), np.zeros(0), np.zeros(3), TILE))
+
+    def build(draws):
+        cut = [tuple(slice(o, o + TILE) for o in c["origin"]) for c in draws["crops"]]
+        return np.stack([p[c] for c in cut]), np.stack([np.where(observed[c], y[c], IGNORE) for c in cut])
+
+    sampler = SimpleNamespace(indexes=[None], rad=[0], cell=BOX / N, box=BOX, masks=args["masks"], fill="empty",
+                              star_fractions={}, observer=(0, 0, 0), build=build)
+    counts = [0] * 4
+
+    def count(scores, truth):
+        for c in range(4):
+            counts[c] = counts[c] + class_threshold_counts(scores[:, c], truth, scores.argmax(-1), c)
+
+    got = survey_run.predict_view(SimpleNamespace(predict_on_batch=lambda x: x), sampler, args["view"], 7, region,
+                                  TILE, MARGIN, 3, on_scores=count)
+    use = region & observed
+    np.testing.assert_array_equal(got[use], p[use].argmax(-1))
+    whole = class_threshold_curves(p[use], y[use])
+    for k, curve in zip(counts, whole.values()):
+        pieces = curve_from_counts(k)
+        for key in ("precision", "recall", "false_positive_rate"):
+            np.testing.assert_array_equal(pieces[key], curve[key])
+        assert pieces["class_map"] == curve["class_map"] and pieces["class_share"] == curve["class_share"]
+
+
 def test_cached_view_gives_the_same_reused_prediction(case):
     args, pred = case
     cache = {}

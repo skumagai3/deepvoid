@@ -370,8 +370,10 @@ def evaluate_run(out: str | Path, catalog: Catalog | None = None, **overrides) -
         return evaluate_rotated_subcubes(out, cfg, catalog)
     if cfg["data"]["survey"]:                    # scored through fixed survey views, see survey_run.py
         from .survey_run import score_survey
-        results = score_survey(out, "test", catalog, cfg=cfg)
+        curves = {}
+        results = score_survey(out, "test", catalog, cfg=cfg, curves=curves)
         suffix = "".join(f"_{k}{v}" for k, v in sorted(overrides.items()) if not isinstance(v, (list, dict)))
+        (out / f"class_curves{suffix}.json").write_text(json.dumps(plain({k: {"test": v} for k, v in curves.items()})))
         (out / f"test_scores{suffix}.json").write_text(json.dumps(results, indent=2))
         return results
     names = cfg["evaluate"]["inputs"] or cfg["data"]["inputs"]

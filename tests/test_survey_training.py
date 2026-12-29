@@ -318,6 +318,13 @@ def test_tiny_survey_run_end_to_end(tmp_path, variant):
     assert "val_mcc" in log
     scores = json.loads((out / "test_scores.json").read_text())
     assert set(scores) == {"t/L3/rad", "t/L3/rad-shift"}
+    first = json.loads((out / "class_curves.json").read_text())
+    (out / "class_curves.json").unlink()
+    from deepvoid.survey_run import survey_curves
+    assert set(survey_curves(out)) == set(first) == set(scores)
+    for name, by_split in first.items():
+        for cls, curve in by_split["test"].items():
+            assert curve["class_map"]["recall"] == pytest.approx(scores[name]["all views"][f"{cls}_recall"])
     for per_view in scores.values():
         assert set(per_view) == {"dr7#0", "synthetic_test_00", "all views"}
         pooled = sum(np.array(v["confusion_matrix"]) for k, v in per_view.items() if k != "all views")

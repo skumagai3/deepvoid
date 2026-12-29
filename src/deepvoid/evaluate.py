@@ -122,17 +122,32 @@ def class_threshold_curve(p: np.ndarray, truth: np.ndarray, pred: np.ndarray, c:
     of random guesses), and ``class_map``, the same three numbers for the
     highest-score prediction.
     """
-    is_class = truth == c
-    tp, fp, fn, tn = _threshold_counts(p, is_class, thresholds)
+    return curve_from_counts(class_threshold_counts(p, truth, pred, c, thresholds), thresholds)
+
+
+def class_threshold_counts(p: np.ndarray, truth: np.ndarray, pred: np.ndarray, c: int,
+                           thresholds: np.ndarray = CURVE_THRESHOLDS) -> np.ndarray:
+    """The voxel counts behind :func:`class_threshold_curve`: rows tp, fp, fn, tn; one column per threshold.
+
+    A last column holds the counts of the highest-score prediction. Counts of
+    different voxels can be added, so a curve can be built up in pieces.
+    """
+    is_class, called = truth == c, pred == c
+    tp, fp = int((called & is_class).sum()), int((called & ~is_class).sum())
+    class_map = [tp, fp, int(is_class.sum()) - tp, int((~is_class).sum()) - fp]
+    return np.column_stack([np.stack(_threshold_counts(p, is_class, thresholds)), class_map]).astype(np.int64)
+
+
+def curve_from_counts(counts: np.ndarray, thresholds: np.ndarray = CURVE_THRESHOLDS) -> dict:
+    """The curve of :func:`class_threshold_curve` from the counts of :func:`class_threshold_counts`."""
+    tp, fp, fn, tn = counts
     b = binary_scores(tp, fp, fn, tn)
-    n_other = max(int((~is_class).sum()), 1)
-    called = pred == c
-    m_tp, m_fp = int((called & is_class).sum()), int((called & ~is_class).sum())
-    m = binary_scores(m_tp, m_fp, is_class.sum() - m_tp, n_other - m_fp)
-    return {"thresholds": thresholds, "precision": b["precision"], "recall": b["recall"],
-            "false_positive_rate": fp / n_other, "class_share": float(is_class.mean()),
-            "class_map": {"precision": float(m["precision"]), "recall": float(m["recall"]),
-                          "false_positive_rate": m_fp / n_other}}
+    n_class, n_other = int(tp[-1] + fn[-1]), int(fp[-1] + tn[-1])
+    fpr = fp / max(n_other, 1)
+    return {"thresholds": thresholds, "precision": b["precision"][:-1], "recall": b["recall"][:-1],
+            "false_positive_rate": fpr[:-1], "class_share": n_class / max(n_class + n_other, 1),
+            "class_map": {"precision": float(b["precision"][-1]), "recall": float(b["recall"][-1]),
+                          "false_positive_rate": float(fpr[-1])}}
 
 
 def class_threshold_curves(scores: np.ndarray, truth: np.ndarray, names=CLASS_NAMES,

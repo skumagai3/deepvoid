@@ -243,11 +243,13 @@ def _bounding_box(mask: np.ndarray) -> tuple[list[int], list[int]]:
 
 
 def predict_view(model, sampler, view, thin_seed: int, region_mask: np.ndarray, tile: int, margin: int,
-                 batch_size: int, fill_seed: int = 0):
+                 batch_size: int, fill_seed: int = 0, on_scores=None):
     """Classes (uint8, IGNORE where not predicted or not observed) over the region's bounding box.
 
     ``sampler`` is a one-input :class:`SurveySampler` with crop = ``tile``;
     tiles are built by its GPU path, the same thinning seed in every tile.
+    ``on_scores(scores, truth)``, if given, gets the class scores (voxels, classes)
+    and true classes of the region's observed voxels, tile by tile, each voxel once.
     """
     from .labels import IGNORE
     from .survey_inputs import gather_tracers
@@ -272,12 +274,16 @@ def predict_view(model, sampler, view, thin_seed: int, region_mask: np.ndarray, 
         out = model.predict_on_batch(x)
         if isinstance(out, (list, tuple)):
             out = out[0]
-        cls = np.asarray(out).argmax(-1).astype(np.uint8)
-        cls[np.asarray(y) == IGNORE] = IGNORE
+        out, y = np.asarray(out), np.asarray(y)
+        cls = out.argmax(-1).astype(np.uint8)
+        cls[y == IGNORE] = IGNORE
         for k, (tx, ty, tz) in enumerate(group):
             sl = tuple(slice(t[1], t[2]) for t in (tx, ty, tz))
             inner = tuple(slice(t[1] - t[0], t[2] - t[0]) for t in (tx, ty, tz))
             pred[sl] = cls[k][inner]
+            if on_scores is not None:
+                use = region_mask[sl] & (y[k][inner] != IGNORE)
+                on_scores(out[k][inner][use], y[k][inner][use])
     return pred
 
 
@@ -414,16 +420,16 @@ def _region_distances(region: np.ndarray, observed: np.ndarray, footprint_mask, 
     return cache[key][1]
 
 
-def _view_counts(y: np.ndarray, pred: np.ndarray, observed: np.ndarray, region: np.ndarray, dist: dict):
+def _view_counts(y: np.ndarray, pred: np.ndarray, observed: np.ndarray, region: np.ndarray, dist: dict | None):
     """(confusion matrix, {subset: (its confusion matrix, share of the scored voxels)}) of one view.
 
-    ``dist``: from :func:`_region_distances`. Only the region's voxels are counted.
+    ``dist``: from :func:`_region_distances`; None for no subsets. Only the region's voxels are counted.
     """
     from .evaluate import confusion_matrix
     scored, y = observed[region], y[region]
     pred = np.where(scored, pred[region], 0)
     subsets = {key: (confusion_matrix(y, pred, mask=m), float(m.sum() / max(scored.sum(), 1)))
-               for key, m in boundary_subsets(scored, dist).items()}
+               for key, m in (boundary_subsets(scored, dist).items() if dist is not None else ())}
     return confusion_matrix(y, pred, mask=scored), subsets
 
 
@@ -513,7 +519,7 @@ def _scores(cm) -> dict:
 
 def score_survey(out, split: str = "test", catalog=None, model=None, inputs: list[str] | None = None,
                  cfg: dict | None = None, save_predictions: bool = True,
-                 reuse_predictions: bool = False) -> dict:
+                 reuse_predictions: bool = False, curves: dict | None = None, by_distance: bool = True) -> dict:
     """Score a survey run on ``split`` ("test" or "val") through its fixed scoring views.
 
     For each input and view: the region's voxels that the view observes are
@@ -528,17 +534,25 @@ def score_survey(out, split: str = "test", catalog=None, model=None, inputs: lis
     ``reuse_predictions``: read those files instead of predicting, where they
     are newer than ``best.keras`` and match the view and settings
     (:func:`_load_prediction`); the other views are predicted.
+    ``curves``: a dict that gets, per input, the precision-recall and ROC
+    curves of every class over the observed voxels of all views
+    (``evaluate.class_threshold_curves``). They need the class scores, which
+    are not saved, so this can't be combined with ``reuse_predictions``.
+    ``by_distance=False`` leaves out the subsets, which take most of the time.
     """
     from .catalog import Catalog
     from .config import input_label, load_config
     from .inputs import shifted_labels
-    from .labels import IGNORE
+    from .evaluate import class_threshold_counts, curve_from_counts
+    from .labels import CLASS_NAMES, IGNORE
     from .models import load_model
     from .split import load_split
     from .survey_sampler import SurveySampler
     from .train import _line_of_sight, _rolled, _shift, _spacing
     if reuse_predictions and model is not None:
         raise ValueError("reuse_predictions compares the files with best.keras, so it can't be used with model")
+    if reuse_predictions and curves is not None:
+        raise ValueError("curves need class scores, and saved predictions only have classes")
     out = Path(out)
     cfg = cfg or load_config(out / "config.yaml")
     catalog = Catalog.for_config(cfg, catalog)
@@ -575,6 +589,13 @@ def score_survey(out, split: str = "test", catalog=None, model=None, inputs: lis
                                 line_of_sight=los, shifts=[_shift(catalog, name)], observer=observer,
                                 star_fractions=stars)
         per_view, total, total_bands = {}, 0, {}
+        counts = [0] * len(CLASS_NAMES)
+
+        def count(scores, truth, counts=counts):
+            called = scores.argmax(-1)
+            for c in range(len(counts)):
+                counts[c] = counts[c] + class_threshold_counts(scores[:, c].astype(np.float32), truth, called, c)
+
         for label, view, thin_seed in views:
             path = out / "predictions" / f"{split}_{input_label(name)}_{label}.npz"
             settings = _prediction_settings(sv, tile, ev["margin"], view, thin_seed)
@@ -584,9 +605,11 @@ def score_survey(out, split: str = "test", catalog=None, model=None, inputs: lis
             if saved is not None:
                 pred, observed = saved
             else:
-                pred = predict_view(model, sampler, view, thin_seed, region, tile, ev["margin"], ev["batch_size"])
+                pred = predict_view(model, sampler, view, thin_seed, region, tile, ev["margin"], ev["batch_size"],
+                                    on_scores=count if curves is not None else None)
                 observed = pred != IGNORE
-            dist = _region_distances(region, observed, footprints[view.mask], view, box, observer, distances)
+            dist = (_region_distances(region, observed, footprints[view.mask], view, box, observer, distances)
+                    if by_distance else None)
             cm, subsets = _view_counts(y, pred, observed, region, dist)
             bands = {}
             for key, (bcm, share) in subsets.items():
@@ -606,4 +629,45 @@ def score_survey(out, split: str = "test", catalog=None, model=None, inputs: lis
                                  "subsets": {k: {**_scores(v), "confusion_matrix": v.tolist()}
                                              for k, v in total_bands.items()}}
         results[name] = per_view
+        if curves is not None:
+            curves[name] = {c: curve_from_counts(k) for c, k in zip(CLASS_NAMES, counts)}
     return results
+
+
+def survey_curves(out, split: str = "test", catalog=None, inputs: list[str] | None = None) -> dict:
+    """Precision-recall and ROC curves of a finished survey run, without scoring it again in full.
+
+    Every input is predicted through the scoring views of :func:`score_survey`
+    and its curves are added to ``class_curves.json`` in the run folder as soon
+    as they are done, as {input: {split: {class: curve}}}. Inputs already there
+    and newer than ``best.keras`` are skipped. ``test_scores.json`` and the saved
+    predictions are left as they are; the MCC is printed next to the one in
+    ``test_scores.json``, and the two should agree.
+    """
+    from .config import load_config
+    from .models import load_model
+    from .report import plain
+    out = Path(out)
+    cfg = load_config(out / "config.yaml")
+    names = inputs or cfg["evaluate"]["inputs"] or cfg["data"]["inputs"]
+    path, weights = out / "class_curves.json", out / "best.keras"
+    fresh = path.exists() and path.stat().st_mtime > weights.stat().st_mtime
+    saved = json.loads(path.read_text()) if fresh else {}
+    todo = [name for name in names if split not in saved.get(name, {})]
+    scores = out / "test_scores.json"
+    before = json.loads(scores.read_text()) if split == "test" and scores.exists() else {}
+    model, start = load_model(weights) if todo else None, time.time()
+    for i, name in enumerate(todo, 1):
+        got = {}
+        result = score_survey(out, split, catalog, model=model, inputs=[name], save_predictions=False, curves=got,
+                              by_distance=False)[name]["all views"]
+        saved.setdefault(name, {})[split] = plain(got[name])
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(saved))
+        tmp.replace(path)
+        old = before.get(name, {}).get("all views")
+        minutes = (time.time() - start) / 60
+        print(f"{name}: curves saved, MCC {result['mcc']:.4f}"
+              + (f" ({old['mcc']:.4f} in test_scores.json)" if old else "")
+              + f"; {i} of {len(todo)}, about {minutes / i * (len(todo) - i):.0f} min left", flush=True)
+    return saved
