@@ -6,7 +6,8 @@ import pytest
 from deepvoid.labels import IGNORE
 from deepvoid.observe.sky_mask import SkyMask, unit_vectors
 from deepvoid.survey_inputs import TracerIndex, View, crop_reference, observed_voxels, star_fraction
-from deepvoid.survey_predict import (SurveyClasses, classify_tiles, mean_density, observed_tiles, survey_extent)
+from deepvoid.survey_predict import (SAVED_SCORES, SurveyClasses, classify_tiles, mean_density, observed_tiles,
+                                     survey_extent)
 
 R_RANGE, CELL = (20.0, 60.0), 2.0
 
@@ -72,23 +73,24 @@ def test_tiles_fill_a_box_that_is_not_a_cube():
     truth = np.random.default_rng(3).integers(0, 4, shape).astype(np.uint8)
     truth[:, 30:, :] = IGNORE
 
-    score = np.random.default_rng(5).integers(0, 256, shape).astype(np.uint8)
+    score = np.random.default_rng(5).integers(0, 256, (*shape, 3)).astype(np.uint8)
     score[truth == IGNORE] = 0
 
     def classify(origins):
-        out = np.full((2, len(origins)) + (tile,) * 3, 9, np.uint8)        # 9: must never be kept
+        size = (len(origins),) + (tile,) * 3
+        out = np.full(size, 9, np.uint8), np.full((*size, 3), 9, np.uint8)     # 9: must never be kept
         for filled, values in zip(out, (truth, score)):
             for c, o in zip(filled, origins):
                 part = values[tuple(slice(a, a + tile) for a in o)]
-                c[tuple(slice(0, s) for s in part.shape)] = part
+                c[tuple(slice(0, s) for s in part.shape[:3])] = part
         return out
 
     tiles, shares = observed_tiles(shape, tile, margin, lambda i: truth[i[..., 0], i[..., 1], i[..., 2]] != IGNORE, 1)
     assert min(shares) > 0 and max(shares) == 1
     assert len(tiles) < len(observed_tiles(shape, tile, margin, lambda i: np.ones(i.shape[:-1], bool))[0])
-    got, void = classify_tiles(shape, tiles, classify, 3)
+    got, scores = classify_tiles(shape, tiles, classify, 3)
     np.testing.assert_array_equal(got, truth)
-    np.testing.assert_array_equal(void, score)
+    np.testing.assert_array_equal(np.moveaxis(scores, 0, -1), score)
 
 
 def test_survey_classes(tmp_path):
@@ -106,12 +108,15 @@ def test_survey_classes(tmp_path):
     edges, r = np.array([4.0, 10.5, 20.5]), np.linalg.norm(pos, axis=1)
     want = [[((r >= a) & (r < b) & (classes.ravel() == c)).sum() for c in range(4)] for a, b in zip(edges, edges[1:])]
     np.testing.assert_array_equal(s.counts_by_distance(edges), want)
-    assert s.void_score is None                                            # as saved before the scores were kept
+    assert SurveyClasses.saved_scores(tmp_path / "c.npz") == ()            # as saved before the scores were kept
+    kept = {name: rng.integers(0, 256, classes.shape).astype(np.uint8) for name in SAVED_SCORES}
+    SurveyClasses(classes, first, CELL, {}, kept).save(tmp_path / "s.npz")
+    assert SurveyClasses.saved_scores(tmp_path / "s.npz") == SAVED_SCORES == ("void", "wall", "filament")
+    s, on = SurveyClasses.load(tmp_path / "s.npz", scores=["wall"]), classes.ravel() != IGNORE
+    assert set(s.scores) == {"wall"}
     with pytest.raises(ValueError):
-        s.void_score_by_distance(edges)
-    score = rng.integers(0, 256, classes.shape).astype(np.uint8)
-    SurveyClasses(classes, first, CELL, {}, score).save(tmp_path / "s.npz")
-    s, on = SurveyClasses.load(tmp_path / "s.npz"), classes.ravel() != IGNORE
-    np.testing.assert_array_equal(s.void_score, score)
+        s.score_by_distance("void", edges)
+    score = kept["wall"]
+    np.testing.assert_array_equal(s.scores["wall"], score)
     want = [score.ravel()[on & (r >= a) & (r < b)].sum() / 255 for a, b in zip(edges, edges[1:])]
-    np.testing.assert_allclose(s.void_score_by_distance(edges), want)
+    np.testing.assert_allclose(s.score_by_distance("wall", edges), want)
