@@ -39,7 +39,8 @@ def smoothing_sigma(box_size: float, n: int, sigma_eff: float = 1.0) -> float:
 
 
 def tweb_eigenvalues(density: np.ndarray, sigma_cells: float, slab: int = 32,
-                     shift=(0.0, 0.0, 0.0), at: np.ndarray | None = None) -> np.ndarray:
+                     shift=(0.0, 0.0, 0.0), at: np.ndarray | None = None,
+                     mean: float | None = None) -> np.ndarray:
     """Eigenvalues of the tidal tensor, ascending, shape (n, n, n, 3), float32.
 
     ``shift`` (cells, per axis) evaluates the tensor on grid points moved by
@@ -52,10 +53,16 @@ def tweb_eigenvalues(density: np.ndarray, sigma_cells: float, slab: int = 32,
     only, shape (m, 3). Much faster for a sample of a large grid, since the
     3x3 eigenvalue problems take most of the time.
 
+    ``mean`` is the density that counts as delta = 0, by default the mean of
+    the grid. A survey padded with empty space needs it given: the grid's own
+    mean is then not the mean density of the tracers. The k = 0 mode is
+    dropped either way, so the eigenvalues at a voxel add up to delta there
+    minus the grid's average delta.
+
     Memory peaks at about 12 times the size of the float32 grid
     (roughly 6 GB for 512^3, 13 GB for 640^3).
     """
-    d = (density / density.mean()).astype(np.float32)
+    d = (density / (density.mean() if mean is None else mean)).astype(np.float32)
     if sigma_cells > 0:
         d = ndimage.gaussian_filter(d, sigma_cells, mode="wrap")
     n = d.shape[0]
@@ -74,14 +81,14 @@ def tweb_eigenvalues(density: np.ndarray, sigma_cells: float, slab: int = 32,
     # Six independent components of the symmetric tensor, each (n, n, n).
     pairs = {(0, 0): (kx, kx), (1, 0): (kx, ky), (1, 1): (ky, ky),
              (2, 0): (kx, kz), (2, 1): (ky, kz), (2, 2): (kz, kz)}
-    comps = {ij: sfft.irfftn(d_k * (a * b / k2), s=(n, n, n), workers=-1).astype(np.float32, copy=False)
+    here = ... if at is None else tuple(np.asarray(at).T)
+    comps = {ij: sfft.irfftn(d_k * (a * b / k2), s=(n, n, n), workers=-1).astype(np.float32, copy=False)[here]
              for ij, (a, b) in pairs.items()}
     del d_k
     if at is not None:
-        here = tuple(np.asarray(at).T)
         t = np.zeros((len(at), 3, 3), dtype=np.float32)
         for (i, j), c in comps.items():
-            t[:, i, j] = c[here]
+            t[:, i, j] = c
         return np.linalg.eigvalsh(t).astype(np.float32)
     return symmetric_eigenvalues(comps, slab)
 

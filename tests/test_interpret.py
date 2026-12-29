@@ -87,6 +87,22 @@ def test_tweb_at_a_few_voxels_matches_the_whole_grid():
     np.testing.assert_allclose(tweb_eigenvalues(field, 1.5, at=at), tweb_eigenvalues(field, 1.5)[tuple(at.T)], atol=1e-5)
 
 
+def test_tweb_mean_sets_the_density_that_counts_as_zero():
+    field = np.random.default_rng(5).random((16, 16, 16)) + 0.5
+    np.testing.assert_allclose(tweb_eigenvalues(field, 1.0, mean=field.mean()), tweb_eigenvalues(field, 1.0), atol=1e-6)
+    np.testing.assert_allclose(tweb_eigenvalues(field, 1.0, mean=2 * field.mean()), tweb_eigenvalues(field, 1.0) / 2, atol=1e-6)
+
+
+def test_tweb_of_a_ball_in_a_padded_box():
+    # inside a uniform ball of contrast delta in empty surroundings, every eigenvalue is delta / 3
+    # (a little smoothing, since the ball's sharp edge on the grid isn't round)
+    n, delta = 64, 3.0
+    x = np.indices((n, n, n)) - n // 2
+    ball = 1 + delta * ((x ** 2).sum(0) <= 8 ** 2)
+    eig = tweb_eigenvalues(ball, 1.0, at=np.array([[n // 2] * 3]), mean=1.0)[0]
+    np.testing.assert_allclose(eig, (delta - (ball.mean() - 1)) / 3, atol=1e-3)
+
+
 def test_swap_effects_of_a_known_function():
     from itertools import product
     # 2a + b + 3ab, c does nothing
