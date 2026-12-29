@@ -39,7 +39,7 @@ def smoothing_sigma(box_size: float, n: int, sigma_eff: float = 1.0) -> float:
 
 
 def tweb_eigenvalues(density: np.ndarray, sigma_cells: float, slab: int = 32,
-                     shift=(0.0, 0.0, 0.0)) -> np.ndarray:
+                     shift=(0.0, 0.0, 0.0), at: np.ndarray | None = None) -> np.ndarray:
     """Eigenvalues of the tidal tensor, ascending, shape (n, n, n, 3), float32.
 
     ``shift`` (cells, per axis) evaluates the tensor on grid points moved by
@@ -47,6 +47,10 @@ def tweb_eigenvalues(density: np.ndarray, sigma_cells: float, slab: int = 32,
     phase, so a sub-cell shift interpolates the smoothed field exactly (up
     to the Nyquist plane, which the smoothing has already suppressed). An
     integer shift equals ``np.roll`` by minus that shift.
+
+    ``at``, voxel indices (m, 3), returns the eigenvalues of those voxels
+    only, shape (m, 3). Much faster for a sample of a large grid, since the
+    3x3 eigenvalue problems take most of the time.
 
     Memory peaks at about 12 times the size of the float32 grid
     (roughly 6 GB for 512^3, 13 GB for 640^3).
@@ -73,6 +77,12 @@ def tweb_eigenvalues(density: np.ndarray, sigma_cells: float, slab: int = 32,
     comps = {ij: sfft.irfftn(d_k * (a * b / k2), s=(n, n, n), workers=-1).astype(np.float32, copy=False)
              for ij, (a, b) in pairs.items()}
     del d_k
+    if at is not None:
+        here = tuple(np.asarray(at).T)
+        t = np.zeros((len(at), 3, 3), dtype=np.float32)
+        for (i, j), c in comps.items():
+            t[:, i, j] = c[here]
+        return np.linalg.eigvalsh(t).astype(np.float32)
     return symmetric_eigenvalues(comps, slab)
 
 
