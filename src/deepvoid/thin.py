@@ -67,6 +67,32 @@ def thin_structure(labels: np.ndarray, thickness: int, classes=(1, 2)) -> np.nda
     return thin & np.isin(labels, list(classes))
 
 
+def thickness(labels: np.ndarray, cap: int) -> np.ndarray:
+    """Local thickness of structure in cells: the shortest run of non-void voxels
+    through each voxel along the three axes (periodic box).
+
+    Runs longer than ``cap`` cells get ``cap + 1``; void voxels get 0. A voxel
+    has ``thickness <= T`` exactly where :func:`thin_structure` tags it at T.
+    """
+    labels = np.asarray(labels)
+    if labels.ndim != 3:
+        raise ValueError(f"need a 3D label grid, got shape {labels.shape}")
+    cap = int(cap)
+    if cap < 1:
+        raise ValueError("cap must be at least 1 cell")
+    void = labels == VOID
+    out = np.full(labels.shape, cap + 1, np.int16)
+    for axis in range(3):
+        before = np.full(labels.shape, cap + 1, np.int16)
+        after = np.full(labels.shape, cap + 1, np.int16)
+        for k in range(cap, 0, -1):
+            before[np.roll(void, k, axis=axis)] = k
+            after[np.roll(void, -k, axis=axis)] = k
+        np.minimum(out, before + after - 1, out=out)
+    out[void] = 0
+    return out
+
+
 def thin_scores(labels: np.ndarray, pred: np.ndarray, tag: np.ndarray, classes=(1, 2)) -> dict:
     """How a prediction treats thin and other voxels of each class.
 

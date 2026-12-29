@@ -1,7 +1,8 @@
 """Tools for looking inside a trained model.
 
-Used by ``notebooks/08_interpretability.ipynb``. The NumPy functions work
-without TensorFlow; the ones that run a model import it when called.
+Used by the notebooks in ``notebooks/research/interpretability/``. The NumPy
+functions work without TensorFlow; the ones that run a model import it when
+called.
 
 - :func:`linear_cka`: how similar two sets of activations are (Kornblith et
   al. 2019), invariant to rotations and scaling of the feature space.
@@ -12,12 +13,17 @@ without TensorFlow; the ones that run a model import it when called.
   the input at each distance from it.
 - :func:`distance_to_tracer` and :func:`binned_scores`: accuracy as a
   function of distance to the nearest tracer.
+- :func:`tracer_features`: the arrangement of the tracers around a point
+  (distances, shape, counts, weights), for classifiers that see nothing else.
+- :func:`matched_rates`: compare an error rate between two groups of voxels
+  at equal values of other properties.
 """
 
 from __future__ import annotations
 
 import numpy as np
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 from .split import Region
 
@@ -207,6 +213,107 @@ def mcc_if_fixed_beyond(pred: np.ndarray, labels: np.ndarray, dist: np.ndarray,
         fixed = np.where(dist > d, labels, pred)
         out.append(scores(confusion_matrix(labels.ravel(), fixed.ravel(), n_classes))["mcc"])
     return out
+
+
+def tracer_features(points: np.ndarray, pos: np.ndarray, weight: np.ndarray | None = None,
+                    k: int = 8, radii=(2, 4, 6, 8, 12, 16, 20), box: float | None = None,
+                    observer=None) -> dict[str, np.ndarray]:
+    """The arrangement of the tracers around each point, as groups of features.
+
+    ``points`` (m, 3) and ``pos`` (N, 3) are positions in h^-1 Mpc. With
+    ``box`` the distances wrap around a periodic box of that side; without it
+    they don't (a view from an observer). Returns float32 arrays (m, features):
+
+    - ``distance``: to the nearest tracer.
+    - ``distances``: to the 2nd ... k-th nearest.
+    - ``shape``: square roots of the eigenvalues, ascending, of the covariance
+      of the k nearest tracers' positions (h^-1 Mpc). One small and two large:
+      a flat arrangement; two small and one large: an elongated one. The same
+      quantity as the shape eigenvalues of Kololgi et al. (2026), with
+      the k nearest tracers in place of Delaunay neighbours.
+    - ``offset``: distance from the point to the mean position of those tracers.
+    - ``counts``: number of tracers within each of ``radii``.
+    - ``weights`` (with ``weight``): log10 of the weights (mass, luminosity) of
+      the k nearest over the mean weight, nearest first.
+    - ``line of sight`` (with ``observer``): |cos| of the angle between the
+      direction to the observer and the shape's shortest axis, its longest
+      axis, and the direction to the nearest tracer.
+    """
+    points, pos = np.asarray(points, np.float64), np.asarray(pos, np.float64)
+    if len(pos) < k:
+        raise ValueError(f"{len(pos)} tracers, fewer than k = {k}")
+    if box is not None:
+        points, pos = points % box, pos % box
+    tree = cKDTree(pos, boxsize=box)
+    dist, idx = tree.query(points, k=k, workers=-1)
+    step = pos[idx] - points[:, None]
+    if box is not None:
+        step -= box * np.round(step / box)
+    mean = step.mean(1)
+    centred = step - mean[:, None]
+    val, vec = np.linalg.eigh(np.einsum("mki,mkj->mij", centred, centred) / k)
+    out = {"distance": dist[:, :1], "distances": dist[:, 1:],
+           "shape": np.sqrt(np.clip(val, 0, None)),
+           "offset": np.linalg.norm(mean, axis=1)[:, None],
+           "counts": np.stack([tree.query_ball_point(points, r, return_length=True, workers=-1)
+                               for r in radii], axis=1)}
+    if weight is not None:
+        w = np.asarray(weight, np.float64)
+        out["weights"] = np.log10(w[idx] / w.mean())
+    if observer is not None:
+        los = points - np.asarray(observer, np.float64)
+        los /= np.maximum(np.linalg.norm(los, axis=1, keepdims=True), 1e-9)
+        near = step[:, 0] / np.maximum(dist[:, :1], 1e-9)
+        out["line of sight"] = np.abs(np.stack(
+            [(los * a).sum(1) for a in (vec[:, :, 0], vec[:, :, 2], near)], axis=1))
+    return {name: v.astype(np.float32) for name, v in out.items()}
+
+
+def matched_rates(hit: np.ndarray, group: np.ndarray, strata: np.ndarray, blocks: np.ndarray,
+                  n_boot: int = 200, min_count: int = 50, seed: int = 0) -> dict:
+    """How often ``hit`` is true in two groups, before and after matching them.
+
+    ``group`` is boolean, ``strata`` an integer bin of the properties to hold
+    equal (e.g. distance bin x eigenvalue bin) and ``blocks`` an integer region
+    of space per element. The raw rates are plain means. The matched rates are
+    the means over strata of each group's rate, both groups weighted by the
+    number of elements of either group in the stratum (direct standardization),
+    using strata with at least ``min_count`` elements of each group. ``covered``
+    is the share of elements in those strata.
+
+    The ``std`` values come from resampling whole blocks, since neighboring
+    voxels are not independent. Rates are ordered (group False, group True) and
+    the differences are True minus False.
+    """
+    hit, group, strata, blocks = (np.asarray(a).ravel() for a in (hit, group, strata, blocks))
+    if not len(hit) == len(group) == len(strata) == len(blocks):
+        raise ValueError("hit, group, strata and blocks must have the same length")
+    _, blocks = np.unique(blocks, return_inverse=True)
+    _, strata = np.unique(strata, return_inverse=True)
+    shape = (blocks.max() + 1, strata.max() + 1, 2)
+    flat = np.ravel_multi_index((blocks, strata, group.astype(int)), shape)
+    size = int(np.prod(shape))
+    n = np.bincount(flat, minlength=size).reshape(shape).astype(float)
+    h = np.bincount(flat, weights=hit.astype(float), minlength=size).reshape(shape)
+    keep = (n.sum(0) >= min_count).all(1)
+
+    def rates(w):
+        nn, hh = np.tensordot(w, n, 1), np.tensordot(w, h, 1)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            raw = hh.sum(0) / nn.sum(0)
+            use = keep & (nn > 0).all(1)
+            weight = nn[use].sum(1)
+            matched = (weight[:, None] * hh[use] / nn[use]).sum(0) / weight.sum()
+        return np.array([*raw, raw[1] - raw[0], *matched, matched[1] - matched[0]])
+
+    best = rates(np.ones(shape[0]))
+    rng = np.random.default_rng(seed)
+    boot = np.array([rates(np.bincount(rng.integers(0, shape[0], shape[0]), minlength=shape[0]).astype(float))
+                     for _ in range(n_boot)])
+    std = np.nanstd(boot, axis=0)
+    return {"raw": best[:2], "raw_difference": best[2], "raw_difference_std": std[2],
+            "matched": best[3:5], "matched_difference": best[5], "matched_difference_std": std[5],
+            "covered": float(n.sum(0)[keep].sum() / n.sum())}
 
 
 def entropy(probs: np.ndarray) -> np.ndarray:

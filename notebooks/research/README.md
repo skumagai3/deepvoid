@@ -17,13 +17,11 @@ in `configs/research/`.
 | `05_subhalo_train.ipynb` | Trains one config from `configs/research/subhalo/` (or `rsd/`, `papersplit/`) per session |
 | `06_subhalo_compare.ipynb` | Re-scores finished runs; four-class and void scores by run and spacing, void precision–recall curves, and the FiLM spacing sweep |
 | `07_coarse_grid.ipynb` | $256^3$ inputs and mask for coarse-grid runs, and the score ceiling of a $256^3$ grid |
-| `08_interpretability.ipynb` | Activation maps, centered kernel alignment (CKA) across spacings, a probe for $\lambda$, effective receptive field, error and score-entropy maps, accuracy vs distance to the nearest tracer, reliability of the class scores; receptive field along and across the line of sight for the real- and redshift-space models |
 | `09_figures.ipynb` | Figures from data, finished runs and trained models, including the README summary figure |
 | `10_pointclouds.ipynb` | 3D views for Potree: the subhalo samples colored by T-web (tidal-tensor) class, and a $\lambda = 10$ slab with void/wall errors, void surfaces and dark matter |
 | `11_package_model.ipynb` | Packages the run behind the README results as a model release, checking it predicts exactly as the run does |
 | `12_cross_simulation.ipynb` | The packaged TNG subhalo model on Bolshoi halos, scored against Bolshoi's own T-web labels |
 | `13_redshift_space.ipynb` | Redshift-space subhalo grids (z as line of sight) from the TNG300-1 catalog, checks against the older grids, and the real-space model scored on redshift-space inputs |
-| `14_information_limit.ipynb` | How much of the depth-5 models' error is in voxels far from any tracer: class shares by distance, the model against a distance-only classifier, MCC if far voxels were right, and training vs test slab scores (real and redshift space) |
 | `16_smdpl_scoring.ipynb` | The real- and redshift-space models on SMDPL (whole box; redshift space along x, y and z), scored on SMDPL's 0.78 h⁻¹ Mpc grid, with the TNG test slab scored on a 0.80 h⁻¹ Mpc grid as the reference; measures where SMDPL's grid points sit |
 | `17_void_catalogs.ipynb` | Void catalogs from void voxels on the whole TNG or Bolshoi box: thresholded cores, distance basins with a persistence cut, the same on a score-averaged distance, and maximal empty spheres, each run on the truth and on the predictions with the same settings; persistence diagrams, size functions, matching |
 | `18_void_definitions.ipynb` | T-web basins, DeepVoid, VIDE (pyVIDE) and VAST VoidFinder on the same box (TNG, SMDPL or Bolshoi) at λ = 3, 5, 7, 10: size functions, slices, true T-web composition of each catalog's voids, stability across spacing, radial profiles around void centers, center and size errors against the true voids, merge trees |
@@ -49,6 +47,14 @@ in `configs/research/`.
 | `38_dr7_predictions.ipynb` | The model trained through the DR7 mask on TNG300 galaxies, applied to the real DR7 sample of notebook 37, with the measured luminosities and with each galaxy given the luminosity of the TNG300 galaxy of the same rank: class shares against TNG300 and against distance, where the two runs differ, slices. No truth, so no scores. GPU |
 | `39_dr7_voids.ipynb` | Voids from the DR7 prediction of notebook 38, with narrow survey gaps filled and not filled, next to the VoidFinder and V² catalogs of Douglass et al. (2023) in the volume they share: numbers, sizes, how much of the void volume agrees (VoidFinder), the share of galaxies in voids against TNG300, galaxy density profiles around void centers, the reconstructed dark matter of Jasche et al. (2015) around the voids and in each class, slices. CPU, High-RAM |
 | `40_drawn_maps.ipynb` | Several possible class maps drawn from one model's saved scores at λ = 5, 10 and 15 h⁻¹ Mpc (256³, validation wedge), with neighboring voxels changing together over 2, 4 or 8 h⁻¹ Mpc (`deepvoid.draws`): class shares, how much the amount of wall varies in small blocks, and the voids of every map matched to the true ones, against the class map and against draws that know nothing about the galaxies. Reads notebook 32 section 7f's scores. CPU |
+
+Interpretability, in [`interpretability/`](interpretability/):
+
+| Notebook | Purpose |
+|---|---|
+| `08_interpretability.ipynb` | Activation maps, centered kernel alignment (CKA) across spacings, a probe for $\lambda$, effective receptive field, error and score-entropy maps, accuracy vs distance to the nearest tracer, reliability of the class scores; receptive field along and across the line of sight for the real- and redshift-space models |
+| `14_information_limit.ipynb` | How much of the depth-5 models' error is in voxels far from any tracer: class shares by distance, the model against a distance-only classifier, MCC if far voxels were right, and training vs test slab scores (real and redshift space) |
+| `41_missed_walls.ipynb` | Which walls the model calls void: against how clearly they are walls (tidal eigenvalue against the threshold), their thickness and the distance to a tracer, one at a time and between matched walls; missed walls sorted by unstable label, no tracer nearby, or neither; and how close simple rules come to the model (distance only, T-web of the smoothed tracers, boosted trees on the arrangement of nearby tracers). Real space or redshift space, from saved scores. CPU |
 
 Planned:
 
