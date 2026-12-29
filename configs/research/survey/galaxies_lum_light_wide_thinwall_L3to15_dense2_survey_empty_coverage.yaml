@@ -1,0 +1,54 @@
+# galaxies_lum_light_wide_thinwall_survey_empty_coverage (this folder) trained on more spacings: lambda = 3, 5, 7,
+# 10, 12 and 15 h^-1 Mpc instead of 3 to 10. 3, 5 and 7 are drawn twice as often as 10, 12 and 15, which at 256^3
+# without a mask kept the scores at 3 to 10 and gained about 0.02 in four-class MCC at 15 (3 seeds, notebook 32
+# section 7). An epoch has 225 steps instead of 200, so 3, 5 and 7 get as many crops per epoch as before; 10 gets half.
+#
+# The wide channel at 15 is smoothed over 37 cells, so its crops are padded to 396^3 cells (296^3 at 10). The check
+# before the first epoch builds one of them.
+#
+# Needs the 512^3 grids at 12 and 15 (notebook 25 section 6h). One seed, so differences below about 0.01 are not
+# resolved.
+
+name: galaxies_lum_light_wide_thinwall_L3to15_dense2_survey_empty_coverage
+output: /content/drive/MyDrive/deepvoid_runs
+seed: 12
+
+data:
+  inputs: [tng300-3/galaxies/lum-light/L3/rsd-radial, tng300-3/galaxies/lum-light/L5/rsd-radial,
+           tng300-3/galaxies/lum-light/L7/rsd-radial, tng300-3/galaxies/lum-light/L10/rsd-radial,
+           tng300-3/galaxies/lum-light/L12/rsd-radial, tng300-3/galaxies/lum-light/L15/rsd-radial,
+           tng300-3/galaxies/lum-light/L3/rsd-radial-shift, tng300-3/galaxies/lum-light/L5/rsd-radial-shift,
+           tng300-3/galaxies/lum-light/L7/rsd-radial-shift, tng300-3/galaxies/lum-light/L10/rsd-radial-shift,
+           tng300-3/galaxies/lum-light/L12/rsd-radial-shift, tng300-3/galaxies/lum-light/L15/rsd-radial-shift]
+  labels: tng300-3/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  extra_channels: [wide]                 # the same luminosity smoothed with sigma = lambda
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+  survey:
+    mask_dir: SDSS/training_masks
+    mask_mix: {dr7: 1.0}
+    validation_mix: {dr7: 1.0}
+    fill: empty
+    coverage_channel: true
+    r_max: [100.0, 355.0]
+    min_observed: 0.1
+    score_views: {dr7: 4, synthetic: 0}
+
+model:
+  depth: 5
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  epochs: 120
+  steps_per_epoch: 225                   # 3, 5 and 7 get as many crops per epoch as in the 3 to 10 run (200 steps)
+  # relative draws per input, in the order of data.inputs (3, 5, 7, 10, 12, 15, then the shifted view); constant
+  curriculum: {start: [2, 2, 2, 1, 1, 1, 2, 2, 2, 1, 1, 1], end: [2, 2, 2, 1, 1, 1, 2, 2, 2, 1, 1, 1], epochs: 1}
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss:
+    name: scce
+    class_weights: null
+    thin_wall: {thickness_mpc: 2.4, weight: 3.0, classes: [wall]}
+  early_stopping: {monitor: val_mcc, patience: 15, min_delta: 0.002}

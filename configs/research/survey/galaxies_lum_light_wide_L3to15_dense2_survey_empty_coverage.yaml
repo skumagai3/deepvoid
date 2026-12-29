@@ -1,0 +1,49 @@
+# galaxies_lum_light_wide_thinwall_L3to15_dense2_survey_empty_coverage (this folder) without the
+# thin-wall weighting, nothing else changed. The weighting makes the scores lean toward wall; without it they
+# should be closer to the true class shares, which matters for void shares of regions and for drawn maps. The two
+# runs together show what the weighting does at 512^3 through the mask.
+#
+# One seed, so differences below about 0.01 are not resolved.
+
+name: galaxies_lum_light_wide_L3to15_dense2_survey_empty_coverage
+output: /content/drive/MyDrive/deepvoid_runs
+seed: 12
+
+data:
+  inputs: [tng300-3/galaxies/lum-light/L3/rsd-radial, tng300-3/galaxies/lum-light/L5/rsd-radial,
+           tng300-3/galaxies/lum-light/L7/rsd-radial, tng300-3/galaxies/lum-light/L10/rsd-radial,
+           tng300-3/galaxies/lum-light/L12/rsd-radial, tng300-3/galaxies/lum-light/L15/rsd-radial,
+           tng300-3/galaxies/lum-light/L3/rsd-radial-shift, tng300-3/galaxies/lum-light/L5/rsd-radial-shift,
+           tng300-3/galaxies/lum-light/L7/rsd-radial-shift, tng300-3/galaxies/lum-light/L10/rsd-radial-shift,
+           tng300-3/galaxies/lum-light/L12/rsd-radial-shift, tng300-3/galaxies/lum-light/L15/rsd-radial-shift]
+  labels: tng300-3/mask
+  smoothing: {sigma_spacing: 0.5, keep_raw: true}
+  extra_channels: [wide]                 # the same luminosity smoothed with sigma = lambda
+  split: {method: wedges, layout: middle, fractions: [0.66, 0.17, 0.17], buffer: 0}
+  line_of_sight: {observer: [0, 0, 0], distance: false}
+  survey:
+    mask_dir: SDSS/training_masks
+    mask_mix: {dr7: 1.0}
+    validation_mix: {dr7: 1.0}
+    fill: empty
+    coverage_channel: true
+    r_max: [100.0, 355.0]
+    min_observed: 0.1
+    score_views: {dr7: 4, synthetic: 0}
+
+model:
+  depth: 5
+  los_conditioning: {blocks: all, units: 32}
+
+training:
+  epochs: 120
+  steps_per_epoch: 225                   # 3, 5 and 7 get as many crops per epoch as in the 3 to 10 run (200 steps)
+  # relative draws per input, in the order of data.inputs (3, 5, 7, 10, 12, 15, then the shifted view); constant
+  curriculum: {start: [2, 2, 2, 1, 1, 1, 2, 2, 2, 1, 1, 1], end: [2, 2, 2, 1, 1, 1, 2, 2, 2, 1, 1, 1], epochs: 1}
+  rotate: true
+  val_batches: 16                        # per input
+  optimizer: {name: adamw, learning_rate: 1.0e-3, weight_decay: 1.0e-3, clipnorm: 1.0}
+  loss:
+    name: scce
+    class_weights: null
+  early_stopping: {monitor: val_mcc, patience: 15, min_delta: 0.002}

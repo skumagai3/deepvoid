@@ -128,3 +128,28 @@ def test_fetch_stellar_photometry_reads_one_projection(tmp_path, monkeypatch):
         np.testing.assert_array_equal(f["mag_z"], full[:, 4, 2])
         assert int(f["projection"]) == 2 and len(f["subhalo_ids"]) == n
     assert not src.exists()
+
+
+def test_survey_configs_on_3_to_15():
+    """The two survey runs on lambda = 3 to 15 differ only in the thin-wall weighting, and their inputs exist."""
+    from pathlib import Path
+
+    from deepvoid import Catalog
+    from deepvoid.config import load_config
+    from deepvoid.curriculum import input_probabilities
+    folder = Path(__file__).resolve().parents[1] / "configs/research/survey"
+    old, thin, plain = (load_config(folder / f"galaxies_lum_light_wide{name}_survey_empty_coverage.yaml")
+                        for name in ("_thinwall", "_thinwall_L3to15_dense2", "_L3to15_dense2"))
+    assert thin["training"]["loss"].pop("thin_wall") and not plain["training"]["loss"].pop("thin_wall", None)
+    assert thin.pop("name") != plain.pop("name") and thin == plain
+    names, catalog = plain["data"]["inputs"], Catalog()
+    assert [catalog.info(n)["spacing"] for n in names] == 2 * [3, 5, 7, 10, 12, 15]
+    for name in names:
+        info, tracers = catalog.info(name), catalog.info(catalog.tracers_for(name))
+        assert info["spacing"] == tracers["spacing"] and info["field"] == "density"
+        assert info.get("grid_shift_cells") == tracers.get("grid_shift_cells") == (
+            [0, 256, 256] if name.endswith("-shift") else None)
+    # 3, 5 and 7 get as many steps per epoch as in the 3 to 10 run
+    p = input_probabilities(plain["training"]["curriculum"], len(names), 5) * plain["training"]["steps_per_epoch"]
+    np.testing.assert_allclose(p[:6], [25, 25, 25, 12.5, 12.5, 12.5])
+    assert old["training"]["steps_per_epoch"] / len(old["data"]["inputs"]) == 25
