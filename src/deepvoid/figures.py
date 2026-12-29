@@ -364,6 +364,8 @@ def class_curves_figure(panels: list[list[dict | None]], kind: str = "pr", title
     random guesses: the share of the voxels that are the class for
     precision-recall, the diagonal for ROC. Each panel's legend, under it,
     gives the average precision or the area under the ROC curve.
+    Precision-recall lines start at a recall of 0.01: below it only a few
+    voxels are called the class and the precision jumps around.
     """
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
@@ -387,8 +389,7 @@ def class_curves_figure(panels: list[list[dict | None]], kind: str = "pr", title
             for label, c, color in panel["lines"]:
                 area = average_precision(c) if kind == "pr" else roc_area(c)
                 x, y = np.asarray(c[x_key], float), np.asarray(c[y_key], float)
-                # Precision is undefined where no voxel reaches the threshold.
-                keep = np.asarray(c["recall"], float) > 0 if kind == "pr" else np.ones(len(x), bool)
+                keep = np.asarray(c["recall"], float) >= 0.01 if kind == "pr" else np.ones(len(x), bool)
                 ax.plot(x[keep], y[keep], "-", color=color, lw=1.6)
                 ax.plot(c["class_map"][x_key], c["class_map"][y_key], "o", color=color, ms=6, mec="k", mew=0.6)
                 handles.append(Line2D([], [], color=color, lw=1.6, label=f"{label}: {area:.3f}"))
@@ -398,17 +399,18 @@ def class_curves_figure(panels: list[list[dict | None]], kind: str = "pr", title
                     ax.axhline(share, color="0.4", ls=":", lw=1.2)
             else:
                 ax.plot([0, 1], [0, 1], color="0.4", ls=":", lw=1.2)
-            handles += [Line2D([], [], color="0.6", marker="o", mec="k", mew=0.6, ls="", label="class map"),
-                        Line2D([], [], color="0.4", ls=":", lw=1.2, label="random guesses")]
             ax.set_xlim(-0.01, 1.01); ax.set_ylim(-0.01, 1.01); ax.set_aspect("equal"); ax.grid(alpha=0.3)
             ax.set_xlabel(f"{name} recall (completeness)" if kind == "pr"
                           else f"false positive rate (other voxels called {name})")
             ax.set_ylabel(f"{name} precision (purity)" if kind == "pr" else f"true positive rate ({name} recall)")
             ax.set_title(panel["title"], fontsize=11)
-            ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.13), ncol=2, fontsize=8.5, frameon=False,
+            ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.13), ncol=min(len(handles), 2), fontsize=8.5, frameon=False,
                       title="average precision" if kind == "pr" else "area under the curve", title_fontsize=8.5)
     if title:
         fig.suptitle(title)
+    fig.legend(handles=[Line2D([], [], color="0.6", marker="o", mec="k", mew=0.6, ls="", label="class map"),
+                        Line2D([], [], color="0.4", ls=":", lw=1.2, label="random guesses")],
+               loc="outside lower center", ncol=2, frameon=False, fontsize=9)
     fig.get_layout_engine().set(h_pad=0.1, hspace=0.04)
     return fig
 
