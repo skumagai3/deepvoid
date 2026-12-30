@@ -13,9 +13,9 @@ not available.
 
 ![Dark matter, the T-web labels, sparse subhalos and the model's prediction from them](docs/figures/deepvoid_summary.png)
 
-***Figure 1:** One slice through TNG300-3, from the held-out part of the box. Top:
+***Figure 1:*** *One slice through TNG300-3, from the held-out part of the box. Top:
 the dark matter and the T-web classes computed from it. Bottom: the subhalos
-DeepVoid gets, $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$ apart on average, and the classes it
+DeepVoid gets,* $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$ *apart on average, and the classes it
 predicts from them.*
 
 This repository is a rewrite of the research code behind the DeepVoid paper
@@ -79,9 +79,9 @@ dark matter. The scores are within 0.012 of the ones above.
        alt="A slice through Bolshoi, a simulation DeepVoid never trained on, at halo separations 3 and 10: the halos, the true classes, the prediction and the misclassified cells">
 </p>
 
-***Figure 2:** A slice through Bolshoi in real space, with halos
-$3\thinspace h^{-1}\thinspace\mathrm{Mpc}$ apart on average (top) and $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$
-apart (bottom). The model gets the halos and a smoothed copy of them.*
+***Figure 2:*** *A slice through Bolshoi in real space, with halos*
+$3\thinspace h^{-1}\thinspace\mathrm{Mpc}$ *apart on average (top) and* $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$
+*apart (bottom). The model gets the halos and a smoothed copy of them.*
 
 ### Making a void catalog
 
@@ -150,10 +150,10 @@ published by Douglass, Veyrat & BenZvi (2023).
        alt="A slice through the real SDSS galaxies with the voids from DeepVoid and from the published VoidFinder catalog, one color per void">
 </p>
 
-***Figure 4:** Voids in one slice of the real SDSS galaxies, one color per void:
+***Figure 4:*** *Voids in one slice of the real SDSS galaxies, one color per void:
 DeepVoid's (left) and VoidFinder's (right). Black dots are galaxies near the
 slice, in redshift space. We're at the bottom center, and the dense band of
-galaxies about $230\thinspace h^{-1}\thinspace\mathrm{Mpc}$ away is the Sloan Great Wall.*
+galaxies about* $230\thinspace h^{-1}\thinspace\mathrm{Mpc}$ *away is the Sloan Great Wall.*
 
 Split this way, DeepVoid's void cells give 875 voids with an effective radius
 above $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$. It calls 82% of the volume inside VoidFinder's

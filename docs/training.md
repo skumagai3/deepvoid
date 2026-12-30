@@ -549,7 +549,7 @@ The token grids after several blocks are upsampled by transposed
 convolutions and merged into a decoder built from the U-Net's convolution
 blocks, which also takes the input at full resolution. With patch
 $2^m$, the decoder has $m + 1$ levels, and level $j$ ($1/2^j$ resolution)
-takes block round$(j \cdot \mathrm{blocks}/m)$; the last block is the
+takes block $\mathrm{round}(j \cdot \mathrm{blocks}/m)$; the last block is the
 bottleneck. With 16-cell patches and 12 blocks this picks blocks 3, 6, 9
 and 12, as in the paper. `model.depth`, `conditioning`,
 `deep_supervision` and `strip_pool` do not apply.

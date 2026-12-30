@@ -21,8 +21,8 @@ a computer simulation of the universe, where the right answer is known.
 *A part of the simulation the model never trained on. Top: the dark matter in one slice of the simulation and the true classes
 computed from it (blue is void). A survey cannot see either of these. Bottom
 left: what a survey does see, a sparse set of galaxy-like objects (subhalos,
-mean spacing $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$; the panel shows those within a slab $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$
-thick). Bottom right: the classes DeepVoid predicts from those points alone.
+mean spacing* $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$; *the panel shows those within a slab* $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$
+*thick). Bottom right: the classes DeepVoid predicts from those points alone.
 The large voids are recovered; thin walls that cross them are often missed.*
 
 Sections 1 to 12 cover the main model, which works on real-space positions in
@@ -452,9 +452,9 @@ $$
 ![Three panels of the same slice: matter density, gravitational potential, and the four-class labels.](figures/density_potential_labels.png)
 
 *From matter to labels, for one slice through the TNG300 box. Left: the dark
-matter density contrast, $\log_{10}(\delta + 1)$. Middle: the gravitational potential $\Phi$
-it produces. The potential is shifted and rescaled before the logarithm is
-taken ($\log_{10}(\Phi/10^5 + 5.75)$, in the simulation's units), so its color scale
+matter density contrast,* $\log_{10}(\delta + 1)$. *Middle: the gravitational potential* $\Phi$
+*it produces. The potential is shifted and rescaled before the logarithm is
+taken* ($\log_{10}(\Phi/10^5 + 5.75)$, *in the simulation's units), so its color scale
 is for display only; bright regions are highs of the potential, where voids
 form. Right: the T-web labels ("tidal mask") computed from the potential's
 second derivatives. Figure from Kumagai et al. (2026).*
@@ -480,7 +480,7 @@ $\sigma_\mathrm{eff} = 1\thinspace h^{-1}\thinspace\mathrm{Mpc}$, except where S
 
 ![Nine panels showing the labels for eigenvalue thresholds from -0.2 to 2.6.](figures/threshold_comparison.png)
 
-*The same slice labeled with nine different thresholds $\lambda_\mathrm{th}$, from $-0.2$ (top
+*The same slice labeled with nine different thresholds* $\lambda_\mathrm{th}$, *from* $-0.2$ (*top
 left) to 2.6 (bottom right). Dark purple is void, blue is wall, green is
 filament, yellow is halo. Axes are in grid cells. At 0 the voids are small
 isolated pockets; at 0.65 (middle right) they connect into the large empty
@@ -522,7 +522,7 @@ The left half (orange) repeatedly halves the resolution to see larger
 structures; the right half (green) builds the resolution back up; the grey
 arrows carry fine detail straight across. The output (c) is a label for every
 voxel. Figure by M. A. Aragon-Calvo for Kumagai et al. (2026), adapted from
-Aragon-Calvo (2019). It shows 3 levels and $128^3$ inputs; the default
+Aragon-Calvo (2019). It shows 3 levels and* $128^3$ *inputs; the default
 here is 4 levels, and the main model has 5.*
 
 A convolutional neural network (CNN) applies the same small filter at
@@ -860,7 +860,7 @@ smoothed channel):
 
 ![Five panels for tracer spacing 10: the smoothed input, the true classes, the predicted classes, the void score, and the misclassified voxels.](figures/prediction_L10.png)
 
-*The hardest case, tracer spacing $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$, on one slice of the test slab
+*The hardest case, tracer spacing* $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$, *on one slice of the test slab
 (depth 5 with deep supervision). From left: the smoothed tracer field the
 network is given, the true classes, the predicted classes, the void score,
 and the voxels the model got wrong, colored by their true class. Most errors
@@ -916,8 +916,8 @@ line of sight (notebook 13).
 
 ![Slices through the test slab in redshift space at tracer spacings 3 and 10: the input, the true classes, the prediction and the misclassified voxels.](figures/rsd_slices_L3_L10.png)
 
-*A slice of the test slab with the line of sight vertical, at $\lambda = 3$ and
-10. The input is in redshift space, smoothed with $\sigma = \lambda/2$. The true classes are in real space.*
+*A slice of the test slab with the line of sight vertical, at* $\lambda = 3$ *and
+10. The input is in redshift space, smoothed with* $\sigma = \lambda/2$. *The true classes are in real space.*
 
 An observer in the corner: In a real survey the line of sight changes from
 galaxy to galaxy. We put an observer at one corner of the TNG300 box and move
@@ -1211,7 +1211,7 @@ both cover.
 *Voids in two slices of SDSS DR7, one color per void, with the observer at the
 bottom center. Left: DeepVoid, which predicts the real-space classes. Right:
 VoidFinder, from redshift-space galaxies. Black dots are the galaxies near each
-slice, in redshift space. The dashed line is $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$ inside
+slice, in redshift space. The dashed line is* $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$ *inside
 the survey's edge, measured in three dimensions, so it also reacts to an edge
 just below the slice.*
 
