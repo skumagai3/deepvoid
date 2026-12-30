@@ -83,7 +83,7 @@ def evaluate_rotated_subcubes(out: str | Path, cfg: dict, catalog) -> dict:
     """
     from .inputs import build, shifted_labels
     from .models import is_conditioned, load_model
-    from .train import _label, _line_of_sight, _rolled, _shift, _spacing
+    from .run_setup import _label, _line_of_sight, _rolled, _shift, _spacing
 
     out = Path(out)
     model = load_model(out / "best.keras")

@@ -85,7 +85,7 @@ def samplers(cfg: dict, catalog, out: Path, regions: dict, names: list[str], lab
     """
     from .config import input_label
     from .survey_sampler import SurveySampler
-    from .train import _shift, _to_numpy
+    from .run_setup import _shift, _to_numpy
     sv, tr = cfg["data"]["survey"], cfg["training"]
     norms = json.loads((Path(out) / "normalization.json").read_text())
     masks, groups = load_masks(cfg, catalog)
@@ -548,7 +548,7 @@ def score_survey(out, split: str = "test", catalog=None, model=None, inputs: lis
     from .models import load_model
     from .split import load_split
     from .survey_sampler import SurveySampler
-    from .train import _line_of_sight, _rolled, _shift, _spacing
+    from .run_setup import _line_of_sight, _rolled, _shift, _spacing
     if reuse_predictions and model is not None:
         raise ValueError("reuse_predictions compares the files with best.keras, so it can't be used with model")
     if reuse_predictions and curves is not None:

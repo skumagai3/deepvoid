@@ -198,7 +198,7 @@ def predict_survey(run, pos, weight, mask: SkyMask, r_range, spacing: float, cat
     from .survey_inputs import TracerIndex, gather_tracers
     from .survey_run import channel_norms, compare_crop
     from .survey_sampler import SurveySampler
-    from .train import _line_of_sight
+    from .run_setup import _line_of_sight
 
     run = Path(run)
     cfg = load_config(run / "config.yaml")

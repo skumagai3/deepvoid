@@ -129,7 +129,8 @@ def run_subcubes(cfg: dict, catalog, out: Path, resuming: bool) -> Path:
     from .losses import build_loss
     from .models import build_model
     from .preprocess import auto_class_weights
-    from .train import _normalized_inputs, _optimizer, _label
+    from .run_setup import _label, _normalized_inputs
+    from .train import _optimizer
 
     sc = settings(cfg["data"]["subcubes"])
     tr = cfg["training"]
@@ -213,7 +214,7 @@ def evaluate_subcubes(out: Path, cfg: dict, catalog) -> dict:
     from .inputs import build as build_input
     from .models import load_model
     from .report import plain
-    from .train import _label
+    from .run_setup import _label
 
     info = json.loads((out / "split.json").read_text())
     sc = info["settings"]

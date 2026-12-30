@@ -43,24 +43,22 @@ import numpy as np
 
 from .callbacks import EMA, RunState, TimeLeft, Validation, read_log
 from .catalog import Catalog
-from .config import (DISTANCE_SUFFIX, check_line_of_sight, check_unique_labels, input_label, load_config,
-                     los_swap, n_los_channels, save_config)
-from .evaluate import (best_void_threshold, class_threshold_curve, confusion_matrix, decide, scores,
-                       void_reliability, void_threshold_curve)
-from .inputs import build as build_input
-from .inputs import align_line_of_sight, n_channels, shifted_labels, smoothing_edges
-from .geometry import distance_stats, face_distance_masks, line_of_sight_channels
-from .labels import CLASS_NAMES, IGNORE, VOID
+from .config import check_line_of_sight, check_unique_labels, load_config, los_swap, n_los_channels, save_config
+from .inputs import n_channels
+from .labels import CLASS_NAMES, IGNORE
 from .losses import (CenterLoss, DeepSupervisionLoss, DistanceLoss, DistillLoss, OffsetLoss, build_loss,
                      deep_supervision_weights, label_accuracy, observed_accuracy)
 from .models import build_model, copy_weights, is_conditioned, load_model, main_output
-from .observe import los_to_z
 from .pipeline import CropSampler
 from .predict import predict_volume
 from .report import plain
-from .resample import upsample
-from .preprocess import auto_class_weights
-from .split import Region, load_split, make_split, split_to_dict
+# Framework-free parts, moved to run_setup.py and scoring.py; re-exported here so
+# imports from deepvoid.train keep working.
+from .run_setup import (FACE_BANDS, Setup, _check_same_config, _extra_channels, _face_subsets,  # noqa: F401
+                        _label, _line_of_sight, _normalized_inputs, _periodic, _rolled, _shift, _spacing,
+                        _to_numpy, prepare)
+from .scoring import (WEIGHT_WORDS, _figure, _input_label, _print_scores, _score, _test_setup,  # noqa: F401
+                      evaluate_box)
 
 
 def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path:
@@ -95,69 +93,15 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
     if tr["schedule"]["name"] == "plateau":
         raise ValueError("schedule 'plateau' is only available with data.subcubes")
 
-    # Data, split and normalization (fit on the training slab or wedge only).
-    labels = catalog.load(cfg["data"]["labels"])
-    regions = make_split(labels.n, cfg["data"]["split"])
-    train_mask = regions["train"].mask(labels.n)
-    inputs = _normalized_inputs(cfg, catalog, train_mask, out, resuming,
-                                regions["train"], labels)
-    los = _line_of_sight(cfg, out)
-    (out / "split.json").write_text(json.dumps(split_to_dict(regions)))
-
-    class_weights = tr["loss"]["class_weights"]
-    if class_weights == "auto":
-        class_weights = auto_class_weights(labels.data[train_mask])
-    (out / "class_weights.json").write_text(json.dumps(class_weights))
-    thin_wall = None
-    if tr["loss"]["thin_wall"]:
-        # Thin walls and filaments weighted more (thin.py); the thickness in cells of this grid.
-        from .thin import class_ids, thickness_cells
-        tw = tr["loss"]["thin_wall"]
-        cell = float(labels.box_size) / labels.n
-        thin_wall = {"weight": float(tw["weight"]), "classes": class_ids(tw["classes"]),
-                     "thickness_cells": thickness_cells(tw["thickness_mpc"], cell)}
-
-    names = cfg["data"]["inputs"]
-    conditioned = cfg["model"]["conditioning"] is not None
-    spacings = [_spacing(catalog, n) for n in names] if conditioned else None
-    # Redshift-space inputs with the line of sight along x or y are turned so it
-    # lies along z, and their labels with them (one swapped copy per axis).
-    inputs, y = align_line_of_sight(cfg, catalog, names, inputs, labels.data)
-    # Views of a shifted box (observe.radial_view) are scored against shifted labels.
-    y = shifted_labels(catalog, names, y)
-    n_outputs = cfg["model"]["depth"] if cfg["model"]["deep_supervision"] else 1
-    distance, dist_cfg = None, tr["loss"].get("distance")
-    if dist_cfg:
-        # Signed distance to the void boundary, precomputed from these labels (notebook 33),
-        # shifted with them for shifted views.
-        if any(los_swap(cfg, catalog, n) is not None for n in names):
-            raise ValueError("training.loss.distance does not handle inputs turned onto z yet")
-        target = catalog.load(cfg["data"]["labels"] + DISTANCE_SUFFIX).data
-        if target.shape != labels.data.shape or not np.array_equal(target > 0, labels.data == VOID):
-            raise ValueError("the signed distance does not match the labels (its sign must be the void mask)")
-        distance = shifted_labels(catalog, names, [target] * len(names))
-        del target
-    instances, ins_cfg = None, tr["loss"].get("instances")
-    if ins_cfg:
-        # Center and offset targets made from the void class of these labels
-        # (instances.py), shifted with them for shifted views (offsets do not
-        # change under a shift).
-        if any(los_swap(cfg, catalog, n) is not None for n in names):
-            raise ValueError("training.loss.instances does not handle inputs turned onto z yet")
-        from .instances import flow_targets, instance_targets, target_stack
-        cell_mpc = float(labels.box_size) / labels.n
-        if ins_cfg["head"] == "flow":
-            t = flow_targets(labels.data == VOID, cell_mpc, ins_cfg["min_radius_mpc"],
-                             ins_cfg["smooth_cells"])
-        else:
-            t = instance_targets(labels.data == VOID, cell_mpc, ins_cfg["min_radius_mpc"],
-                                 ins_cfg["sigma_mpc"])
-        (out / "instances.json").write_text(json.dumps({
-            **ins_cfg, "cell_mpc": cell_mpc, "cores": int(len(t["r_eff"])),
-            "void_share_with_target": float(t["mask"].mean() / max((labels.data == VOID).mean(), 1e-12)),
-            "r_eff_mpc": [float(r) for r in np.round(t["r_eff"], 3)]}, indent=1))
-        instances = shifted_labels(catalog, names, [target_stack(t)] * len(names))
-        del t
+    # Data, split, normalization and targets (run_setup.py, shared with deepvoid-torch).
+    setup = prepare(cfg, catalog, out, resuming)
+    labels, regions, inputs, y, los = setup.labels, setup.regions, setup.inputs, setup.y, setup.los
+    names, conditioned, spacings = setup.names, setup.conditioned, setup.spacings
+    class_weights, thin_wall, cell, n_outputs = (setup.class_weights, setup.thin_wall, setup.cell,
+                                                 setup.n_outputs)
+    distance, dist_cfg = setup.distance, setup.dist_cfg
+    instances, ins_cfg = setup.instances, setup.ins_cfg
+    del setup
     soft = None
     if tr["distill"]:
         if any(los_swap(cfg, catalog, n) is not None for n in names):
@@ -376,55 +320,21 @@ def evaluate_run(out: str | Path, catalog: Catalog | None = None, **overrides) -
         (out / f"class_curves{suffix}.json").write_text(json.dumps(plain({k: {"test": v} for k, v in curves.items()})))
         (out / f"test_scores{suffix}.json").write_text(json.dumps(results, indent=2))
         return results
-    names = cfg["evaluate"]["inputs"] or cfg["data"]["inputs"]
     model = load_model(out / "best.keras")
-    labels, masks, make_x, factor = _test_setup(out, cfg, catalog)
-    los = _line_of_sight(cfg, out)
-    extra = _extra_channels(los, factor)
-    los_all = _line_of_sight(cfg, out, channels_only=False)
-    # Slice for the figure: the middle of the test slab, on the scoring grid;
-    # for wedges (which span all z), the middle z plane.
-    test = load_split(json.loads((out / "split.json").read_text()))["test"]
-    if isinstance(test, Region):
-        mid, axis = (test.start + test.size // 2) * factor, test.axis
-    else:
-        mid, axis = labels.shape[0] // 2, 2
+    return evaluate_box(out, cfg, catalog, keras_predict(model), is_conditioned(model), overrides)
 
-    results, rows = {}, []
-    for name in names:
-        x = make_x(name)
-        # A line of sight along x or y is turned onto z, as in training; the
-        # labels are turned with it (the slabs are unchanged by the swap).
-        swap = los_swap(cfg, catalog, name)
-        y = labels
-        if swap is not None:
-            x, y = los_to_z(x, swap), los_to_z(labels, swap)
-        y = shifted_labels(catalog, [name], [y])[0]
-        spacing = _spacing(catalog, name) if is_conditioned(model) else None
-        # A shifted view's labels are rolled; a wedge is rolled with them.
-        m = {k: _rolled(v, _shift(catalog, name), factor) for k, v in masks.items()}
-        subsets = _face_subsets(los_all, m["test"])
-        results[name], pred = _score(model, x, y, m, cfg["evaluate"], spacing, factor,
-                                     keep=(axis, mid), extra=extra, subsets=subsets,
-                                     periodic=_periodic(catalog, name))
-        smooth = cfg["data"]["smoothing"]
-        shown = 1 if smooth and smooth.get("keep_raw", True) else 0     # the input's own smoothed channel
-        rows.append(dict(name=name, result=results[name], pred=pred,
-                         input_label=_input_label(catalog.info(name), smooth),
-                         truth=np.take(y, mid, axis=axis),
-                         input=np.take(x[..., shown], mid // factor, axis=axis)))
-        _print_scores(name, results[name])
-    # Settings that change the argmax scores get their own file; the optional void
-    # threshold only adds results, so it does not.
-    suffix = "".join(f"_{k}{v}" for k, v in sorted(overrides.items())
-                     if k not in ("void_threshold", "void_objective")
-                     and not isinstance(v, (list, dict)))
-    # The curves are long, so they get a file of their own.
-    curves = {name: r.pop("class_curves") for name, r in results.items()}
-    (out / f"class_curves{suffix}.json").write_text(json.dumps(curves))
-    (out / f"test_scores{suffix}.json").write_text(json.dumps(results, indent=2))
-    _figure(out, rows, suffix, catalog.info(names[0]).get("box_size"), (axis, mid))
-    return results
+
+def keras_predict(model):
+    """``predict(batch, spacing)`` for a Keras model, as ``scoring.evaluate_box`` takes it.
+
+    A model conditioned on spacing gets the spacing as its second input.
+    """
+    def predict(batch, spacing=None):
+        if spacing is None:
+            return model.predict_on_batch(batch)
+        s = np.full((len(batch), 1, 1, 1, 1), spacing, np.float32)
+        return model.predict_on_batch({"density": batch, "spacing": s})
+    return predict
 
 
 def teacher_scores(teacher: str | Path, output: str | Path, labels: str,
@@ -482,75 +392,12 @@ def spacing_sweep(out: str | Path, name: str, spacings: list[float],
     x = make_x(name)
     results = {}
     for s in spacings:
-        results[str(s)], _ = _score(model, x, labels, masks, cfg["evaluate"], s, factor,
+        results[str(s)], _ = _score(keras_predict(model), x, labels, masks, cfg["evaluate"], s, factor,
                                     periodic=_periodic(catalog, name))
         results[str(s)].pop("class_curves")      # long; the sweep only needs the scores
         _print_scores(f"{name} told {s}", results[str(s)])
     (out / f"spacing_sweep_{_label(name)}.json").write_text(json.dumps(results, indent=2))
     return results
-
-
-def _test_setup(out, cfg, catalog):
-    """Scoring labels, validation and test masks, an input builder, and the upsampling factor.
-
-    The builder uses the run's saved normalization; an input the run never
-    saw is normalized from its own training slab.
-    """
-    norms = json.loads((out / "normalization.json").read_text())
-    regions = load_split(json.loads((out / "split.json").read_text()))
-    labels = catalog.load(cfg["data"]["labels"]).data
-    n = labels.shape[0]
-
-    def make_x(name):
-        train_mask = _rolled(regions["train"].mask(n), _shift(catalog, name))
-        return build_input(catalog, name, cfg["data"]["smoothing"], norms, train_mask,
-                           cfg["data"]["normalization"], cfg["data"].get("extra_channels"))
-
-    factor = 1
-    if cfg["evaluate"]["labels"]:
-        labels = catalog.load(cfg["evaluate"]["labels"]).data
-        factor, rest = divmod(labels.shape[0], n)
-        if rest or factor < 1:
-            raise ValueError(f"evaluate.labels grid ({labels.shape[0]}) is not a multiple "
-                             f"of the training grid ({n})")
-    masks = {}
-    for key in ("val", "test"):
-        r = regions[key]
-        if isinstance(r, Region):
-            masks[key] = Region(r.name, r.axis, r.start * factor,
-                                r.stop * factor).mask(labels.shape[0])
-        else:
-            masks[key] = r.mask(labels.shape[0])
-    return labels, masks, make_x, factor
-
-
-def _shift(catalog, name) -> tuple:
-    """An input's ``grid_shift_cells`` (catalog): (0, 0, 0) unless it is a shifted view."""
-    return tuple(int(c) for c in catalog.info(name).get("grid_shift_cells", (0, 0, 0)))
-
-
-def _rolled(mask, shift, factor=1):
-    """``mask`` rolled by a shifted view's ``grid_shift_cells`` (times ``factor`` on a finer grid).
-
-    A slab is never shifted along its axis (``config.check_line_of_sight``), so
-    rolling it changes nothing; a wedge moves with the view's labels.
-    """
-    if not any(shift):
-        return mask
-    return np.roll(mask, tuple(int(c) * factor for c in shift), axis=(0, 1, 2))
-
-
-def _figure(out, rows, suffix, box_size, where):
-    """Test-slab figure for evaluate_run; a failure here never loses the scores."""
-    try:
-        from .figures import evaluation_figure, save_and_display
-        axis, index = where
-        title = (f"{out.name}: test-slab predictions, slice {'xyz'[axis]} = {index} "
-                 f"(one row per tracer spacing)")
-        fig = evaluation_figure(rows, title, box_size)
-        save_and_display(fig, out / f"test_figure{suffix}.png")
-    except Exception as err:                      # noqa: BLE001
-        print(f"could not draw the test figure: {err}")
 
 
 def environment() -> dict:
@@ -591,114 +438,6 @@ def record_environment(out: Path) -> dict:
     return entry
 
 
-def _periodic(catalog, name) -> bool:
-    """Whether input ``name`` is a periodic box (False for radial views: crops stay inside)."""
-    return smoothing_edges(catalog.info(name)) == "wrap"
-
-
-def _score(model, x, labels, masks, ev, spacing=None, factor=1, keep=None, extra=None,
-           subsets=None, periodic=True):
-    """Test-slab scores, and the predicted slice ``keep = (axis, index)`` if given.
-
-    The model's output per voxel is four class scores (softmax, summing to
-    1); the predicted class is the one with the highest score (argmax), as is
-    standard for multi-class segmentation. Also recorded: void precision,
-    recall and MCC against a void-score threshold on the validation and test
-    slabs (``"void_curve"``), and the void-score reliability on the test slab
-    (``"void_reliability"``); neither changes the prediction. Optionally, if
-    ``evaluate.void_threshold`` is set ("tune": chosen on the validation slab
-    to maximize ``evaluate.void_objective``; or a number), the test slab is
-    also scored with that void threshold, under ``"tuned"``. The returned
-    slice is always the argmax prediction. ``subsets`` (name -> mask within
-    the test slab) adds scores on those subsets of test voxels from the same
-    prediction, under ``"subsets"``; the scores over all test voxels do not
-    depend on them. ``periodic=False`` (radial views): prediction crops stay
-    inside the box (``predict_volume``).
-    """
-    if spacing is None:
-        fn = model.predict_on_batch
-    else:
-        def fn(b):
-            s = np.full((len(b), 1, 1, 1, 1), spacing, np.float32)
-            return model.predict_on_batch({"density": b, "spacing": s})
-    class_scores = predict_volume(fn, x, crop=ev["crop"], margin=ev["margin"],
-                                  batch_size=ev["batch_size"], tta=ev["tta"],
-                                  extra_channels=extra, periodic=periodic)
-    pred = upsample(decide(class_scores), factor)
-    cm = confusion_matrix(labels, pred, mask=masks["test"])
-    result = {**scores(cm), "confusion_matrix": cm.tolist()}
-    if subsets:
-        n_test = int(masks["test"].sum())
-        result["subsets"] = {}
-        for key, m in subsets.items():
-            sub = confusion_matrix(labels, pred, mask=m)
-            result["subsets"][key] = {**scores(sub), "confusion_matrix": sub.tolist(),
-                                      "share_of_test_voxels": float(m.sum()) / n_test}
-
-    void_score = upsample(class_scores[..., 0], factor)
-    rel = void_reliability(void_score, labels, masks["test"])
-    result["void_reliability"] = plain(rel)
-    # Void precision, recall and MCC at every threshold on both slabs. These
-    # describe the scores; they do not change the predicted classes.
-    curves = {k: void_threshold_curve(void_score, labels, masks[k]) for k in ("val", "test")}
-    result["void_curve"] = plain(curves)
-    # Precision-recall and ROC curves of every class, on both slabs (class_curves.json).
-    class_curves = {k: {} for k in curves}
-    for c, class_name in enumerate(CLASS_NAMES):
-        p = void_score if c == 0 else upsample(class_scores[..., c], factor)
-        for k, by_class in class_curves.items():
-            by_class[class_name] = class_threshold_curve(p[masks[k]], labels[masks[k]], pred[masks[k]], c)
-        del p
-    result["class_curves"] = plain(class_curves)
-    kept = np.take(pred, keep[1], axis=keep[0]) if keep else None   # argmax prediction
-
-    # Optional: also score a void-threshold decision (evaluate.void_threshold).
-    setting = ev["void_threshold"]
-    if setting is not None:
-        if setting == "tune":       # chosen on the validation slab, never the test slab
-            threshold = best_void_threshold(curves["val"], ev["void_objective"])
-        else:
-            threshold = float(setting)
-        pred_t = upsample(decide(class_scores, threshold), factor)
-        cm_t = confusion_matrix(labels, pred_t, mask=masks["test"])
-        result["tuned"] = {**scores(cm_t), "confusion_matrix": cm_t.tolist(),
-                           "void_threshold": threshold,
-                           "chosen_by": f"validation {ev['void_objective']}" if setting == "tune"
-                           else "fixed"}
-        del pred_t
-    del class_scores, void_score
-    return result, kept
-
-
-WEIGHT_WORDS = {"mass": "weighted by subhalo mass", "count": "galaxy counts",
-                "luminosity": "weighted by r-band luminosity"}
-
-
-def _input_label(info: dict, smoothing: dict | None) -> str:
-    """Figure title for an input panel: what the tracers are, how they are weighted, smoothing."""
-    tracer = {"dm": "dark matter"}.get(info.get("tracer"), info.get("tracer", "tracers"))
-    weights = info.get("weights") or ("mass" if info.get("tracer") in ("subhalos", "halos") else None)
-    text = f"{tracer}, {WEIGHT_WORDS.get(weights, weights)}" if weights else tracer
-    if smoothing:
-        sigma = (f"σ = {smoothing['sigma_spacing']} λ" if "sigma_spacing" in smoothing
-                 else f"σ = {smoothing.get('sigma_mpc')} h⁻¹ Mpc")
-        text += f", smoothed ({sigma})"
-    return text + "; log, standardized"
-
-
-def _print_scores(name, result):
-    keys = ("mcc", "void_mcc", "void_f1", "void_precision", "void_recall")
-    line = {k: round(result[k], 3) for k in keys}
-    if "tuned" in result:
-        t = result["tuned"]
-        line["tuned"] = {"threshold": t["void_threshold"],
-                         **{k: round(t[k], 3) for k in keys}}
-    print(name, line)
-    for key, sub in result.get("subsets", {}).items():
-        print(f"  {key}: mcc {sub['mcc']:.3f}, void_mcc {sub['void_mcc']:.3f}, "
-              f"{sub['share_of_test_voxels']:.0%} of test voxels")
-
-
 def run_seeds(config, seeds: list[int], catalog: Catalog | None = None) -> dict:
     """Run one config with several seeds; return mean and std of each test score."""
     outs = [run(config, seed=s, catalog=catalog) for s in seeds]
@@ -711,101 +450,6 @@ def run_seeds(config, seeds: list[int], catalog: Catalog | None = None) -> dict:
                              "std": float(v.std(ddof=1)) if len(v) > 1 else 0.0}
                          for k, v in values.items()}
     return summary
-
-
-def _normalized_inputs(cfg, catalog, train_mask, out, resuming, train_region=None,
-                       labels=None):
-    """One (n, n, n, channels) array per input; normalization saved to the run folder.
-
-    With ``data.line_of_sight``, the mean and standard deviation of the
-    distance from the observer over the training slab are saved too (key
-    ``"#line_of_sight"``), and used unchanged wherever the model predicts.
-    They are saved even without the channels (``channels: false``), since
-    the observer and grid there also give the distance to the box edge for scoring.
-    """
-    path = out / "normalization.json"
-    norms = json.loads(path.read_text()) if resuming and path.exists() else {}
-    arrays = [build_input(catalog, name, cfg["data"]["smoothing"], norms,
-                          _rolled(train_mask, _shift(catalog, name)), cfg["data"]["normalization"],
-                          cfg["data"].get("extra_channels"))
-              for name in cfg["data"]["inputs"]]
-    los = cfg["data"]["line_of_sight"]
-    if los and "#line_of_sight" not in norms:
-        r = train_region
-        if isinstance(r, Region):
-            sl = tuple(slice(r.start, r.stop) if a == r.axis else slice(None) for a in range(3))
-            stats = distance_stats(labels.n, labels.box_size, sl, los["observer"])
-        else:
-            stats = distance_stats(labels.n, labels.box_size, observer=los["observer"],
-                                   mask=train_mask)
-        norms["#line_of_sight"] = {"observer": los["observer"], "n": labels.n,
-                                   "box_size": labels.box_size, **stats,
-                                   "channels": los.get("channels", True),
-                                   "distance": los.get("distance", True)}
-    path.write_text(json.dumps(norms, indent=2))
-    return arrays
-
-
-def _line_of_sight(cfg, out, channels_only=True):
-    """The run's saved line-of-sight settings (observer, grid, distance statistics), or None.
-
-    With ``channels_only`` (for the sampler and the extra input channels),
-    None also when the run has no line-of-sight channels; without it, the
-    settings of any run on radial inputs (for the distance to the box edge).
-    """
-    los = cfg["data"]["line_of_sight"]
-    if not los or (channels_only and not los.get("channels", True)):
-        return None
-    return json.loads((Path(out) / "normalization.json").read_text())["#line_of_sight"]
-
-
-# Distances (h^-1 Mpc, box units) bounding the subsets of test voxels scored by
-# their distance to the box edge (nearest box face), for runs with a line of sight. 20 is
-# about the depth-5 model's 90% receptive-field radius (notebook 08).
-FACE_BANDS = (0, 10, 20)
-
-
-def _face_subsets(los, test_mask):
-    """Test-voxel subsets by distance to the box edge, or None without a line of sight.
-
-    Every input of a line-of-sight run is a view with the observer at
-    ``los["observer"]`` in its own grid (a shifted view's labels are shifted
-    to match), so one set of masks serves all inputs.
-    """
-    if los is None:
-        return None
-    bands = face_distance_masks(los["n"], los["box_size"], FACE_BANDS, los["observer"])
-    return {f"box_edge_{k}": m & test_mask for k, m in bands.items()}
-
-
-def _extra_channels(los, factor=1):
-    """``predict_volume``'s extra-channel function for the run's observer, or None."""
-    if los is None:
-        return None
-    if factor != 1:
-        raise ValueError("evaluate.labels on a finer grid is not supported with line_of_sight")
-
-    def extra(i, j, k):
-        return line_of_sight_channels(i, j, k, los["n"], los["box_size"], los["r_mean"],
-                                      los["r_std"], los["observer"], los.get("distance", True))
-    return extra
-
-
-def _spacing(catalog, name):
-    spacing = catalog.info(name).get("spacing")
-    if spacing is None:
-        raise ValueError(f"{name} has no 'spacing' in the catalog, which conditioning needs")
-    return float(spacing)
-
-
-def _label(name):
-    return input_label(name)
-
-
-def _to_numpy(x):
-    if isinstance(x, dict):
-        return {k: np.asarray(v) for k, v in x.items()}
-    return np.asarray(x)
 
 
 def _init_from(model, source, output):
@@ -840,19 +484,6 @@ def _optimizer(tr):
     if opt["name"] == "adam":
         return keras.optimizers.Adam(learning_rate=lr, clipnorm=opt["clipnorm"])
     raise ValueError("optimizer must be 'adamw' or 'adam'")
-
-
-def _check_same_config(cfg, saved_path):
-    """Refuse to resume with different settings, except the epoch count and evaluation."""
-    saved = load_config(saved_path)
-    a, b = json.loads(json.dumps(cfg)), json.loads(json.dumps(saved))
-    for c in (a, b):
-        c["training"].pop("epochs")
-        c["training"].pop("resume")
-        c.pop("evaluate")
-    if a != b:
-        raise ValueError(f"settings differ from the run being resumed in {saved_path.parent}; "
-                         "use a new name for a new run")
 
 
 def main():

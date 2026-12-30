@@ -142,7 +142,7 @@ class Run:
         """
         from .models import is_conditioned
         from .predict import predict_volume
-        from .train import _extra_channels
+        from .run_setup import _extra_channels
         out_dtype = evaluate.pop("out_dtype", np.float32)
         ev = {**self.config["evaluate"], **evaluate}
         norms = json.loads((self.path / "normalization.json").read_text())
