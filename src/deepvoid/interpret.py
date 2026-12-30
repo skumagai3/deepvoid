@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import numpy as np
 from scipy import ndimage
+from scipy.special import erf
 from scipy.spatial import cKDTree
 
 from .split import Region
@@ -512,6 +513,29 @@ def tracer_field(points: np.ndarray, weights: np.ndarray, size: int, sigma: floa
             f[np.nonzero(ok)[0], at[ok]] += w[ok]
         factors.append(ndimage.gaussian_filter1d(f, sigma, axis=1, mode="constant", truncate=4.0) if sigma > 0 else f)
     return np.einsum("ti,tj,tk->ijk", factors[0] * np.asarray(weights)[:, None], *factors[1:], optimize=True).astype(np.float32)
+
+
+def point_tidal_eigenvalues(steps: np.ndarray, weights: np.ndarray, sigma: float) -> np.ndarray:
+    """Tidal eigenvalues at one point, ascending, from the tracers around it.
+
+    ``steps`` (m, 3) are the tracers' positions relative to the point and
+    ``weights`` their masses over the mean density (units of volume). Each
+    tracer is smoothed with a Gaussian of width ``sigma``, whose potential is
+    known, so no grid is needed. With the same Poisson equation as
+    ``labels.tweb``, del^2 phi = delta. The mean density takes 1/3 off every
+    eigenvalue; space beyond the tracers given counts as having the mean
+    density, provided they fill a sphere around the point.
+    """
+    steps, weights = np.asarray(steps, np.float64), np.asarray(weights, np.float64)
+    r = np.maximum(np.linalg.norm(steps, axis=1), 1e-6 * sigma)
+    x = r / sigma
+    density = np.exp(-0.5 * x ** 2) / (2 * np.pi * sigma ** 2) ** 1.5
+    inside = erf(x / np.sqrt(2)) - np.sqrt(2 / np.pi) * x * np.exp(-0.5 * x ** 2)     # share of the Gaussian within r
+    across = np.where(x > 1e-2, inside / (4 * np.pi * r ** 3), density / 3)           # phi' / r
+    along = density - 2 * across                                                      # phi''
+    u = steps / r[:, None]
+    tensor = np.einsum("t,ti,tj->ij", weights * (along - across), u, u) + np.eye(3) * ((weights * across).sum() - 1 / 3)
+    return np.linalg.eigvalsh(tensor)
 
 
 def sample_input(run, grid, like: str, spacing: float) -> np.ndarray:

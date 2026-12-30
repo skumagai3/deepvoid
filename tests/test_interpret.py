@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from deepvoid.interpret import (arrangement, channel_correlation, corrected_cka, crop_plan, distance_to_class,
-                                linear_cka, matched_rates, ridge_readout, swap_effects, tracer_features, tracer_field)
+                                linear_cka, matched_rates, point_tidal_eigenvalues, ridge_readout, swap_effects, tracer_features, tracer_field)
 from deepvoid.labels import tweb_eigenvalues
 from deepvoid.thin import thickness, thin_structure
 
@@ -173,3 +173,20 @@ def test_few_tracers_gridded_like_the_rest():
     np.testing.assert_allclose(tracer_field(pos, w, 32), grid, atol=1e-6)
     np.testing.assert_allclose(tracer_field(pos, w, 32, 1.5),
                                ndimage.gaussian_filter(grid, 1.5, mode="constant", truncate=4.0), atol=1e-6)
+
+
+def test_tidal_eigenvalues_of_points_match_the_grid():
+    # tracers near the middle of a large box, on grid points, against the Fourier-space T-web of the same tracers
+    rng = np.random.default_rng(6)
+    n, sigma = 96, 2.5
+    at = rng.integers(40, 57, (12, 3))
+    weight = rng.uniform(50, 200, 12)
+    grid = np.zeros((n, n, n))
+    np.add.at(grid, tuple(at.T), weight)
+    here = np.array([[48, 48, 48]])
+    # beyond the tracers the grid is empty, so its zero is delta = -1 everywhere: a uniform field, which the k = 0 mode drops
+    ref = tweb_eigenvalues(grid, sigma, at=here, mean=1.0)[0] + (grid.mean() - 1) / 3
+    np.testing.assert_allclose(point_tidal_eigenvalues(at - here, weight, sigma), ref, atol=0.02)
+    # one tracer exactly at the point: a third of its peak density along every axis
+    one = point_tidal_eigenvalues(np.zeros((1, 3)), np.ones(1), sigma)
+    np.testing.assert_allclose(one, (2 * np.pi * sigma ** 2) ** -1.5 / 3 - 1 / 3, rtol=1e-6)
