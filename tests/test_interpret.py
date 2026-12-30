@@ -190,3 +190,11 @@ def test_tidal_eigenvalues_of_points_match_the_grid():
     # one tracer exactly at the point: a third of its peak density along every axis
     one = point_tidal_eigenvalues(np.zeros((1, 3)), np.ones(1), sigma)
     np.testing.assert_allclose(one, (2 * np.pi * sigma ** 2) ** -1.5 / 3 - 1 / 3, rtol=1e-6)
+
+
+def test_tracer_field_many_tracers_equal_the_sum_of_a_few():
+    r = np.random.default_rng(3)
+    points, weights = r.uniform(-1.5, 24.5, (240, 3)), r.lognormal(size=240)
+    together = tracer_field(points, weights, 24, 1.7)
+    few = sum(tracer_field(points[i:i + 60], weights[i:i + 60], 24, 1.7).astype(float) for i in range(0, 240, 60))
+    np.testing.assert_allclose(together, few, rtol=1e-5, atol=1e-8)

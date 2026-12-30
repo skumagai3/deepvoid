@@ -496,13 +496,19 @@ def arrangement(kind: str, count: int, radius: float, rng, scatter: float = 0.4)
 
 
 def tracer_field(points: np.ndarray, weights: np.ndarray, size: int, sigma: float = 0.0) -> np.ndarray:
-    """A few tracers gridded on a (size, size, size) crop, then smoothed.
+    """Tracers gridded on a (size, size, size) crop, then smoothed.
 
     ``points`` are in voxels from the crop's first grid point. Same result as
     cloud-in-cell gridding (``grid.cic``) followed by a Gaussian filter of
     ``sigma`` voxels, but quick for a few tracers, since both are products of
-    one factor per axis. Not periodic.
+    one factor per axis. The time and memory of that grow with the number of
+    tracers, so 100 or more are gridded together and filtered once instead.
+    Not periodic.
     """
+    if sigma > 0 and len(points) >= 100:
+        from .survey_inputs import cic_local
+        field = cic_local(points, np.asarray(weights), (size,) * 3)
+        return ndimage.gaussian_filter(field, sigma, mode="constant", truncate=4.0).astype(np.float32)
     factors = []
     for a in range(3):
         low = np.floor(points[:, a]).astype(int)
