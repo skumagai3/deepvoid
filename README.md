@@ -13,6 +13,11 @@ not available.
 
 ![Dark matter, the T-web labels, sparse subhalos and the model's prediction from them](docs/figures/deepvoid_summary.png)
 
+***Figure 1:** One slice through TNG300-3, from the held-out part of the box. Top:
+the dark matter and the T-web classes computed from it. Bottom: the subhalos
+DeepVoid gets, $10\,h^{-1}\,\mathrm{Mpc}$ apart on average, and the classes it
+predicts from them.*
+
 This repository is a rewrite of the research code behind the DeepVoid paper
 ([Kumagai et al. 2026, ApJ 998, 85](https://doi.org/10.3847/1538-4357/ae2c80)) and dissertation,
 made to be used on other simulations. For a short introduction with no
@@ -74,9 +79,9 @@ dark matter. The scores are within 0.012 of the ones above.
        alt="A slice through Bolshoi, a simulation DeepVoid never trained on, at halo separations 3 and 10: the halos, the true classes, the prediction and the misclassified cells">
 </p>
 
-A slice through Bolshoi, with halos $3\,h^{-1}\,\mathrm{Mpc}$ apart on average
-(top) and $10\,h^{-1}\,\mathrm{Mpc}$ apart (bottom). The model gets the halos
-and a smoothed copy of them.
+***Figure 2:** A slice through Bolshoi in real space, with halos
+$3\,h^{-1}\,\mathrm{Mpc}$ apart on average (top) and $10\,h^{-1}\,\mathrm{Mpc}$
+apart (bottom). The model gets the halos and a smoothed copy of them.*
 
 ### Making a void catalog
 
@@ -121,6 +126,11 @@ trained in redshift space.
        alt="A slice through the SMDPL mock survey with the true voids and the voids from DeepVoid, VoidFinder and V2, one color per void">
 </p>
 
+***Figure 3:** Voids in one slice of the SMDPL mock survey, one color per void.
+Top: the true voids in real space, then DeepVoid's from the tracers inside the
+survey and from the whole box. Bottom: VoidFinder's and V²'s. All but the true
+voids are found from tracers in redshift space.*
+
 The panels look different partly because each method defines a void differently.
 DeepVoid is trained to find the regions the T-web calls void. VoidFinder builds
 voids out of large, nearly empty spheres. V² (Voronoi Voids) joins cells around
@@ -140,11 +150,14 @@ published by Douglass, Veyrat & BenZvi (2023).
        alt="A slice through the real SDSS galaxies with the voids from DeepVoid and from the published VoidFinder catalog, one color per void">
 </p>
 
-We're at the bottom center, and the dense band of galaxies about
-$230\,h^{-1}\,\mathrm{Mpc}$ away is the Sloan Great Wall. Split this way,
-DeepVoid's void cells give 875 voids with an effective radius above
-$10\,h^{-1}\,\mathrm{Mpc}$. It calls 82% of the volume inside
-VoidFinder's voids void, and 43% of the volume outside them.
+***Figure 4:** Voids in one slice of the real SDSS galaxies, one color per void:
+DeepVoid's (left) and VoidFinder's (right). Black dots are galaxies near the
+slice, in redshift space. We're at the bottom center, and the dense band of
+galaxies about $230\,h^{-1}\,\mathrm{Mpc}$ away is the Sloan Great Wall.*
+
+Split this way, DeepVoid's void cells give 875 voids with an effective radius
+above $10\,h^{-1}\,\mathrm{Mpc}$. It calls 82% of the volume inside VoidFinder's
+voids void, and 43% of the volume outside them.
 Its voids are also empty in a map of the dark matter that Jasche, Leclercq &
 Wandelt (2015) reconstructed from SDSS.
 
