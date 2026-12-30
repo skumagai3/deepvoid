@@ -67,6 +67,12 @@ voids it finds mostly fall in the same places as in published catalogs, and
 they're also empty in a map of the dark matter that another group reconstructed
 from SDSS.
 
+DeepVoid itself only says which voxels are void. Splitting them into separate
+voids is a separate choice, and there are many ways to make it. The catalogs
+shown here are one example, and you can make your own to suit your question.
+Studying galaxies inside voids, for instance, calls for a different catalog than
+measuring how voids affect the light left over from the early universe.
+
 ## What's in the repository
 
 - A Python package (Keras and TensorFlow) that goes from raw points to grids,

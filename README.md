@@ -77,11 +77,40 @@ A slice through Bolshoi, with halos $3\,h^{-1}\,\mathrm{Mpc}$ apart on average
 (top) and $10\,h^{-1}\,\mathrm{Mpc}$ apart (bottom). The model gets the halos
 and a smoothed copy of them.
 
+### Making a void catalog
+
+DeepVoid's output is a class for every cell. It doesn't say where one void ends
+and the next begins, and nearly all the void cells touch, so a catalog takes one
+more step: choosing how to split them up. There are many reasonable ways to do
+that, and the best one depends on what you want to study. For the integrated
+Sachs-Wolfe effect you might keep only the largest and emptiest regions. For the
+Alcock-Paczynski test you want many voids with well-defined centers, and for
+galaxies in voids you might keep only the cells far from any wall.
+[How DeepVoid works](docs/overview.md#choosing-a-split-for-your-question) goes
+through these with references.
+
+`deepvoid.voids` has a few ways to do it, or you can use your own on the void
+cells or the class scores. This is the one behind the figures below:
+
+```python
+from deepvoid.voids import distance_voids, void_catalog
+
+void = scores.argmax(axis=-1) == 0        # void cells, from the class scores of a periodic box
+labels = distance_voids(void, persistence=1.0, min_radius=1.0, cell=cell)   # lengths in h^-1 Mpc
+voids = void_catalog(labels, cell=cell)   # centers, volumes, effective radii
+```
+
+It puts void centers at the points farthest from any wall, filament or halo, and
+joins two voids when the opening between them is nearly as wide as the smaller
+one. A larger `persistence` joins more of them. We picked $1\,h^{-1}\,\mathrm{Mpc}$;
+nothing in the data singles out a value. The figures show what a catalog can look
+like once you've made those choices. Other choices give different numbers and
+sizes of voids from the same prediction.
+
 ### Voids in a mock survey
 
-`deepvoid.voids` turns the void cells into separate voids. We tried it on a mock
-survey, which has an edge and has its galaxies in redshift space, like a real
-one. We made it from the SMDPL simulation, with an observer in one corner and
+We split the void cells this way on a mock survey, which has an edge and has its
+galaxies in redshift space, like a real one. We made it from the SMDPL simulation, with an observer in one corner and
 tracers $5.5\,h^{-1}\,\mathrm{Mpc}$ apart on average, about as sparse as SDSS
 galaxies brighter than $M_r = -20$. The DeepVoid model here is an experimental one,
 trained in redshift space.
@@ -111,9 +140,10 @@ published by Douglass, Veyrat & BenZvi (2023).
 </p>
 
 We're at the bottom center, and the dense band of galaxies about
-$230\,h^{-1}\,\mathrm{Mpc}$ away is the Sloan Great Wall. DeepVoid finds 875
-voids with an effective radius above $10\,h^{-1}\,\mathrm{Mpc}$. It calls 82% of
-the volume inside VoidFinder's voids void, and 43% of the volume outside them.
+$230\,h^{-1}\,\mathrm{Mpc}$ away is the Sloan Great Wall. Split this way,
+DeepVoid's void cells give 875 voids with an effective radius above
+$10\,h^{-1}\,\mathrm{Mpc}$. It calls 82% of the volume inside
+VoidFinder's voids void, and 43% of the volume outside them.
 Its voids are also empty in a map of the dark matter that Jasche, Leclercq &
 Wandelt (2015) reconstructed from SDSS.
 

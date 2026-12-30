@@ -1072,6 +1072,47 @@ nearly as wide as the smaller void. How close counts as "nearly" is a setting,
 $\Delta$ (not the cell size of Section 3), and the data don't pick a value for it, so the code keeps the full
 merger tree and you can cut it at whatever $\Delta$ you like.
 
+This is one way to split the void voxels, and we use it to show what a catalog
+can look like. The void counts and sizes in the rest of this document depend on
+it, with $\Delta = 1\,h^{-1}\,\mathrm{Mpc}$ unless stated otherwise. The voxel
+classes don't. In TNG300, the same true void voxels split into 1124, 585 or 238
+voids at $\Delta = 0.5$, 1 or $2\,h^{-1}\,\mathrm{Mpc}$ (notebook 17). If your
+question needs another definition of a void, start from the classes or the class
+scores and split them your own way.
+
+### Choosing a split for your question
+
+Some examples of what [the uses in Section 1](#what-people-measure-with-voids) ask of a catalog.
+These are starting points from the literature. We haven't tested them with
+DeepVoid.
+
+- ISW effect: The signal follows the gravitational potential, so it's strongest
+  in regions that are both large and empty. Granett, Neyrinck & Szapudi (2008)
+  stacked the CMB on the 50 supervoids with the highest density contrast.
+  Nadathur, Hotchkiss & Crittenden (2017) found that a void's size and average
+  density contrast together trace the potential better than its size or its
+  minimum density alone. That favors joining neighboring voids into large ones (a
+  large $\Delta$) and ranking them by size and emptiness. The emptiness has to come
+  from the tracers, since DeepVoid predicts classes and not a density.
+- AP test: The stack needs many voids, and each needs a center. Nadathur et al.
+  (2019) put the center in the largest empty sphere and kept the larger half of
+  their voids. In the forecast of Lavaux & Wandelt (2012), the result depends
+  strongly on how small a void the survey can resolve. How you split the voids
+  changes both the centers and the number of small voids.
+- Void size function: The counts depend directly on the split, so it has to match
+  the theory they're compared with. A common step is to rescale each void until
+  it encloses a fixed density contrast, and to remove overlaps (Contarini, Verza
+  & Pisani 2026).
+- Galaxies in voids: Here the edges matter more than the split, because galaxies in
+  walls can end up counted as void galaxies (Zaidouni et al. 2024). You can keep
+  only void voxels with a high void score, or those some distance from any wall,
+  and skip splitting altogether.
+
+Whatever you choose, voids close to the tracer spacing in size are unreliable. A
+common cut is 2 to 2.5 times the mean separation (Contarini, Verza & Pisani 2026).
+
+### What limits the catalogs
+
 The biggest problem left is merging. If the model misses the thin wall
 between two voids, changing $\Delta$ won't bring it back. At $\lambda = 5$ it
 recovers 68% of the true voids. At $\lambda = 10$ it recovers only 16%, and 69%
@@ -1416,5 +1457,6 @@ describe the published files.
 - Wang et al. 2022, ApJ 928, 1 (Roman High Latitude Spectroscopic Survey), [arXiv:2110.01829](https://arxiv.org/abs/2110.01829)
 - van de Weygaert & Platen 2011, Int. J. Mod. Phys. Conf. Ser. 1, 41, [arXiv:0912.2997](https://arxiv.org/abs/0912.2997)
 - York et al. 2000, AJ 120, 1579 (SDSS), [arXiv:astro-ph/0006396](https://arxiv.org/abs/astro-ph/0006396)
+- Zaidouni et al. 2024, ApJ 978, 3 (void finders and galaxy classification), [arXiv:2403.20008](https://arxiv.org/abs/2403.20008)
 - Zel'dovich 1970, A&A 5, 84
 - Zhou et al. 2023, AJ 165, 58 (DESI luminous red galaxies), [arXiv:2208.08515](https://arxiv.org/abs/2208.08515)
