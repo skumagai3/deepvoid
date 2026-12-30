@@ -120,3 +120,106 @@ def test_fetch_top_halos(tmp_path):
     with pytest.raises(RuntimeError, match="expected 6"):
         cosmosim.fetch_top_halos(Tap(), "pg", "smdpl.rockstar", 116, 6, "x", tmp_path / "g.parquet",
                                  log=lambda *a: None)
+
+
+class FakeIdTap:
+    """Serves a table with an ``id`` column: rows with lo <= id < hi, and MIN/MAX queries."""
+
+    def __init__(self, df):
+        self.df, self.queries = df, []
+
+    def submit_job(self, query, language=None, queue=None, runid=None):
+        self.queries.append(query)
+        lo, hi = map(int, re.search(r"id >= (\d+) AND id < (\d+)", query).groups())
+        rows = self.df[(self.df["id"] >= lo) & (self.df["id"] < hi)]
+        if "MIN(" in query:
+            return FakeJob(pd.DataFrame({"ID_MIN": [rows["id"].min() if len(rows) else None],
+                                         "ID_MAX": [rows["id"].max() if len(rows) else None]}))
+        m = re.search(r"AND \(mag < (-?[\d.]+)\)", query)
+        if m:
+            rows = rows[rows["mag"] < float(m.group(1))]
+        return FakeJob(rows.copy())
+
+
+def id_table():
+    ids = np.array([5, 7, 12, 15, 21, 29, 33], dtype=np.int64)
+    return pd.DataFrame({"id": ids, "x": ids * 0.5, "mag": -16.0 - ids % 5})
+
+
+def test_id_extent():
+    tap = FakeIdTap(id_table())
+    assert cosmosim.id_extent(tap, "pg", "s.t", "id", 10, 30) == (12, 29)
+    assert cosmosim.id_extent(tap, "pg", "s.t", "id", 40, 50) is None
+
+
+def test_fetch_id_ranges(tmp_path):
+    df = id_table()
+    tap = FakeIdTap(df)
+    ranges = [(0, 10), (10, 20), (20, 40)]
+    paths = cosmosim.fetch_id_ranges(tap, "pg", "s.t", "id, x, mag", "id", ranges, tmp_path,
+                                     where="mag < -17", dtypes={"x": "float32"}, log=lambda *a: None)
+    out = pd.concat([pd.read_parquet(p) for p in paths], ignore_index=True)
+    want = df[df["mag"] < -17]
+    np.testing.assert_array_equal(np.sort(out["id"].to_numpy()), np.sort(want["id"].to_numpy()))
+    assert out["x"].dtype == np.float32
+    assert all("AND (mag < -17)" in q for q in tap.queries)
+    cosmosim.fetch_id_ranges(tap, "pg", "s.t", "id, x, mag", "id", ranges, tmp_path, log=lambda *a: None)
+    assert len(tap.queries) == 3                          # every chunk on disk: no query
+    with pytest.raises(ValueError, match="empty range"):
+        cosmosim.fetch_id_ranges(tap, "pg", "s.t", "id", "id", [(5, 5)], tmp_path, log=lambda *a: None)
+
+
+def test_fetch_id_ranges_splits_full_chunks(tmp_path):
+    df = id_table()
+    tap = FakeIdTap(df)
+    paths = cosmosim.fetch_id_ranges(tap, "pg", "s.t", "id", "id", [(0, 40)], tmp_path, max_rows=3,
+                                     log=lambda *a: None)
+    out = pd.concat([pd.read_parquet(p) for p in paths], ignore_index=True)
+    np.testing.assert_array_equal(np.sort(out["id"].to_numpy()), df["id"].to_numpy())
+    assert all(len(pd.read_parquet(p)) < 3 for p in paths)
+    n = len(tap.queries)
+    again = cosmosim.fetch_id_ranges(tap, "pg", "s.t", "id", "id", [(0, 40)], tmp_path, max_rows=3,
+                                     log=lambda *a: None)
+    assert again == paths and len(tap.queries) == n         # the saved halves are found: no query
+    many = pd.DataFrame({"id": np.full(4, 9, dtype=np.int64), "x": 0.0, "mag": -20.0})
+    with pytest.raises(RuntimeError, match="single ID"):
+        cosmosim.fetch_id_ranges(FakeIdTap(many), "pg", "s.t", "id", "id", [(9, 10)], tmp_path / "m",
+                                 max_rows=3, log=lambda *a: None)
+
+
+class FakeResponse:
+    def __init__(self, body, content_type):
+        self.body, self.headers = body, {"Content-Type": content_type}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def raise_for_status(self):
+        pass
+
+    def iter_content(self, n):
+        for i in range(0, len(self.body), n):
+            yield self.body[i:i + n]
+
+
+def test_fetch_file(tmp_path, monkeypatch):
+    import requests
+    seen = []
+
+    def get(url, headers=None, **k):
+        seen.append(headers)
+        if url.endswith("login"):
+            return FakeResponse(b"<html>log in</html>", "text/html; charset=utf-8")
+        return FakeResponse(b"x" * 10, "application/octet-stream")
+
+    monkeypatch.setattr(requests, "get", get)
+    path = cosmosim.fetch_file("https://example.org/snap_130.0", tmp_path / "snap_130.0", "tok", chunk_bytes=3)
+    assert path.read_bytes() == b"x" * 10 and seen[0] == {"Authorization": "Token tok"}
+    cosmosim.fetch_file("https://example.org/snap_130.0", path, "tok")
+    assert len(seen) == 1                                  # existing file: no request
+    with pytest.raises(PermissionError, match="HTML"):
+        cosmosim.fetch_file("https://example.org/login", tmp_path / "README.txt", "tok")
+    assert not (tmp_path / "README.txt").exists() and not (tmp_path / "README.txt.part").exists()

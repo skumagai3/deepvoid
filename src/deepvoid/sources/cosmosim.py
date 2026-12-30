@@ -6,6 +6,11 @@ downloaded in chunks of whole x-slices and assembled here. Each chunk is
 saved as Parquet as soon as it arrives, so an interrupted download resumes
 where it stopped.
 
+Catalogs too large for one query (MDPL2's galaxy tables hold billions of rows
+over all snapshots) are downloaded in ranges of an indexed ID column with
+:func:`fetch_id_ranges`. Plain files, such as the particle snapshots, come
+through :func:`fetch_file`.
+
 The service needs an API token (CosmoSim user menu, "API Token"); pass it to
 :func:`connect`, never write it into code. ``pyvo`` is needed (``pip install
 pyvo``); it is imported only here.
@@ -133,6 +138,120 @@ def assemble_grid(paths, n: int, index_start: int = 0) -> np.ndarray:
     if missing or repeated:
         raise ValueError(f"{missing} cells missing, {repeated} repeated")
     return grid
+
+
+def id_extent(tap, language: str, table: str, id_column: str, lo: int, hi: int,
+              queue: str = "1h") -> tuple[int, int] | None:
+    """Smallest and largest value of ``id_column`` with ``lo <= id < hi``, or None if there is none.
+
+    On an indexed column the database finds both ends from the index without
+    reading the rows.
+    """
+    df = run_job(tap, f"SELECT MIN({id_column}) AS id_min, MAX({id_column}) AS id_max FROM {table} "
+                      f"WHERE {id_column} >= {lo} AND {id_column} < {hi}",
+                 language, queue=queue, runid=f"{table.replace('.', '_')}_extent")
+    if len(df) == 0 or df["id_min"].isna().iloc[0]:
+        return None
+    return int(df["id_min"].iloc[0]), int(df["id_max"].iloc[0])
+
+
+def fetch_id_ranges(tap, language: str, table: str, columns: str, id_column: str,
+                    ranges: list[tuple[int, int]], out_dir: str | os.PathLike, where: str = "",
+                    dtypes: dict[str, str] | None = None, queue: str = "1h",
+                    max_rows: int = MAX_ROWS, log=print) -> list[Path]:
+    """Download rows of ``table`` in ranges of an indexed ID column, one query per range.
+
+    Each range is half-open, ``lo <= id < hi``. A condition on an indexed column
+    is answered from the index; a condition on any other column makes the
+    database read the whole table, which for the MDPL2 galaxy tables (billions
+    of rows) runs past every queue's time limit. ``where`` adds further
+    conditions (for example a magnitude cut), applied to the rows in the range.
+    ``dtypes`` sets column types before saving (for example float32 for
+    positions).
+
+    Each chunk is saved as Parquet when it arrives, named by its range, and
+    chunks already in ``out_dir`` are skipped, so an interrupted download
+    resumes. A query that returns ``max_rows`` rows may have been cut off by
+    the service's row limit; its range is then split in two and each half
+    queried in turn, down to ranges of one ID. Returns the chunk files in ID
+    order.
+    """
+    import pandas as pd
+
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    extra = f" AND ({where})" if where else ""
+    stem = f"{table.replace('.', '_')}_{id_column}"
+
+    def saved_tiling(lo, hi):
+        # chunk files already on disk that tile [lo, hi) exactly, or None
+        found = []
+        for p in out_dir.glob(f"{stem}_*_*.parquet"):
+            a, b = map(int, p.stem.rsplit("_", 2)[1:])
+            if lo <= a and b <= hi:
+                found.append((a, b, p))
+        found.sort()
+        if found and found[0][0] == lo and found[-1][1] == hi and all(
+                x[1] == y[0] for x, y in zip(found, found[1:])):
+            return [p for _, _, p in found]
+        return None
+
+    def fetch(lo, hi):
+        have = saved_tiling(lo, hi)
+        if have:
+            return have
+        t0 = time.time()
+        df = run_job(tap, f"SELECT {columns} FROM {table} WHERE {id_column} >= {lo} AND {id_column} < {hi}{extra}",
+                     language, queue=queue, runid=f"{stem}_{lo}_{hi}")
+        if len(df) >= max_rows:
+            if hi - lo < 2:
+                raise RuntimeError(f"{stem} {lo}: {len(df)} rows for a single ID, the service's limit")
+            mid = (lo + hi) // 2
+            log(f"{stem} {lo} to {hi}: {len(df):,} rows, the service's limit; splitting the range in two")
+            return fetch(lo, mid) + fetch(mid, hi)
+        if dtypes:
+            df = df.astype({c: t for c, t in dtypes.items() if c in df.columns})
+        path = out_dir / f"{stem}_{lo}_{hi}.parquet"
+        pd.DataFrame(df).to_parquet(path, index=False)
+        log(f"{path.name}: {len(df):,} rows in {time.time() - t0:.0f} s")
+        return [path]
+
+    paths = []
+    for lo, hi in ranges:
+        if hi <= lo:
+            raise ValueError(f"empty range {lo} to {hi}")
+        paths += fetch(lo, hi)
+    return paths
+
+
+def fetch_file(url: str, path: str | os.PathLike, token: str, chunk_bytes: int = 2 ** 22,
+               timeout: float = 600.0) -> Path:
+    """Download one file from CosmoSim's file area with the API token, unless ``path`` exists.
+
+    The file is written to ``path`` with a ``.part`` suffix first and renamed
+    when complete, so a broken download never looks finished. If the server
+    answers with an HTML page instead of the file (its login page, when the
+    token isn't accepted for files), nothing is kept and a PermissionError is
+    raised.
+    """
+    import requests
+
+    path = Path(path)
+    if path.exists():
+        return path
+    if not token:
+        raise ValueError("no CosmoSim token given")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + ".part")
+    with requests.get(url, headers={"Authorization": f"Token {token}"}, stream=True, timeout=timeout) as r:
+        r.raise_for_status()
+        if "text/html" in r.headers.get("Content-Type", "") and not url.lower().endswith((".html", ".htm")):
+            raise PermissionError(f"{url}: the server sent an HTML page (probably its login page), not the file")
+        with open(part, "wb") as f:
+            for block in r.iter_content(chunk_bytes):
+                f.write(block)
+    part.rename(path)
+    return path
 
 
 def fetch_top_halos(tap, language: str, table: str, snapnum: int, n_keep: int,
