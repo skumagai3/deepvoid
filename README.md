@@ -29,14 +29,15 @@ methods and results in detail, read [How DeepVoid works](docs/overview.md).
   tracers. The same model also works on halos from the Bolshoi and SMDPL
   (Small MultiDark Planck) simulations without retraining.
 - Experimental: redshift space, survey masks (Sloan Digital Sky Survey, SDSS,
-  data release 7), galaxies picked by luminosity, a first run on the real SDSS
-  galaxies, velocity-shear (V-web) labels, and void catalogs. The code and configs are here
-  (`configs/research/`, `notebooks/research/`), but there are no trained
-  weights for these yet.
-- Not tested on: tracers sparser than $10\,h^{-1}\,\mathrm{Mpc}$. The published
-  model was trained in real space and does much worse on redshift-space
-  positions, so it isn't the one to use on a real survey. Check it on your own data
-  before you trust it.
+  data release 7), galaxies picked by luminosity, tracers up to
+  $15\,h^{-1}\,\mathrm{Mpc}$ apart on average, a first run on the real SDSS
+  galaxies, velocity-shear (V-web) labels, and void catalogs. The code and
+  configs are here (`configs/research/`, `notebooks/research/`), but there are
+  no trained weights for these yet.
+- Limits of the published model: it was trained in real space, on tracers 3 to
+  $10\,h^{-1}\,\mathrm{Mpc}$ apart, and we haven't tested it on sparser ones. It
+  does much worse on redshift-space positions, so it isn't the one to use on a
+  real survey. Check it on your own data before you trust it.
 
 ## Results so far
 
