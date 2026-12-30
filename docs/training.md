@@ -102,7 +102,7 @@ resuming changes when training ends but not the schedule.
 ## Several inputs, spacing and curriculum
 
 `data.inputs` can list several fields that share one label set, such as
-subhalo fields at tracer spacings 3, 5, 7 and $10\,h^{-1}\,\mathrm{Mpc}$
+subhalo fields at tracer spacings 3, 5, 7 and $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$
 (`configs/research/subhalo/`). Each crop in a training batch comes from its own
 randomly chosen input, with equal probability unless a curriculum says
 otherwise. Mixing within the batch matters with batch normalization:
@@ -130,7 +130,7 @@ class scores are cached in its folder as `teacher_scores_<label>.npy` and
 cut from the same place as each training crop, turned the same way. The
 loss per voxel is
 
-$$w_y\,[\,\alpha\,\mathrm{CE}(y, p) + (1-\alpha)\,T^2\,\mathrm{KL}(q_T \,\|\, p_T)\,]$$
+$$w_y\thinspace[\thinspace\alpha\thinspace\mathrm{CE}(y, p) + (1-\alpha)\thinspace T^2\thinspace\mathrm{KL}(q_T \thinspace\Vert\thinspace p_T)\thinspace]$$
 
 with $p$ the student's scores, $q$ the teacher's, $x_T = \mathrm{softmax}(\log x / T)$
 (the scores softened by the temperature $T$) and $w_y$ the class weight of
@@ -343,7 +343,7 @@ output, deep supervision, distillation, survey masks, subcubes, UNETR or inputs
 whose line of sight is turned onto z.
 
 clDice term: With `training.loss.cldice: {weight: a, iterations: k}`, the loss
-gains $a\,(1 - \mathrm{clDice})$ (Shit et al. 2021, CVPR; `losses.ClDiceSCCE`) on
+gains $a\thinspace(1 - \mathrm{clDice})$ (Shit et al. 2021, CVPR; `losses.ClDiceSCCE`) on
 the not-void mask: the predicted mask is $1 - s_v$, the true one 1 wherever the
 label is wall, filament or halo. Soft skeletons of both are built from $k$ soft
 erosions (min-pools along each axis) and openings (3×3×3 max-pools); topology
@@ -360,7 +360,7 @@ or deep supervision.
 
 Void-vs-rest loss: With `training.loss.void_weight: w`, every voxel's
 loss gains $w$ times the binary cross-entropy of its void score $s_v$ against
-its void label $y_v$ (1 for void, 0 otherwise): $-[\,y_v \log s_v + (1 - y_v) \log(1 - s_v)\,]$. The
+its void label $y_v$ (1 for void, 0 otherwise): $-[\thinspace y_v \log s_v + (1 - y_v) \log(1 - s_v)\thinspace]$. The
 four-class loss is unchanged; the added term trains the void score directly
 for the two-class decision voids are judged on.
 
@@ -400,8 +400,8 @@ al.:
 
 `length` counts bottleneck cells, each $2^{\mathrm{depth}-1}$ grid cells
 wide, and must be odd so the window is centered. At depth 5 on the
-$0.4\,h^{-1}$ Mpc TNG grid, `length: 5` spans 80 grid cells,
-$32\,h^{-1}$ Mpc.
+$0.4\thinspace h^{-1}$ Mpc TNG grid, `length: 5` spans 80 grid cells,
+$32\thinspace h^{-1}$ Mpc.
 
 Redshift-space inputs: Inputs marked `rsd: true` in the catalog have
 their tracers moved along one axis, the line of sight (`los_axis`), by
@@ -578,7 +578,7 @@ Differences from the paper:
   ($11^3 = 1331$ crops for a 512-cell box, against $8^3 = 512$ for the
   default 128-cell crops with a 32-cell margin).
 - Size: The paper uses 16-cell patches and 12 blocks of width 768
-  (92.6M weights in total). The default here is 8-cell patches ($3.2\,h^{-1}$
+  (92.6M weights in total). The default here is 8-cell patches ($3.2\thinspace h^{-1}$
   Mpc on the TNG grid; a 96-cell crop is 1728 tokens) and 9 blocks of width
   240 with 8 heads: 7.4M weights, 6.2M of them in the transformer, against
   5.6M for the depth-5 U-Net with two input channels.
@@ -636,7 +636,7 @@ from predicting each subcube whole, and the fraction of validation examples
 whose region also has a copy in training, plus per-region scores with their
 mean and standard error. If rotated copies in training helped, a `copy` run
 would score higher on validation than on test; a `region` run is the
-control. At spacing $10\,h^{-1}\,\mathrm{Mpc}$ the two agree within the errors
+control. At spacing $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$ the two agree within the errors
 ([overview](overview.md), section 7).
 
 ## Watching a run

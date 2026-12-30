@@ -5,7 +5,7 @@ record the change in a dataset's metadata.
 
 ## Units and axes
 
-- Lengths in $h^{-1}\,\mathrm{Mpc}$, masses in $h^{-1}\,M_\odot$, velocities in $\mathrm{km\,s^{-1}}$ (peculiar).
+- Lengths in $h^{-1}\thinspace\mathrm{Mpc}$, masses in $h^{-1}\thinspace M_\odot$, velocities in $\mathrm{km\thinspace s^{-1}}$ (peculiar).
 - Arrays are $(x, y, z)$, C order. Boxes are periodic.
 - Densities are stored as $\rho/\bar\rho$.
 - Mean tracer separation: $\lambda = n^{-1/3}$, with tracers selected as the $N$
@@ -42,15 +42,15 @@ Following the dissertation (Sec. 5.3):
 
 - Effective smoothing $\sigma_\mathrm{eff}^2 = \sigma^2 + \sigma_G^2$, with
   $\sigma_G = L_\mathrm{box}/N$. All labels use
-  $\sigma_\mathrm{eff} = 1\,h^{-1}\,\mathrm{Mpc}$, which needs cells smaller than
-  $1\,h^{-1}\,\mathrm{Mpc}$. `labels.smoothing_sigma` computes $\sigma$ for a given grid.
+  $\sigma_\mathrm{eff} = 1\thinspace h^{-1}\thinspace\mathrm{Mpc}$, which needs cells smaller than
+  $1\thinspace h^{-1}\thinspace\mathrm{Mpc}$. `labels.smoothing_sigma` computes $\sigma$ for a given grid.
 - Tidal tensor $T_{ij} = \partial_i \partial_j \phi$ from the normalized Poisson equation, $\nabla^2 \phi = \delta$.
 - Eigenvalue threshold $\lambda_\mathrm{th} = 0.65$; class = number of eigenvalues above it.
 - Labels always come from the full real-space matter field, whatever the
   input (sparse tracers, redshift space, survey cuts).
 
 Legacy masks: TNG300-3 at $512^3$ used $\sigma = 2.4$ cells
-($\sigma_\mathrm{eff} \approx 1.04\,h^{-1}\,\mathrm{Mpc}$); `deepvoid.labels` reproduces it on 100% of voxels. The
+($\sigma_\mathrm{eff} \approx 1.04\thinspace h^{-1}\thinspace\mathrm{Mpc}$); `deepvoid.labels` reproduces it on 100% of voxels. The
 dissertation's Bolshoi mask agrees with a recomputation from the Bolshoi
 density on only 88% of voxels, so `bolshoi/mask` now points to a mask
 recomputed with the convention above; the old one is `bolshoi/mask-legacy`.
@@ -95,7 +95,7 @@ Cloud-in-cell, grid points at integer multiples of the cell size
   voxels given that score are void, for that data only (one simulation, one
   tracer sample, one test slab). The expected calibration error is
 
-  $$\mathrm{ECE} = \sum_b \frac{n_b}{N}\,\left|f_b - \bar s_b\right|,$$
+  $$\mathrm{ECE} = \sum_b \frac{n_b}{N}\thinspace\left|f_b - \bar s_b\right|,$$
 
   where bin $b$ holds $n_b$ of the $N$ voxels, $f_b$ is the fraction of them
   labelled void and $\bar s_b$ is their mean void score. The same holds for
@@ -107,7 +107,7 @@ Cloud-in-cell, grid points at integer multiples of the cell size
 - IoU for a class, with $P$ the predicted and $T$ the true voxels of that class:
 
   $$\mathrm{IoU} = \frac{|P \cap T|}{|P \cup T|} = \frac{TP}{TP + FP + FN}, \qquad
-  F_1 = \frac{2\,TP}{2\,TP + FP + FN}, \qquad
+  F_1 = \frac{2\thinspace TP}{2\thinspace TP + FP + FN}, \qquad
   \mathrm{IoU} = \frac{F_1}{2 - F_1}.$$
 
   $F_1$ is the Dice coefficient. MCC for one class against the rest uses
@@ -120,7 +120,7 @@ Cloud-in-cell, grid points at integer multiples of the cell size
   of non-void voxels along at least one grid axis is at most T long
   (`thin.thin_structure`). Thin recall is the fraction of thin voxels of a
   class predicted as that class; thin → void is the fraction predicted void.
-  T is given in $h^{-1}\,\mathrm{Mpc}$ and converted to whole cells of the
+  T is given in $h^{-1}\thinspace\mathrm{Mpc}$ and converted to whole cells of the
   label grid, so 256³ and 512³ runs tag the same structure up to rounding.
 
 ## Files

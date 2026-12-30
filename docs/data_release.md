@@ -16,16 +16,16 @@ halos and computed the class masks. Please credit the simulations as listed
 below whenever you use these files.
 
 All grids cover the full periodic simulation box at redshift 0, with axis
-order $(x, y, z)$ and lengths in $h^{-1}\,\mathrm{Mpc}$.
+order $(x, y, z)$ and lengths in $h^{-1}\thinspace\mathrm{Mpc}$.
 
 | File | Contents |
 |---|---|
-| `tng300-3-dark_dm_n512.npz` | TNG300-3-Dark, dark-matter density from all particles; $512^3$ cells in a $205\,h^{-1}\,\mathrm{Mpc}$ box |
-| `tng300-3-dark_tweb_n512.npz` | T-web classes from that density (0 void, 1 wall, 2 filament, 3 halo): effective smoothing $1\,h^{-1}\,\mathrm{Mpc}$, eigenvalue threshold 0.65 |
-| `tng300-3-dark_subhalos_L{3,5,7,10}_n512.npz` | Mass density of the most massive subhalos, selected so that their mean separation is 3, 5, 7 or $10\,h^{-1}\,\mathrm{Mpc}$. The subhalos are from the TNG group catalogs, found by the Subfind algorithm |
-| `bolshoi_dm_n624.npz` | Bolshoi, dark-matter density from all $2048^3$ particles (mean separation $0.122\,h^{-1}\,\mathrm{Mpc}$); $624^3$ cells of $0.401\,h^{-1}\,\mathrm{Mpc}$ in a $250\,h^{-1}\,\mathrm{Mpc}$ box |
-| `bolshoi_tweb_n624.npz` | T-web classes from that density: effective smoothing $1\,h^{-1}\,\mathrm{Mpc}$, eigenvalue threshold 0.65 |
-| `bolshoi_halos_L{3,5,7,10}_n624.npz` | Mass density (cloud-in-cell) of the most massive Bolshoi halos, host halos and subhalos together, selected so that their mean separation is 3, 5, 7 or $10\,h^{-1}\,\mathrm{Mpc}$. The halos are from the Bound Density Maxima (BDM) halo finder at redshift 0 (CosmoSim table `bolshoi.bdmv`, snapshot 416) |
+| `tng300-3-dark_dm_n512.npz` | TNG300-3-Dark, dark-matter density from all particles; $512^3$ cells in a $205\thinspace h^{-1}\thinspace\mathrm{Mpc}$ box |
+| `tng300-3-dark_tweb_n512.npz` | T-web classes from that density (0 void, 1 wall, 2 filament, 3 halo): effective smoothing $1\thinspace h^{-1}\thinspace\mathrm{Mpc}$, eigenvalue threshold 0.65 |
+| `tng300-3-dark_subhalos_L{3,5,7,10}_n512.npz` | Mass density of the most massive subhalos, selected so that their mean separation is 3, 5, 7 or $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$. The subhalos are from the TNG group catalogs, found by the Subfind algorithm |
+| `bolshoi_dm_n624.npz` | Bolshoi, dark-matter density from all $2048^3$ particles (mean separation $0.122\thinspace h^{-1}\thinspace\mathrm{Mpc}$); $624^3$ cells of $0.401\thinspace h^{-1}\thinspace\mathrm{Mpc}$ in a $250\thinspace h^{-1}\thinspace\mathrm{Mpc}$ box |
+| `bolshoi_tweb_n624.npz` | T-web classes from that density: effective smoothing $1\thinspace h^{-1}\thinspace\mathrm{Mpc}$, eigenvalue threshold 0.65 |
+| `bolshoi_halos_L{3,5,7,10}_n624.npz` | Mass density (cloud-in-cell) of the most massive Bolshoi halos, host halos and subhalos together, selected so that their mean separation is 3, 5, 7 or $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$. The halos are from the Bound Density Maxima (BDM) halo finder at redshift 0 (CosmoSim table `bolshoi.bdmv`, snapshot 416) |
 | `MANIFEST.txt` | Size and SHA-256 checksum of every file |
 
 Grid point $i$ is at $i \times$ cell along each axis.

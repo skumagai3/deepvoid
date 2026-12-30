@@ -11,9 +11,9 @@ filament or halo, from the positions of sparse tracers such as halos or
 galaxies.
 
 The network was trained on IllustrisTNG (TNG300-3-Dark, redshift 0)
-subhalos at mean separations of 3, 5, 7 and $10\,h^{-1}\,\mathrm{Mpc}$ at
+subhalos at mean separations of 3, 5, 7 and $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$ at
 once, on a $512^3$ grid. The target labels are T-web classes computed from
-the full dark-matter density (effective smoothing $1\,h^{-1}\,\mathrm{Mpc}$,
+the full dark-matter density (effective smoothing $1\thinspace h^{-1}\thinspace\mathrm{Mpc}$,
 eigenvalue threshold 0.65). The training grids are in the DeepVoid data
 release, https://doi.org/10.5281/zenodo.24233069.
 
@@ -38,7 +38,7 @@ classes = scores.argmax(-1)    # 0 void, 1 wall, 2 filament, 3 halo
 ```
 
 The input must be a periodic box gridded like the training data: cells of
-$0.40\,h^{-1}\,\mathrm{Mpc}$, and the mass of the most massive tracers,
+$0.40\thinspace h^{-1}\thinspace\mathrm{Mpc}$, and the mass of the most massive tracers,
 enough of them for the given mean separation, assigned by cloud-in-cell.
 
 Scores: Matthews correlation coefficient (MCC) on a slab of the TNG box
@@ -46,7 +46,7 @@ never used for training, model selection or tuning, and on the whole
 Bolshoi box (Bolshoi halos selected the same way, scored against Bolshoi's
 own T-web labels; nothing from Bolshoi was used in training):
 
-| Mean separation ($h^{-1}\,\mathrm{Mpc}$) | 3 | 5 | 7 | 10 |
+| Mean separation ($h^{-1}\thinspace\mathrm{Mpc}$) | 3 | 5 | 7 | 10 |
 |---|---|---|---|---|
 | TNG test slab, four-class MCC | 0.885 | 0.842 | 0.781 | 0.683 |
 | TNG test slab, void MCC | 0.918 | 0.880 | 0.825 | 0.736 |

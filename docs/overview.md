@@ -21,7 +21,7 @@ a computer simulation of the universe, where the right answer is known.
 *A part of the simulation the model never trained on. Top: the dark matter in one slice of the simulation and the true classes
 computed from it (blue is void). A survey cannot see either of these. Bottom
 left: what a survey does see, a sparse set of galaxy-like objects (subhalos,
-mean spacing $10\,h^{-1}\,\mathrm{Mpc}$; the panel shows those within a slab $10\,h^{-1}\,\mathrm{Mpc}$
+mean spacing $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$; the panel shows those within a slab $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$
 thick). Bottom right: the classes DeepVoid predicts from those points alone.
 The large voids are recovered; thin walls that cross them are often missed.*
 
@@ -68,7 +68,7 @@ cosmic web:
 - halos: dense, roughly spherical clumps where galaxies and clusters live;
 - filaments: long threads connecting halos;
 - walls (or sheets): thin, flat structures between filaments;
-- voids: large underdense regions, typically $10\text{–}50\,h^{-1}\,\mathrm{Mpc}$ across, that
+- voids: large underdense regions, typically $10\text{–}50\thinspace h^{-1}\thinspace\mathrm{Mpc}$ across, that
   fill most of the volume.
 
 ![Map of galaxies observed by the Sloan Digital Sky Survey, in two wedges out to redshift 0.14.](figures/sdss_galaxy_map.jpg)
@@ -119,7 +119,7 @@ regime. It maps the initial (Lagrangian) position $\mathbf{q}$ to the later
 (Eulerian) position
 
 $$
-\mathbf{x}(\mathbf{q}, t) = \mathbf{q} + D(t)\,\nabla_q \Phi_0(\mathbf{q}),
+\mathbf{x}(\mathbf{q}, t) = \mathbf{q} + D(t)\thinspace\nabla_q \Phi_0(\mathbf{q}),
 $$
 
 and conservation of mass gives
@@ -136,7 +136,7 @@ $\det J = 0$, that is, when $D = 1/\lambda_i$ for some eigenvalue $\lambda_i > 0
 three eigenvalues are negative, so with $|\lambda_i| = -\lambda_i$,
 
 $$
-\frac{\rho}{\bar\rho} = \prod_{i=1}^{3} \frac{1}{1 + D\,|\lambda_i|}.
+\frac{\rho}{\bar\rho} = \prod_{i=1}^{3} \frac{1}{1 + D\thinspace|\lambda_i|}.
 $$
 
 Every factor is below 1 and decreases as D grows. The density falls
@@ -171,7 +171,7 @@ are the most dark-energy-dominated places in the universe (Verza et al.
 shows what a void responds to,
 
 $$
-\frac{\ddot r}{r} = -\frac{4\pi G}{3}\left[\rho_m + (1 + 3w)\,\rho_\Lambda\right],
+\frac{\ddot r}{r} = -\frac{4\pi G}{3}\left[\rho_m + (1 + 3w)\thinspace\rho_\Lambda\right],
 $$
 
 where $\rho_m$ is the mean matter density inside $r$, $\rho_\Lambda$ the dark energy density
@@ -193,7 +193,7 @@ All of these tests need a catalog of voids.
 - Void size function (number of voids against size). It depends on the
   growth of structure and on the dark energy equation of state (Sheth & van
   de Weygaert 2004; Pisani et al. 2015; Verza et al. 2019; Contarini et al.
-  2022), usually written $w(z) = w_0 + w_a\, z/(1+z)$ (Chevallier & Polarski
+  2022), usually written $w(z) = w_0 + w_a\thinspace z/(1+z)$ (Chevallier & Polarski
   2001; Linder 2003). It also responds to neutrino mass (Massara et al.
   2015; Kreisch et al. 2019) and to modifications of gravity (Cai, Padilla &
   Li 2015).
@@ -297,13 +297,13 @@ The published model was trained on
 real-space positions. Redshift space, a mock survey, the SDSS mask and the real
 SDSS galaxies are experiments so far (Sections 13 to 15 and 18).
 
-Units: Distances are in $h^{-1}\,\mathrm{Mpc}$. Here $h$ is the Hubble constant in units
-of 100 $\mathrm{km\,s^{-1}\,Mpc^{-1}}$. Its value depends on the cosmological model you adopt,
-so writing distances in $h^{-1}\,\mathrm{Mpc}$ keeps results independent of that choice.
+Units: Distances are in $h^{-1}\thinspace\mathrm{Mpc}$. Here $h$ is the Hubble constant in units
+of 100 $\mathrm{km\thinspace s^{-1}\thinspace Mpc^{-1}}$. Its value depends on the cosmological model you adopt,
+so writing distances in $h^{-1}\thinspace\mathrm{Mpc}$ keeps results independent of that choice.
 IllustrisTNG uses h = 0.6774, from a cosmology consistent with the Planck
 2015 results (Planck Collaboration 2016): $\Omega_m = 0.3089$, $\Omega_\Lambda = 0.6911$,
 $\Omega_b = 0.0486$, $\sigma_8 = 0.8159$, $n_s = 0.9667$. With that $h$, the TNG300 box of
-$205\,h^{-1}\,\mathrm{Mpc}$ is about 303 Mpc on a side.
+$205\thinspace h^{-1}\thinspace\mathrm{Mpc}$ is about 303 Mpc on a side.
 
 ## 2. Simulations, tracers and tracer spacing
 
@@ -316,10 +316,10 @@ today.
 DeepVoid uses IllustrisTNG (Marinacci et al. 2018; Naiman et al. 2018;
 Nelson et al. 2018; Pillepich et al. 2018; Springel et al. 2018; data
 release: Nelson et al. 2019), specifically its largest box, TNG300: a periodic box of side
-$L = 205\,h^{-1}\,\mathrm{Mpc}$.
+$L = 205\thinspace h^{-1}\thinspace\mathrm{Mpc}$.
 
 - Dark matter (DM) particles sample the matter field densely. Their mean
-  spacing is about $0.33\,h^{-1}\,\mathrm{Mpc}$.
+  spacing is about $0.33\thinspace h^{-1}\thinspace\mathrm{Mpc}$.
 - Subhalos are gravitationally bound clumps found in the simulation.
   Each one is roughly where a galaxy would be. In a real survey we only see
   galaxies, so subhalos stand in for them.
@@ -338,7 +338,7 @@ $$
 N = \left(\frac{L}{\lambda}\right)^3 .
 $$
 
-| $\lambda$ ($h^{-1}\,\mathrm{Mpc}$) | $N$ subhalos in TNG300 |
+| $\lambda$ ($h^{-1}\thinspace\mathrm{Mpc}$) | $N$ subhalos in TNG300 |
 |---|---|
 | 3 | 319,079 |
 | 5 | 68,921 |
@@ -352,7 +352,7 @@ stand-in for how a survey selects galaxies, which is by brightness. Section 16
 uses galaxies ranked by brightness.
 
 For comparison, DESI's luminous red galaxies (Zhou et al. 2023) and
-emission-line galaxies (Raichoor et al. 2023) have $\lambda \approx 11\text{–}13\,h^{-1}\,\mathrm{Mpc}$. So $\lambda = 10$ is the closest of our four to those surveys, and it's
+emission-line galaxies (Raichoor et al. 2023) have $\lambda \approx 11\text{–}13\thinspace h^{-1}\thinspace\mathrm{Mpc}$. So $\lambda = 10$ is the closest of our four to those surveys, and it's
 the hardest one.
 
 ## 3. From points to a density field
@@ -361,21 +361,21 @@ The network works on a regular 3D grid, so the points are turned into a
 density field. The grid has N_g = 512 cells per side, so the cell size is
 
 $$
-\Delta = \frac{L}{N_g} = 0.40\ h^{-1}\,\mathrm{Mpc}.
+\Delta = \frac{L}{N_g} = 0.40\ h^{-1}\thinspace\mathrm{Mpc}.
 $$
 
 Cloud-in-cell (CIC) assignment: Each point of mass m at position x
 spreads its mass over the 8 nearest grid points, with weight
 
 $$
-W(\mathbf{x} - \mathbf{x}_g) = \prod_{i=1}^{3} \max\!\left(0,\ 1 - \frac{|x_i - x_{g,i}|}{\Delta}\right),
+W(\mathbf{x} - \mathbf{x}_g) = \prod_{i=1}^{3} \max\negthinspace\left(0,\ 1 - \frac{|x_i - x_{g,i}|}{\Delta}\right),
 $$
 
 so a point sitting exactly on a grid point gives it all its mass, and
 total mass is conserved. The density at grid point g is
 
 $$
-\rho_g = \frac{1}{\Delta^3}\sum_{p} m_p\, W(\mathbf{x}_p - \mathbf{x}_g),
+\rho_g = \frac{1}{\Delta^3}\sum_{p} m_p\thinspace W(\mathbf{x}_p - \mathbf{x}_g),
 $$
 
 with periodic wrapping at the box faces.
@@ -405,7 +405,7 @@ expand with the universe), the peculiar gravitational potential $\phi$ obeys
 Poisson's equation
 
 $$
-\nabla^2 \phi = 4\pi G \bar\rho\, a^2\, \delta ,
+\nabla^2 \phi = 4\pi G \bar\rho\thinspace a^2\thinspace \delta ,
 $$
 
 where a is the cosmic scale factor. We drop the constant and use the
@@ -421,7 +421,7 @@ The grid itself acts as a smoothing of about one cell, $\sigma_G = \Delta$, so w
 the effective smoothing
 
 $$
-\sigma_\mathrm{eff}^2 = \sigma^2 + \sigma_G^2 = (1\ h^{-1}\,\mathrm{Mpc})^2 .
+\sigma_\mathrm{eff}^2 = \sigma^2 + \sigma_G^2 = (1\ h^{-1}\thinspace\mathrm{Mpc})^2 .
 $$
 
 For TNG300 at $512^3$ this gives $\sigma = 2.4$ cells.
@@ -429,7 +429,7 @@ For TNG300 at $512^3$ this gives $\sigma = 2.4$ cells.
 Tidal tensor: The tidal tensor is the Hessian of the potential:
 
 $$
-T_{ij}(\mathbf{x}) = \frac{\partial^2 \phi}{\partial x_i\, \partial x_j} .
+T_{ij}(\mathbf{x}) = \frac{\partial^2 \phi}{\partial x_i\thinspace \partial x_j} .
 $$
 
 On a periodic grid this is computed with Fourier transforms. With
@@ -437,16 +437,16 @@ $\hat\delta(\mathbf{k})$ the transform of $\delta$ and the Gaussian filter
 $\hat W(k) = e^{-k^2\sigma^2/2}$,
 
 $$
-\hat\phi(\mathbf{k}) = -\frac{\hat W(k)\,\hat\delta(\mathbf{k})}{k^2},
+\hat\phi(\mathbf{k}) = -\frac{\hat W(k)\thinspace\hat\delta(\mathbf{k})}{k^2},
 \qquad
-\hat T_{ij}(\mathbf{k}) = -k_i k_j\, \hat\phi(\mathbf{k}) = \frac{k_i k_j}{k^2}\,\hat W(k)\,\hat\delta(\mathbf{k}),
+\hat T_{ij}(\mathbf{k}) = -k_i k_j\thinspace \hat\phi(\mathbf{k}) = \frac{k_i k_j}{k^2}\thinspace\hat W(k)\thinspace\hat\delta(\mathbf{k}),
 $$
 
 and the k = 0 mode is set to zero. Because $\nabla^2\phi = \delta$, the trace
 of T is the smoothed overdensity:
 
 $$
-\mathrm{tr}\, T = \lambda_1 + \lambda_2 + \lambda_3 = \delta_\sigma .
+\mathrm{tr}\thinspace T = \lambda_1 + \lambda_2 + \lambda_3 = \delta_\sigma .
 $$
 
 ![Three panels of the same slice: matter density, gravitational potential, and the four-class labels.](figures/density_potential_labels.png)
@@ -476,7 +476,7 @@ gives the structure type:
 The threshold $\lambda_\mathrm{th} = 0.65$ is a choice. With $\lambda_\mathrm{th} = 0$ almost everything is
 wall and voids are tiny; a modest positive threshold gives a web that looks
 like the observed one. The labels use $\lambda_\mathrm{th} = 0.65$ and
-$\sigma_\mathrm{eff} = 1\,h^{-1}\,\mathrm{Mpc}$, except where Sections 17 and 19 say otherwise.
+$\sigma_\mathrm{eff} = 1\thinspace h^{-1}\thinspace\mathrm{Mpc}$, except where Sections 17 and 19 say otherwise.
 
 ![Nine panels showing the labels for eigenvalue thresholds from -0.2 to 2.6.](figures/threshold_comparison.png)
 
@@ -496,7 +496,7 @@ when the input is a sparse set of subhalos.
 ## 5. The segmentation problem
 
 Formally: given an input field $x \in \mathbb{R}^{512^3 \times C}$ (C input
-channels), predict a label $y_v \in \{0, 1, 2, 3\}$ (void, wall, filament,
+channels), predict a label $y_v \in \lbrace 0, 1, 2, 3\rbrace$ (void, wall, filament,
 halo) for every voxel v. In computer vision this is semantic
 segmentation: every pixel (here, voxel) gets a class, but separate
 objects of the same class are not told apart. Turning void voxels into
@@ -504,8 +504,8 @@ separate voids is a later step (Section 17).
 
 Why it is hard:
 
-- Sparse input: At $\lambda = 10$ a typical void voxel is $5\text{–}10\,h^{-1}\,\mathrm{Mpc}$ from the
-  nearest subhalo. Walls are thin (about $1\text{–}2\,h^{-1}\,\mathrm{Mpc}$) and often contain no
+- Sparse input: At $\lambda = 10$ a typical void voxel is $5\text{–}10\thinspace h^{-1}\thinspace\mathrm{Mpc}$ from the
+  nearest subhalo. Walls are thin (about $1\text{–}2\thinspace h^{-1}\thinspace\mathrm{Mpc}$) and often contain no
   subhalo at all. The input doesn't have enough information to
   locate every wall, so some error is unavoidable.
 - Non-local labels: $\phi$ depends on $\delta$ everywhere through Poisson's equation,
@@ -530,7 +530,7 @@ every position. One 3D convolution layer with $C_\mathrm{in}$ input and
 $C_\mathrm{out}$ output channels computes
 
 $$
-z_{c'}(\mathbf{v}) = b_{c'} + \sum_{c=1}^{C_\mathrm{in}} \sum_{\mathbf{u} \in \{-1,0,1\}^3} w_{c',c}(\mathbf{u})\; x_c(\mathbf{v} + \mathbf{u}),
+z_{c'}(\mathbf{v}) = b_{c'} + \sum_{c=1}^{C_\mathrm{in}} \sum_{\mathbf{u} \in \lbrace-1,0,1\rbrace^3} w_{c',c}(\mathbf{u})\thickspace x_c(\mathbf{v} + \mathbf{u}),
 $$
 
 for a 3 × 3 × 3 filter. The weights w and biases b are learned. Because the
@@ -579,7 +579,7 @@ some distance, its receptive field. Each $3^3$ convolution adds one cell on each
 side, and each pooling doubles the size of everything after it. Each extra
 level of depth therefore roughly doubles how far the network can see. In
 practice the network relies mostly on a smaller region, the *effective*
-receptive field; we measured about $12\text{–}15\,h^{-1}\,\mathrm{Mpc}$. That is comparable to
+receptive field; we measured about $12\text{–}15\thinspace h^{-1}\thinspace\mathrm{Mpc}$. That is comparable to
 void sizes, which is why more depth helped.
 
 ## 7. Data splits
@@ -592,12 +592,12 @@ The box is cut along x into three slabs, before anything else happens:
 
 | Part | x cells | Thickness | Used for |
 |---|---|---|---|
-| Training | [0, 324) | $129.7\,h^{-1}\,\mathrm{Mpc}$ | fitting the weights; normalization; class weights |
-| Buffer | [324, 340) | $6.4\,h^{-1}\,\mathrm{Mpc}$ | nothing |
-| Validation | [340, 410) | $28.0\,h^{-1}\,\mathrm{Mpc}$ | choosing the best epoch; early stopping |
-| Buffer | [410, 426) | $6.4\,h^{-1}\,\mathrm{Mpc}$ | nothing |
-| Test | [426, 496) | $28.0\,h^{-1}\,\mathrm{Mpc}$ | final scores only |
-| Buffer | [496, 512) | $6.4\,h^{-1}\,\mathrm{Mpc}$ | nothing (it borders the training slab through the periodic wrap) |
+| Training | [0, 324) | $129.7\thinspace h^{-1}\thinspace\mathrm{Mpc}$ | fitting the weights; normalization; class weights |
+| Buffer | [324, 340) | $6.4\thinspace h^{-1}\thinspace\mathrm{Mpc}$ | nothing |
+| Validation | [340, 410) | $28.0\thinspace h^{-1}\thinspace\mathrm{Mpc}$ | choosing the best epoch; early stopping |
+| Buffer | [410, 426) | $6.4\thinspace h^{-1}\thinspace\mathrm{Mpc}$ | nothing |
+| Test | [426, 496) | $28.0\thinspace h^{-1}\thinspace\mathrm{Mpc}$ | final scores only |
+| Buffer | [496, 512) | $6.4\thinspace h^{-1}\thinspace\mathrm{Mpc}$ | nothing (it borders the training slab through the periodic wrap) |
 
 Training crops are drawn only from inside the training slab, and
 validation crops only from inside the validation slab. No test voxel is ever
@@ -616,7 +616,7 @@ convolutional network is not rotation-invariant, and reported its scores on
 that validation set, saying so.
 
 We tested whether the rotated copies in training help the model on the
-validation regions. We trained a model on subhalos at $\lambda = 10\,h^{-1}\,\mathrm{Mpc}$ with
+validation regions. We trained a model on subhalos at $\lambda = 10\thinspace h^{-1}\thinspace\mathrm{Mpc}$ with
 the paper's split (64 non-overlapping subcubes, four rotations each, 80/20
 over copies), after first setting aside 16 subcubes that the model never
 saw in any orientation. Every validation subcube had a rotated copy of its
@@ -672,7 +672,7 @@ almost never sees a tracer. We add a second channel: the same tracer field
 smoothed with a Gaussian of width proportional to the spacing,
 
 $$
-\rho_s(\mathbf{x}) = \int \rho(\mathbf{x}')\, \frac{e^{-|\mathbf{x}-\mathbf{x}'|^2/2\sigma^2}}{(2\pi\sigma^2)^{3/2}}\, d^3x', \qquad \sigma = \lambda/2 ,
+\rho_s(\mathbf{x}) = \int \rho(\mathbf{x}')\thinspace \frac{e^{-|\mathbf{x}-\mathbf{x}'|^2/2\sigma^2}}{(2\pi\sigma^2)^{3/2}}\thinspace d^3x', \qquad \sigma = \lambda/2 ,
 $$
 
 computed on the grid with periodic boundaries. It is normalized the same way
@@ -684,7 +684,7 @@ improvement at $\lambda = 10$.
 ## 9. Training
 
 Crops and batches: Each step draws $B = 8$ crops of $96^3$ cells
-($38\,h^{-1}\,\mathrm{Mpc}$) at random positions in the training slab. For each crop, the
+($38\thinspace h^{-1}\thinspace\mathrm{Mpc}$) at random positions in the training slab. For each crop, the
 tracer spacing is drawn at random from {3, 5, 7, 10}, so one model learns
 all spacings. Mixing spacings within a batch matters: batch normalization
 statistics computed on a batch of a single spacing would not match the
@@ -701,7 +701,7 @@ $-\log s_y$: zero for a perfect, confident prediction, large for a confident
 wrong one. Because the classes are imbalanced, each class gets a weight
 
 $$
-w_c \propto f_c^{-1/2}, \qquad \sum_c f_c\, w_c = 1,
+w_c \propto f_c^{-1/2}, \qquad \sum_c f_c\thinspace w_c = 1,
 $$
 
 where $f_c$ is the fraction of training voxels in class $c$. Rare classes count
@@ -715,7 +715,7 @@ $$
 Two optional terms (Sections 16 and 19 have others):
 
 - Void-vs-rest term: Adds $w_v$ times the binary cross-entropy of the
-  void score: $-[\,\mathbb{1}(y = \mathrm{void}) \log s_\mathrm{void} + (1 - \mathbb{1}(y = \mathrm{void})) \log(1 - s_\mathrm{void})\,]$.
+  void score: $-[\thinspace\mathbb{1}(y = \mathrm{void}) \log s_\mathrm{void} + (1 - \mathbb{1}(y = \mathrm{void})) \log(1 - s_\mathrm{void})\thinspace]$.
   In practice it moved the void boundary without making it more accurate.
 - Deep supervision: Extra outputs at 1/2, 1/4, … resolution, trained
   against the labels averaged over $2^\ell \times 2^\ell \times 2^\ell$ blocks (so a block that
@@ -731,7 +731,7 @@ m_t &= \beta_1 m_{t-1} + (1-\beta_1) g_t, &
 v_t &= \beta_2 v_{t-1} + (1-\beta_2) g_t^2, \\
 \hat m_t &= \frac{m_t}{1-\beta_1^t}, &
 \hat v_t &= \frac{v_t}{1-\beta_2^t}, \\
-\theta_t &= \theta_{t-1} - \eta_t \left( \frac{\hat m_t}{\sqrt{\hat v_t} + \epsilon} + w_d\, \theta_{t-1} \right), & &
+\theta_t &= \theta_{t-1} - \eta_t \left( \frac{\hat m_t}{\sqrt{\hat v_t} + \epsilon} + w_d\thinspace \theta_{t-1} \right), & &
 \end{aligned}
 $$
 
@@ -740,14 +740,14 @@ norm at most 1. The learning rate $\eta_t$ rises linearly for 3 epochs, then
 follows a cosine decay to 1% of its peak ($10^{-3}$):
 
 $$
-\eta(t) = \eta_\mathrm{min} + \tfrac12 (\eta_\mathrm{max} - \eta_\mathrm{min}) \left[ 1 + \cos\left( \pi\, \frac{t - t_w}{T - t_w} \right) \right] .
+\eta(t) = \eta_\mathrm{min} + \tfrac12 (\eta_\mathrm{max} - \eta_\mathrm{min}) \left[ 1 + \cos\left( \pi\thinspace \frac{t - t_w}{T - t_w} \right) \right] .
 $$
 
 Weight averaging (EMA): Alongside the trained weights we keep an
 exponential moving average,
 
 $$
-\bar\theta \leftarrow \beta\, \bar\theta + (1 - \beta)\, \theta, \qquad \beta = \min\!\left(0.999,\ \frac{1 + k}{10 + k}\right) \text{ at step } k ,
+\bar\theta \leftarrow \beta\thinspace \bar\theta + (1 - \beta)\thinspace \theta, \qquad \beta = \min\negthinspace\left(0.999,\ \frac{1 + k}{10 + k}\right) \text{ at step } k ,
 $$
 
 which smooths out step-to-step noise. The averaged weights are the ones
@@ -769,7 +769,7 @@ those predictions are worse. To predict the whole $512^3$ box we:
 2. keep only the central $64^3$ of each crop, discarding a 32-cell margin;
 3. assemble the kept pieces, which tile the box exactly once.
 
-The 32-cell margin ($12.8\,h^{-1}\,\mathrm{Mpc}$) matches the effective receptive field;
+The 32-cell margin ($12.8\thinspace h^{-1}\thinspace\mathrm{Mpc}$) matches the effective receptive field;
 with 16 cells, seams between tiles were visible.
 
 ## 11. Evaluation
@@ -788,7 +788,7 @@ positives TP, false positives FP, false negatives FN and true negatives TN:
 $$
 \mathrm{precision} = \frac{TP}{TP + FP}, \qquad
 \mathrm{recall} = \frac{TP}{TP + FN}, \qquad
-F_1 = \frac{2\,TP}{2\,TP + FP + FN}, \qquad
+F_1 = \frac{2\thinspace TP}{2\thinspace TP + FP + FN}, \qquad
 \mathrm{IoU} = \frac{TP}{TP + FP + FN} .
 $$
 
@@ -812,7 +812,7 @@ everything else and is our headline score.
 For K classes we use Gorodkin's (2004) generalization:
 
 $$
-\mathrm{MCC} = \frac{c\, s - \sum_k p_k t_k}{\sqrt{\left(s^2 - \sum_k p_k^2\right)\left(s^2 - \sum_k t_k^2\right)}},
+\mathrm{MCC} = \frac{c\thinspace s - \sum_k p_k t_k}{\sqrt{\left(s^2 - \sum_k p_k^2\right)\left(s^2 - \sum_k t_k^2\right)}},
 $$
 
 with $c = \sum_k C_{kk}$ (correct), $s = \sum_{kl} C_{kl}$ (total),
@@ -828,7 +828,7 @@ $s_\mathrm{void} \ge t$, and sweep t from 0 to 1. Each t gives a (recall,
 precision) pair. The average precision summarizes the curve:
 
 $$
-\mathrm{AP} = \sum_k (R_k - R_{k+1})\, P_k .
+\mathrm{AP} = \sum_k (R_k - R_{k+1})\thinspace P_k .
 $$
 
 A threshold can be tuned on the validation slab and reported alongside the
@@ -840,7 +840,7 @@ compare the mean void score $\bar s_b$ with the fraction of voxels that
 really are void, $\bar f_b$. The expected calibration error is
 
 $$
-\mathrm{ECE} = \sum_b \frac{n_b}{N}\, \left| \bar f_b - \bar s_b \right| ,
+\mathrm{ECE} = \sum_b \frac{n_b}{N}\thinspace \left| \bar f_b - \bar s_b \right| ,
 $$
 
 where $n_b$ is the number of voxels in bin $b$. Small ECE means the void score
@@ -851,7 +851,7 @@ can be read as a void frequency, for this data.
 Test slab, argmax predictions, one model for all four spacings (depth 5,
 smoothed channel):
 
-| $\lambda$ ($h^{-1}\,\mathrm{Mpc}$) | Void MCC | Four-class MCC |
+| $\lambda$ ($h^{-1}\thinspace\mathrm{Mpc}$) | Void MCC | Four-class MCC |
 |---|---|---|
 | 3 | 0.918 | 0.885 |
 | 5 | 0.880 | 0.842 |
@@ -860,7 +860,7 @@ smoothed channel):
 
 ![Five panels for tracer spacing 10: the smoothed input, the true classes, the predicted classes, the void score, and the misclassified voxels.](figures/prediction_L10.png)
 
-*The hardest case, tracer spacing $10\,h^{-1}\,\mathrm{Mpc}$, on one slice of the test slab
+*The hardest case, tracer spacing $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$, on one slice of the test slab
 (depth 5 with deep supervision). From left: the smoothed tracer field the
 network is given, the true classes, the predicted classes, the void score,
 and the voxels the model got wrong, colored by their true class. Most errors
@@ -877,11 +877,11 @@ with no tracer nearby barely show up in the input. Retraining with
 different random seeds changes the scores by at most 0.002.
 
 How much is lost to distance: At $\lambda = 10$, 32% of test voxels are more than
-$8\,h^{-1}\,\mathrm{Mpc}$ from any tracer, but those aren't the main problem,
+$8\thinspace h^{-1}\thinspace\mathrm{Mpc}$ from any tracer, but those aren't the main problem,
 because most of them are void and the model calls them void. If every voxel
-beyond $8\,h^{-1}\,\mathrm{Mpc}$ were right, the four-class MCC would only go from 0.683 to
+beyond $8\thinspace h^{-1}\thinspace\mathrm{Mpc}$ were right, the four-class MCC would only go from 0.683 to
 0.720. If every voxel beyond 4 were right, it would be 0.902. Most of the
-loss is 4 to $8\,h^{-1}\,\mathrm{Mpc}$ from a tracer, at the walls between
+loss is 4 to $8\thinspace h^{-1}\thinspace\mathrm{Mpc}$ from a tracer, at the walls between
 voids (notebook 14).
 
 On other simulations: The same model, without retraining, scores 0.881, 0.834,
@@ -896,10 +896,10 @@ finders and cosmologies (notebooks 12 and 16).
 
 A survey measures redshifts, so each galaxy appears shifted along the line of
 sight by its own velocity. At $z = 0$, with distances in
-$h^{-1}\,\mathrm{Mpc}$ and velocities in $\mathrm{km\,s^{-1}}$,
+$h^{-1}\thinspace\mathrm{Mpc}$ and velocities in $\mathrm{km\thinspace s^{-1}}$,
 
 $$
-\mathbf{s} = \mathbf{x} + \frac{\mathbf{v}\cdot\hat{\mathbf{r}}}{100}\,\hat{\mathbf{r}},
+\mathbf{s} = \mathbf{x} + \frac{\mathbf{v}\cdot\hat{\mathbf{r}}}{100}\thinspace\hat{\mathbf{r}},
 $$
 
 where $\hat{\mathbf{r}}$ points from the observer to the galaxy. We move the
@@ -932,7 +932,7 @@ features inside every block of the U-Net (`model.los_conditioning`), an
 extension of FiLM (feature-wise linear modulation; Perez et al. 2018) with a
 different value at each voxel. On the test wedge (four-class MCC):
 
-| $\lambda$ ($h^{-1}\,\mathrm{Mpc}$) | 3 | 5 | 7 | 10 |
+| $\lambda$ ($h^{-1}\thinspace\mathrm{Mpc}$) | 3 | 5 | 7 | 10 |
 |---|---|---|---|---|
 | Not told the direction | 0.645 | 0.629 | 0.606 | 0.557 |
 | Told the direction | 0.686 | 0.668 | 0.640 | 0.582 |
@@ -940,17 +940,17 @@ different value at each voxel. On the test wedge (four-class MCC):
 Feeding this model a wrong direction lowers its scores a lot (notebook 26), so it
 does use it. The corner is the easiest place to put an
 observer, and it's very close to everything in a box this small. Scoring the
-same model with the observer moved 150 and $450\,h^{-1}\,\mathrm{Mpc}$ outside
+same model with the observer moved 150 and $450\thinspace h^{-1}\thinspace\mathrm{Mpc}$ outside
 the box costs roughly 0.01 and 0.02.
 
 ## 14. A mock survey
 
 A survey also has an edge. To see what that does, we made a mock from SMDPL,
-a different simulation with a larger box ($400\,h^{-1}\,\mathrm{Mpc}$). An observer at one corner
-sees one octant out to $333\,h^{-1}\,\mathrm{Mpc}$ ($z = 0.114$). The
+a different simulation with a larger box ($400\thinspace h^{-1}\thinspace\mathrm{Mpc}$). An observer at one corner
+sees one octant out to $333\thinspace h^{-1}\thinspace\mathrm{Mpc}$ ($z = 0.114$). The
 tracers are the most massive halos and subhalos, as many per unit volume as SDSS has
 galaxies brighter than $M_r = -20$, which gives
-$\lambda \approx 5.5\,h^{-1}\,\mathrm{Mpc}$.
+$\lambda \approx 5.5\thinspace h^{-1}\thinspace\mathrm{Mpc}$.
 
 It only imitates a volume-limited sample. The halos have no luminosities, so
 halo mass stands in for them, and there's no SDSS footprint, no holes and no
@@ -976,7 +976,7 @@ Value-Added Galaxy Catalog (NYU-VAGC; Blanton et al. 2005):
 Each training crop is made from the tracer catalog on the fly:
 
 1. Turn the footprint to a random orientation around the corner observer and
-   draw a survey depth between 100 and $355\,h^{-1}\,\mathrm{Mpc}$.
+   draw a survey depth between 100 and $355\thinspace h^{-1}\thinspace\mathrm{Mpc}$.
 2. Keep each tracer with a probability equal to the completeness in its
    direction, and drop those behind a bright star.
 3. Weight the tracers that are left by one over the completeness.
@@ -992,11 +992,11 @@ without the mask. The masked one is scored through four orientations of the
 footprint, on observed voxels only (four-class MCC, validation wedge, corner
 view):
 
-| $\lambda$ ($h^{-1}\,\mathrm{Mpc}$) | 3 | 5 | 7 | 10 |
+| $\lambda$ ($h^{-1}\thinspace\mathrm{Mpc}$) | 3 | 5 | 7 | 10 |
 |---|---|---|---|---|
 | Whole wedge, no mask | 0.645 | 0.623 | 0.585 | 0.538 |
 | Through the DR7 mask | 0.619 | 0.597 | 0.564 | 0.513 |
-| Through the mask, within $10\,h^{-1}\,\mathrm{Mpc}$ of the edge | 0.573 | 0.541 | 0.510 | 0.456 |
+| Through the mask, within $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$ of the edge | 0.573 | 0.541 | 0.510 | 0.456 |
 | Through the mask, with the wider smoothing and thin-wall loss | 0.625 | 0.603 | 0.569 | 0.516 |
 
 The mask costs the luminosity-only model 0.02 to 0.03. The edge here is the
@@ -1033,9 +1033,9 @@ with subhalos. Three additions win some of that back:
 
 - the galaxies' $g - r$ color, as another channel;
 - the luminosity density smoothed more widely, at $\sigma = \lambda$;
-- a loss in which voxels in thin walls (up to $2.4\,h^{-1}\,\mathrm{Mpc}$ thick) count three times as much.
+- a loss in which voxels in thin walls (up to $2.4\thinspace h^{-1}\thinspace\mathrm{Mpc}$ thick) count three times as much.
 
-| $\lambda$ ($h^{-1}\,\mathrm{Mpc}$), validation wedge | 3 | 5 | 7 | 10 |
+| $\lambda$ ($h^{-1}\thinspace\mathrm{Mpc}$), validation wedge | 3 | 5 | 7 | 10 |
 |---|---|---|---|---|
 | Subhalos, weighted by mass | 0.682 | 0.666 | 0.638 | 0.585 |
 | Galaxies, luminosity only | 0.645 | 0.623 | 0.585 | 0.538 |
@@ -1074,9 +1074,9 @@ merger tree and you can cut it at whatever $\Delta$ you like.
 
 This is one way to split the void voxels, and we use it to show what a catalog
 can look like. The void counts and sizes in the rest of this document depend on
-it, with $\Delta = 1\,h^{-1}\,\mathrm{Mpc}$ unless stated otherwise. The voxel
+it, with $\Delta = 1\thinspace h^{-1}\thinspace\mathrm{Mpc}$ unless stated otherwise. The voxel
 classes don't. In TNG300, the same true void voxels split into 1124, 585 or 238
-voids at $\Delta = 0.5$, 1 or $2\,h^{-1}\,\mathrm{Mpc}$ (notebook 17). If your
+voids at $\Delta = 0.5$, 1 or $2\thinspace h^{-1}\thinspace\mathrm{Mpc}$ (notebook 17). If your
 question needs another definition of a void, start from the classes or the class
 scores and split them your own way.
 
@@ -1129,7 +1129,7 @@ keep their default settings at every $\lambda$. This is the share of each
 catalog's void volume that the T-web calls void. The T-web's voids fill 65%
 of the box, so a random volume would give 0.65:
 
-| $\lambda$ ($h^{-1}\,\mathrm{Mpc}$) | 3 | 5 | 10 |
+| $\lambda$ ($h^{-1}\thinspace\mathrm{Mpc}$) | 3 | 5 | 10 |
 |---|---|---|---|
 | DeepVoid | 0.97 | 0.96 | 0.90 |
 | VoidFinder | 0.95 | 0.84 | 0.68 |
@@ -1152,7 +1152,7 @@ VoidFinder with VAST's default settings.
 *Voids in one slice of the SMDPL mock, one color per void. The true voids are
 in real space. The others are found from redshift-space tracers.*
 
-For true voids with $R_\mathrm{eff} > 10\,h^{-1}\,\mathrm{Mpc}$, DeepVoid matches 33% one to one with tracers from the
+For true voids with $R_\mathrm{eff} > 10\thinspace h^{-1}\thinspace\mathrm{Mpc}$, DeepVoid matches 33% one to one with tracers from the
 whole box, and 30% with only those inside the survey. Counting a DeepVoid
 void that covers several true ones as a match for each, those become 80% and
 76%. Most of the difference from the truth is merging, with or without the
@@ -1162,8 +1162,8 @@ survey's edge (notebook 34).
 
 At a T-web threshold of zero, a void is where all three eigenvalues are
 negative. Those voids are separate on their own, so there's no $\Delta$ to
-choose. With labels smoothed at $2\,h^{-1}\,\mathrm{Mpc}$ there are about 340 of
-them on the $256^3$ grid with $R_\mathrm{eff} \ge 3\,h^{-1}\,\mathrm{Mpc}$ in TNG300, and they fill 14% of the box.
+choose. With labels smoothed at $2\thinspace h^{-1}\thinspace\mathrm{Mpc}$ there are about 340 of
+them on the $256^3$ grid with $R_\mathrm{eff} \ge 3\thinspace h^{-1}\thinspace\mathrm{Mpc}$ in TNG300, and they fill 14% of the box.
 
 The V-web (Hoffman et al. 2012) uses the velocity shear instead of the tidal
 tensor. In linear theory the two agree. In TNG300 most V-web voids sit inside
@@ -1184,7 +1184,7 @@ matter.
 They come from the same catalog as the mask, NYU-VAGC: galaxies brighter than
 $M_r = -20$ with $0.02 < z < 0.106$ in the northern part of the survey. That's
 113,495 galaxies over 7,069 deg², in a volume of 21 million
-$(h^{-1}\,\mathrm{Mpc})^3$, with $\lambda = 5.5\,h^{-1}\,\mathrm{Mpc}$. The brightness and
+$(h^{-1}\thinspace\mathrm{Mpc})^3$, with $\lambda = 5.5\thinspace h^{-1}\thinspace\mathrm{Mpc}$. The brightness and
 redshift limits go together, so that a galaxy at the brightness limit can be
 seen all the way to the far edge.
 
@@ -1211,11 +1211,11 @@ both cover.
 *Voids in two slices of SDSS DR7, one color per void, with the observer at the
 bottom center. Left: DeepVoid, which predicts the real-space classes. Right:
 VoidFinder, from redshift-space galaxies. Black dots are the galaxies near each
-slice, in redshift space. The dashed line is $10\,h^{-1}\,\mathrm{Mpc}$ inside
+slice, in redshift space. The dashed line is $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$ inside
 the survey's edge, measured in three dimensions, so it also reacts to an edge
 just below the slice.*
 
-| Voids with $R_\mathrm{eff} > 10\,h^{-1}\,\mathrm{Mpc}$ | Number | Median $R_\mathrm{eff}$ ($h^{-1}\,\mathrm{Mpc}$) | Largest $R_\mathrm{eff}$ ($h^{-1}\,\mathrm{Mpc}$) |
+| Voids with $R_\mathrm{eff} > 10\thinspace h^{-1}\thinspace\mathrm{Mpc}$ | Number | Median $R_\mathrm{eff}$ ($h^{-1}\thinspace\mathrm{Mpc}$) | Largest $R_\mathrm{eff}$ ($h^{-1}\thinspace\mathrm{Mpc}$) |
 |---|---|---|---|
 | DeepVoid | 875 | 13.9 | 29.1 |
 | VoidFinder | 935 | 15.6 | 30.6 |
@@ -1233,7 +1233,7 @@ catalog rarely has an exact partner in the other.
 Jasche, Leclercq & Wandelt (2015) worked out which dark matter density could
 have produced the SDSS galaxies. They start from the early universe, let
 gravity act, and keep the versions that match what SDSS saw. Their public map
-is the average of many such versions, on voxels of $2.93\,h^{-1}\,\mathrm{Mpc}$.
+is the average of many such versions, on voxels of $2.93\thinspace h^{-1}\thinspace\mathrm{Mpc}$.
 
 ![Mean dark matter density around void centers for the four void catalogs, in three versions that treat voids at the survey's edge differently.](figures/dr7_void_matter_profiles.png)
 
@@ -1275,9 +1275,9 @@ voxels, 0.006% of the volume, so that column is rough.
   is drawn. In TNG300, 9.7% of galaxies are inside true voids in redshift
   space, and 2.5% are inside predicted ones. The true-void galaxies that the
   model leaves out are mostly right at the edge: 72% are within
-  $1\,h^{-1}\,\mathrm{Mpc}$ of it and 92% are within
-  $2\,h^{-1}\,\mathrm{Mpc}$.
-- Narrow gaps in the mask, up to $4\,h^{-1}\,\mathrm{Mpc}$ wide, are filled
+  $1\thinspace h^{-1}\thinspace\mathrm{Mpc}$ of it and 92% are within
+  $2\thinspace h^{-1}\thinspace\mathrm{Mpc}$.
+- Narrow gaps in the mask, up to $4\thinspace h^{-1}\thinspace\mathrm{Mpc}$ wide, are filled
   with the class of the nearest observed voxel. Without that, nearly every
   large void touches a gap.
 - This is one model and one galaxy sample.
@@ -1301,7 +1301,7 @@ MCC. The $256^3$ runs are quick tests on a coarser grid, three seeds each.
 | Four views of the box (the corner view and three shifted ones) instead of two | 0.006 to 0.010 lower |
 | A second output: the distance to the void boundary ($256^3$) | No gain in the classes or the void catalogs |
 | A loss term that rewards unbroken walls (clDice, $256^3$) | No gain. At a high weight the model misses fewer walls but loses 0.04 to 0.06 |
-| Labels smoothed at $2\,h^{-1}\,\mathrm{Mpc}$ ($256^3$) | The model still calls 29% of the smoother walls void at $\lambda = 10$, the same as a model trained on the usual labels |
+| Labels smoothed at $2\thinspace h^{-1}\thinspace\mathrm{Mpc}$ ($256^3$) | The model still calls 29% of the smoother walls void at $\lambda = 10$, the same as a model trained on the usual labels |
 | Outputs that say which void a voxel belongs to ($256^3$) | Works on the true voids, but adds almost nothing on top of the predicted void regions |
 
 There are also options with their own sections in [training.md](training.md):
@@ -1342,8 +1342,8 @@ describe the published files.
 
 | Term | Meaning |
 |---|---|
-| $h$ | the Hubble constant divided by 100 $\mathrm{km\,s^{-1}\,Mpc^{-1}}$; its value depends on the assumed cosmology (0.6774 in IllustrisTNG) |
-| $h^{-1}\,\mathrm{Mpc}$ | distance unit that leaves $h$ unspecified; 1 Mpc ≈ 3.26 million light years, so $1\,h^{-1}\,\mathrm{Mpc} \approx 1.48\,\mathrm{Mpc}$ for $h = 0.6774$ |
+| $h$ | the Hubble constant divided by 100 $\mathrm{km\thinspace s^{-1}\thinspace Mpc^{-1}}$; its value depends on the assumed cosmology (0.6774 in IllustrisTNG) |
+| $h^{-1}\thinspace\mathrm{Mpc}$ | distance unit that leaves $h$ unspecified; 1 Mpc ≈ 3.26 million light years, so $1\thinspace h^{-1}\thinspace\mathrm{Mpc} \approx 1.48\thinspace\mathrm{Mpc}$ for $h = 0.6774$ |
 | TNG300 cosmology | Planck 2015: $\Omega_m = 0.3089$, $\Omega_\Lambda = 0.6911$, $\Omega_b = 0.0486$, $\sigma_8 = 0.8159$, $n_s = 0.9667$, $h = 0.6774$ |
 | Comoving coordinates | coordinates that expand with the universe |
 | N-body simulation | a simulation following many particles under gravity |
@@ -1355,7 +1355,7 @@ describe the published files.
 | CIC | cloud-in-cell, a way of spreading points onto a grid |
 | Tidal tensor | Hessian of the gravitational potential; its eigenvalues give the T-web class |
 | $\lambda_\mathrm{th}$ | eigenvalue threshold for the T-web (0.65) |
-| $\sigma_\mathrm{eff}$ | effective smoothing scale of the labels ($1\,h^{-1}\,\mathrm{Mpc}$) |
+| $\sigma_\mathrm{eff}$ | effective smoothing scale of the labels ($1\thinspace h^{-1}\thinspace\mathrm{Mpc}$) |
 | Voxel | a 3D grid cell |
 | Semantic segmentation | assigning a class to every voxel |
 | Class score | the softmax output for a class; not a probability unless shown calibrated |

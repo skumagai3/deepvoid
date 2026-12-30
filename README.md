@@ -15,7 +15,7 @@ not available.
 
 ***Figure 1:** One slice through TNG300-3, from the held-out part of the box. Top:
 the dark matter and the T-web classes computed from it. Bottom: the subhalos
-DeepVoid gets, $10\,h^{-1}\,\mathrm{Mpc}$ apart on average, and the classes it
+DeepVoid gets, $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$ apart on average, and the classes it
 predicts from them.*
 
 This repository is a rewrite of the research code behind the DeepVoid paper
@@ -35,12 +35,12 @@ methods and results in detail, read [How DeepVoid works](docs/overview.md).
   (Small MultiDark Planck) simulations without retraining.
 - Experimental: redshift space, survey masks (Sloan Digital Sky Survey, SDSS,
   data release 7), galaxies picked by luminosity, tracers up to
-  $15\,h^{-1}\,\mathrm{Mpc}$ apart on average, a first run on the real SDSS
+  $15\thinspace h^{-1}\thinspace\mathrm{Mpc}$ apart on average, a first run on the real SDSS
   galaxies, velocity-shear (V-web) labels, and void catalogs. The code and
   configs are here (`configs/research/`, `notebooks/research/`), but there are
   no trained weights for these yet.
 - Limits of the published model: it was trained in real space, on tracers 3 to
-  $10\,h^{-1}\,\mathrm{Mpc}$ apart, and we haven't tested it on sparser ones. It
+  $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$ apart, and we haven't tested it on sparser ones. It
   does much worse on redshift-space positions, so it isn't the one to use on a
   real survey. Check it on your own data before you trust it.
 
@@ -52,14 +52,14 @@ One model, trained on TNG300-3 subhalos at four mean separations at once, on
 a $512^3$ grid. The scores are from a slab of the box that was never used for
 training, choosing the model or tuning anything.
 
-| Mean tracer separation ($h^{-1}\,\mathrm{Mpc}$) | 3 | 5 | 7 | 10 |
+| Mean tracer separation ($h^{-1}\thinspace\mathrm{Mpc}$) | 3 | 5 | 7 | 10 |
 |---|---|---|---|---|
 | Void against everything else, MCC | 0.918 | 0.880 | 0.825 | 0.736 |
 | All four classes, MCC | 0.885 | 0.842 | 0.781 | 0.683 |
 
 MCC is the Matthews correlation coefficient: 1 is perfect and 0 is no better
 than chance. The main mistake left is missing thin walls when tracers are
-sparse. At a separation of $10\,h^{-1}\,\mathrm{Mpc}$, about 27% of wall cells
+sparse. At a separation of $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$, about 27% of wall cells
 are labeled void.
 
 ### On a simulation it never trained on
@@ -69,7 +69,7 @@ cosmology, box size, resolution and halo finder. With no retraining, we gave it
 Bolshoi's halos and scored the whole box against labels made from Bolshoi's own
 dark matter. The scores are within 0.012 of the ones above.
 
-| Mean tracer separation ($h^{-1}\,\mathrm{Mpc}$) | 3 | 5 | 7 | 10 |
+| Mean tracer separation ($h^{-1}\thinspace\mathrm{Mpc}$) | 3 | 5 | 7 | 10 |
 |---|---|---|---|---|
 | Void against everything else, MCC | 0.914 | 0.871 | 0.813 | 0.728 |
 | All four classes, MCC | 0.881 | 0.834 | 0.769 | 0.678 |
@@ -80,7 +80,7 @@ dark matter. The scores are within 0.012 of the ones above.
 </p>
 
 ***Figure 2:** A slice through Bolshoi in real space, with halos
-$3\,h^{-1}\,\mathrm{Mpc}$ apart on average (top) and $10\,h^{-1}\,\mathrm{Mpc}$
+$3\thinspace h^{-1}\thinspace\mathrm{Mpc}$ apart on average (top) and $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$
 apart (bottom). The model gets the halos and a smoothed copy of them.*
 
 ### Making a void catalog
@@ -108,7 +108,7 @@ voids = void_catalog(labels, cell=cell)   # centers, volumes, effective radii
 
 It puts void centers at the points farthest from any wall, filament or halo, and
 joins two voids when the opening between them is nearly as wide as the smaller
-one. A larger `persistence` joins more of them. We picked $1\,h^{-1}\,\mathrm{Mpc}$;
+one. A larger `persistence` joins more of them. We picked $1\thinspace h^{-1}\thinspace\mathrm{Mpc}$;
 nothing in the data singles out a value. The figures show what a catalog can look
 like once you've made those choices. Other choices give different numbers and
 sizes of voids from the same prediction.
@@ -117,7 +117,7 @@ sizes of voids from the same prediction.
 
 We split the void cells this way on a mock survey, which has an edge and has its
 galaxies in redshift space, like a real one. We made it from the SMDPL simulation, with an observer in one corner and
-tracers $5.5\,h^{-1}\,\mathrm{Mpc}$ apart on average, about as sparse as SDSS
+tracers $5.5\thinspace h^{-1}\thinspace\mathrm{Mpc}$ apart on average, about as sparse as SDSS
 galaxies brighter than $M_r = -20$. The DeepVoid model here is an experimental one,
 trained in redshift space.
 
@@ -136,7 +136,7 @@ DeepVoid is trained to find the regions the T-web calls void. VoidFinder builds
 voids out of large, nearly empty spheres. V² (Voronoi Voids) joins cells around
 each low-density spot, so its voids reach up to the ridges between them. DeepVoid
 misses almost none of the larger true voids (effective radius above
-$10\,h^{-1}\,\mathrm{Mpc}$), but it joins more than half of them to a neighbor.
+$10\thinspace h^{-1}\thinspace\mathrm{Mpc}$), but it joins more than half of them to a neighbor.
 
 ### Voids in the real SDSS galaxies
 
@@ -153,10 +153,10 @@ published by Douglass, Veyrat & BenZvi (2023).
 ***Figure 4:** Voids in one slice of the real SDSS galaxies, one color per void:
 DeepVoid's (left) and VoidFinder's (right). Black dots are galaxies near the
 slice, in redshift space. We're at the bottom center, and the dense band of
-galaxies about $230\,h^{-1}\,\mathrm{Mpc}$ away is the Sloan Great Wall.*
+galaxies about $230\thinspace h^{-1}\thinspace\mathrm{Mpc}$ away is the Sloan Great Wall.*
 
 Split this way, DeepVoid's void cells give 875 voids with an effective radius
-above $10\,h^{-1}\,\mathrm{Mpc}$. It calls 82% of the volume inside VoidFinder's
+above $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$. It calls 82% of the volume inside VoidFinder's
 voids void, and 43% of the volume outside them.
 Its voids are also empty in a map of the dark matter that Jasche, Leclercq &
 Wandelt (2015) reconstructed from SDSS.
@@ -215,13 +215,13 @@ Two notebooks walk through this on Google Colab:
   is a template for your own data.
 
 Grids are arrays of shape (n, n, n) with axis order (x, y, z), covering a
-periodic box, with lengths in $h^{-1}\,\mathrm{Mpc}$. The default labels need cells smaller
-than $1\,h^{-1}\,\mathrm{Mpc}$.
+periodic box, with lengths in $h^{-1}\thinspace\mathrm{Mpc}$. The default labels need cells smaller
+than $1\thinspace h^{-1}\thinspace\mathrm{Mpc}$.
 
 ## The data behind the results
 
 The TNG300-3-Dark and Bolshoi grids used here (dark matter, T-web labels,
-and subhalos or halos at mean separations of 3, 5, 7 and $10\,h^{-1}\,\mathrm{Mpc}$) are on
+and subhalos or halos at mean separations of 3, 5, 7 and $10\thinspace h^{-1}\thinspace\mathrm{Mpc}$) are on
 Zenodo: [doi:10.5281/zenodo.24233069](https://doi.org/10.5281/zenodo.24233069).
 They are derived from IllustrisTNG and Bolshoi data, so please credit those
 simulations as the record describes.

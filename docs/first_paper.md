@@ -3,7 +3,7 @@
 The code released with the first paper is in
 [deepvoid_misc](https://github.com/skumagai3/deepvoid_misc). This package is
 a rewrite with the same scientific target (T-web classes, eigenvalue
-threshold 0.65, effective smoothing $1\,h^{-1}\,\mathrm{Mpc}$) but a different data
+threshold 0.65, effective smoothing $1\thinspace h^{-1}\thinspace\mathrm{Mpc}$) but a different data
 pipeline and evaluation, so scores from the two are not directly
 comparable.
 
