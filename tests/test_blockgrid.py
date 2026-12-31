@@ -62,3 +62,19 @@ def test_tile_covering_the_box_matches_the_full_fft():
     np.testing.assert_allclose(got, periodic_window(full, lo, core), atol=2e-4)
     small = tile_eigenvalues(periodic_window(dens, [l - 2 for l in lo], core + 4), 2, 1.5, mean=float(dens.mean()))
     assert small.shape == (core, core, core, 3)
+
+
+def test_split_tidal_matches_the_full_fft():
+    from scipy import ndimage
+    from deepvoid.labels import block_sums, long_range_coefficients, long_range_tidal, split_tile_eigenvalues
+    rng = np.random.default_rng(4)
+    n, sig = 64, 2.0
+    g = ndimage.gaussian_filter(rng.normal(size=(n, n, n)), 2, mode="wrap")
+    dens = np.exp(g / g.std()).astype(np.float32)
+    mean = float(dens.mean())
+    full = tweb_eigenvalues(dens, sig)
+    coeffs = long_range_coefficients(long_range_tidal(block_sums(dens, 4), 4, sig, 6.0, mean))
+    lo, core, pad = np.array([10, 50, 3]), 16, 24
+    got = split_tile_eigenvalues(periodic_window(dens, lo - pad, core + 2 * pad), pad, lo, sig, 6.0, mean, coeffs, 4)
+    want = periodic_window(full, lo, core)
+    assert np.sqrt(np.mean((got - want) ** 2)) < 0.02 * np.sqrt(np.mean(want ** 2))

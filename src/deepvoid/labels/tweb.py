@@ -147,3 +147,116 @@ def tweb_labels(density: Volume, sigma_eff: float = 1.0, threshold: float = 0.65
                 sigma_cells=sigma_cells, grid_shift_cells=[float(v) for v in shift],
                 sigma_eff=float(np.hypot(sigma_cells * density.cell_size, density.cell_size)))
     return Volume(data=labels, box_size=density.box_size, meta=meta)
+
+# ---- split of the tidal field into large- and small-scale parts (for grids too large for one FFT)
+#
+# As the TreePM force split of GADGET-2 (Springel 2005, section 3.2): in Fourier space the field is
+# multiplied by exp(-k^2 r_s^2) for the large-scale part and by 1 - exp(-k^2 r_s^2) for the small-scale
+# part, which add up to the whole. The large-scale part is smooth on scales of r_s and can be computed
+# once from a coarse grid of the whole box; the small-scale part only depends on matter within a few
+# r_s (the short-range force falls to about 1% at 4.5 r_s), so tiles with a padding of a few r_s give
+# it accurately. The tile's mean doesn't enter the small-scale part (its factor is 0 at k = 0).
+
+_PAIRS = ((0, 0), (1, 0), (1, 1), (2, 0), (2, 1), (2, 2))
+
+
+def _wavenumbers(n: int):
+    k = (sfft.fftfreq(n) * n).astype(np.float32)
+    return k[:, None, None], k[None, :, None], (sfft.rfftfreq(n) * n).astype(np.float32)[None, None, :]
+
+
+def long_range_tidal(coarse: np.ndarray, factor: int, sigma_cells: float, r_s: float, mean: float) -> dict:
+    """Large-scale part of the tidal tensor, from a coarse grid of the whole periodic box.
+
+    ``coarse`` holds the sums of ``factor``^3 fine voxels (n_c^3 cells);
+    ``mean`` is the mean density of a fine voxel; ``sigma_cells`` (the T-web
+    smoothing) and ``r_s`` are in fine voxels. The window of the block sum is
+    divided out, the Gaussian smoothing and exp(-k^2 r_s^2) applied, and the
+    result moved by half a block so that coarse point i sits on fine voxel
+    factor * i. Returns the six components, (n_c^3) float32 each, keyed (i, j).
+    """
+    n, f = coarse.shape[0], int(factor)
+    d = (coarse / (mean * f ** 3) - 1.0).astype(np.float32)
+    d_k = sfft.rfftn(d, workers=-1)
+    del d
+    kx, ky, kz = _wavenumbers(n)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        win = [np.where(k == 0, 1.0, np.sin(np.pi * k / n) / (f * np.sin(np.pi * k / (n * f)))).astype(np.float32)
+               for k in (kx, ky, kz)]
+    q2 = (2 * np.pi / (n * f)) ** 2 * (kx ** 2 + ky ** 2 + kz ** 2)          # per fine voxel, squared
+    s = -(f - 1) / (2 * f)                                                    # coarse cells
+    d_k *= (np.exp(-0.5 * q2 * sigma_cells ** 2 - q2 * r_s ** 2) / (win[0] * win[1] * win[2])).astype(np.float32)
+    d_k *= np.exp(2j * np.pi * (kx + ky + kz) * s / n).astype(np.complex64)
+    k2 = kx ** 2 + ky ** 2 + kz ** 2
+    k2[0, 0, 0] = 1.0
+    ks = (kx, ky, kz)
+    return {(i, j): sfft.irfftn(d_k * (ks[i] * ks[j] / k2), s=(n, n, n), workers=-1).astype(np.float32)
+            for i, j in _PAIRS}
+
+
+def long_range_coefficients(components: dict) -> dict:
+    """Cubic spline coefficients of the large-scale components, computed once for ``interpolate_long``."""
+    return {ij: ndimage.spline_filter(c, order=3, mode="grid-wrap").astype(np.float32) for ij, c in components.items()}
+
+
+def interpolate_long(coefficients: dict, lo, size: int, factor: int, planes: int = 16) -> dict:
+    """The large-scale components on the fine voxels of the cube of ``size`` starting at fine voxel ``lo``.
+
+    Cubic spline interpolation of the coarse components (periodic), done a
+    few x-planes at a time to keep memory low.
+    """
+    out = {ij: np.empty((size,) * 3, np.float32) for ij in coefficients}
+    yz = np.indices((size, size), dtype=np.float32).reshape(2, -1)
+    for x0 in range(0, size, planes):
+        nx = min(planes, size - x0)
+        xs = np.repeat(np.arange(x0, x0 + nx, dtype=np.float32), size * size)
+        coords = np.stack([(xs + lo[0]) / factor,
+                           (np.tile(yz[0], nx) + lo[1]) / factor,
+                           (np.tile(yz[1], nx) + lo[2]) / factor])
+        for ij, c in coefficients.items():
+            out[ij][x0:x0 + nx] = ndimage.map_coordinates(c, coords, order=3, mode="grid-wrap",
+                                                          prefilter=False).reshape(nx, size, size)
+    return out
+
+
+def short_range_tidal(padded: np.ndarray, pad: int, sigma_cells: float, r_s: float, mean: float) -> dict:
+    """Small-scale part of the tidal tensor in the core of a padded tile (fine voxels).
+
+    ``mean`` is the mean density of the whole box. Returns the six components
+    on the core, (core^3) float32 each.
+    """
+    d = (padded / mean).astype(np.float32)
+    if sigma_cells > 0:
+        d = ndimage.gaussian_filter(d, sigma_cells, mode="wrap")
+    n = d.shape[0]
+    d_k = sfft.rfftn(d, workers=-1)
+    del d
+    kx, ky, kz = _wavenumbers(n)
+    q2 = (2 * np.pi / n) ** 2 * (kx ** 2 + ky ** 2 + kz ** 2)
+    d_k *= (1.0 - np.exp(-q2 * r_s ** 2)).astype(np.float32)
+    k2 = kx ** 2 + ky ** 2 + kz ** 2
+    k2[0, 0, 0] = 1.0
+    ks = (kx, ky, kz)
+    core = slice(pad, n - pad)
+    return {(i, j): sfft.irfftn(d_k * (ks[i] * ks[j] / k2), s=(n, n, n), workers=-1)[core, core, core].astype(np.float32)
+            for i, j in _PAIRS}
+
+
+def split_tile_eigenvalues(padded: np.ndarray, pad: int, lo, sigma_cells: float, r_s: float, mean: float,
+                           coefficients: dict, factor: int, slab: int = 32) -> np.ndarray:
+    """Tidal eigenvalues in the core of a tile, from the small-scale part of the padded tile plus the
+    large-scale part interpolated from the whole box. ``lo`` is the core's first fine voxel.
+
+    Returns shape (core, core, core, 3), ascending, float32.
+    """
+    core = padded.shape[0] - 2 * pad
+    comps = short_range_tidal(padded, pad, sigma_cells, r_s, mean)
+    for ij, c in interpolate_long(coefficients, lo, core, factor).items():
+        comps[ij] += c
+    return symmetric_eigenvalues(comps, slab)
+
+
+def block_sums(density: np.ndarray, factor: int) -> np.ndarray:
+    """Sums of factor^3 blocks of a grid whose side is a multiple of ``factor``."""
+    n = density.shape[0] // factor
+    return density.reshape(n, factor, n, factor, n, factor).sum(axis=(1, 3, 5), dtype=np.float64).astype(np.float32)
