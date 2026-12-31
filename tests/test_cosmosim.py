@@ -223,3 +223,57 @@ def test_fetch_file(tmp_path, monkeypatch):
     with pytest.raises(PermissionError, match="HTML"):
         cosmosim.fetch_file("https://example.org/login", tmp_path / "README.txt", "tok")
     assert not (tmp_path / "README.txt").exists() and not (tmp_path / "README.txt.part").exists()
+
+
+class FlakyJob(FakeJob):
+    """A job whose result download drops the connection the first ``drops`` times."""
+
+    def __init__(self, df, drops):
+        super().__init__(df)
+        self.drops, self.fetches = drops, 0
+
+    def fetch_result(self):
+        self.fetches += 1
+        if self.fetches <= self.drops:
+            import http.client
+            raise http.client.IncompleteRead(b"partial")
+        return super().fetch_result()
+
+
+class OneJobTap:
+    def __init__(self, job):
+        self.job = job
+
+    def submit_job(self, query, language=None, queue=None, runid=None):
+        return self.job
+
+
+def test_run_job_retries_a_dropped_result():
+    df = pd.DataFrame({"x": [1.0, 2.0]})
+    job = FlakyJob(df, drops=2)
+    out = cosmosim.run_job(OneJobTap(job), "SELECT x FROM t", "pg", poll=0, retry_waits=(0, 0, 0),
+                           log=lambda *a: None)
+    assert list(out["x"]) == [1.0, 2.0] and job.fetches == 3 and job.deleted
+
+
+def test_run_job_gives_up_after_the_last_retry():
+    import http.client
+    job = FlakyJob(pd.DataFrame({"x": [1.0]}), drops=5)
+    with pytest.raises(http.client.IncompleteRead):
+        cosmosim.run_job(OneJobTap(job), "SELECT x FROM t", "pg", poll=0, retry_waits=(0, 0),
+                         log=lambda *a: None)
+    assert job.fetches == 3 and not job.deleted
+
+
+def test_run_job_does_not_retry_other_errors():
+    class BadJob(FakeJob):
+        calls = 0
+
+        def fetch_result(self):
+            BadJob.calls += 1
+            raise ValueError("not a connection problem")
+
+    with pytest.raises(ValueError):
+        cosmosim.run_job(OneJobTap(BadJob(None)), "SELECT x FROM t", "pg", poll=0, retry_waits=(0, 0),
+                         log=lambda *a: None)
+    assert BadJob.calls == 1

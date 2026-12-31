@@ -54,25 +54,65 @@ def connect(token: str, url: str = TAP_URL):
     return tap, language
 
 
+def _connection_errors() -> tuple[type[BaseException], ...]:
+    """Exception types of a dropped connection (worth retrying), as opposed to a failed query."""
+    import http.client
+
+    errors: list[type[BaseException]] = [ConnectionError, http.client.IncompleteRead]
+    try:
+        import requests
+        errors += [requests.exceptions.ConnectionError, requests.exceptions.ChunkedEncodingError]
+    except ImportError:
+        pass
+    try:
+        import urllib3
+        errors += [urllib3.exceptions.ProtocolError]
+    except ImportError:
+        pass
+    return tuple(errors)
+
+
+def _retry(call, what: str, waits=(30.0, 60.0, 120.0), log=print):
+    """``call()``, tried again after each wait in ``waits`` if the connection drops.
+
+    Only connection errors are retried; anything else is raised at once, and
+    the last connection error is raised if every try fails.
+    """
+    errors = _connection_errors()
+    for wait in (*waits, None):
+        try:
+            return call()
+        except errors as err:
+            if wait is None:
+                raise
+            log(f"{what}: connection dropped ({type(err).__name__}); trying again in {wait:.0f} s")
+            time.sleep(wait)
+
+
 def run_job(tap, query: str, language: str, queue: str = "1h", runid: str | None = None,
-            timeout: float = 3600.0, poll: float = 30.0):
+            timeout: float = 3600.0, poll: float = 30.0, retry_waits=(30.0, 60.0, 120.0), log=print):
     """Run one asynchronous query and return its result as a DataFrame (lower-case columns).
 
     The job is deleted from the user's CosmoSim space afterwards. ``queue``
     is one of the service's queues ("1m", "1h", "2h", "5h"); "1m" times out
-    on large tables.
+    on large tables. If the connection drops while checking the job's status
+    or downloading its result, the request is made again after each wait in
+    ``retry_waits``: a finished job's result stays on the server, so this
+    saves running the query again.
     """
+    name = runid or query[:60]
     t0 = time.time()
     job = tap.submit_job(query, language=language, queue=queue, runid=runid)
     job.run()
-    while job.phase not in ("COMPLETED", "ERROR", "ABORTED"):
+    while (phase := _retry(lambda: job.phase, f"{name} status", retry_waits, log)) not in (
+            "COMPLETED", "ERROR", "ABORTED"):
         if time.time() - t0 > timeout:
-            raise TimeoutError(f"{runid or query[:60]}: still {job.phase} after {timeout:.0f} s")
+            raise TimeoutError(f"{name}: still {phase} after {timeout:.0f} s")
         time.sleep(poll)
-    if job.phase != "COMPLETED":
+    if phase != "COMPLETED":
         job.raise_if_error()
-        raise RuntimeError(f"{runid or query[:60]}: job ended as {job.phase}")
-    df = job.fetch_result().to_table().to_pandas()
+        raise RuntimeError(f"{name}: job ended as {phase}")
+    df = _retry(lambda: job.fetch_result().to_table().to_pandas(), f"{name} result", retry_waits, log)
     df.columns = [c.lower() for c in df.columns]
     try:
         job.delete()
