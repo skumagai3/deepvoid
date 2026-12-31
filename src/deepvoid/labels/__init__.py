@@ -9,9 +9,9 @@ VOID, WALL, FILAMENT, HALO = 0, 1, 2, 3
 CLASS_NAMES = ("void", "wall", "filament", "halo")
 IGNORE = 255     # voxels left out of the loss and the scores (outside a survey's observed volume)
 
-from .tweb import smoothing_sigma, tweb_eigenvalues, tweb_labels  # noqa: E402
+from .tweb import periodic_window, smoothing_sigma, tile_eigenvalues, tweb_eigenvalues, tweb_labels  # noqa: E402
 from .vweb import multiscale_correction, virial_overdensity, vweb_eigenvalues, vweb_labels  # noqa: E402
 
 __all__ = ["VOID", "WALL", "FILAMENT", "HALO", "CLASS_NAMES", "IGNORE",
-           "smoothing_sigma", "tweb_eigenvalues", "tweb_labels",
+           "smoothing_sigma", "tweb_eigenvalues", "tweb_labels", "periodic_window", "tile_eigenvalues",
            "vweb_eigenvalues", "vweb_labels", "multiscale_correction", "virial_overdensity"]

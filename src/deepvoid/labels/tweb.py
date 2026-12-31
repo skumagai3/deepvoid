@@ -93,6 +93,42 @@ def tweb_eigenvalues(density: np.ndarray, sigma_cells: float, slab: int = 32,
     return symmetric_eigenvalues(comps, slab)
 
 
+def periodic_window(array: np.ndarray, lo, size: int) -> np.ndarray:
+    """The cube of side ``size`` starting at voxel ``lo`` of a periodic grid, wrapping at the edges."""
+    out = array
+    for axis, start in enumerate(lo):
+        out = np.take(out, np.arange(start, start + size) % array.shape[axis], axis=axis)
+    return out
+
+
+def tile_eigenvalues(padded: np.ndarray, pad: int, sigma_cells: float, mean: float,
+                     add_mean: bool = True, slab: int = 32) -> np.ndarray:
+    """Tidal eigenvalues in the core of a tile, for grids too large for one FFT.
+
+    ``padded`` is the core with ``pad`` voxels of the surrounding density on
+    every side; ``mean`` the mean density of the whole box, which sets
+    delta = 0. The FFT treats the padded tile as periodic, so the core sees
+    the tile's own periodic images beyond the padding instead of the real
+    density there; how much that changes the labels depends on the padding
+    and has to be measured against a full-box FFT.
+
+    The FFT also drops the tile's mean overdensity. ``add_mean`` puts it back
+    as the tide of a uniform overdensity, an isotropic delta_tile / 3 added to
+    each eigenvalue, so the eigenvalues of a voxel again add up to its delta.
+
+    Returns shape (core, core, core, 3), ascending, float32.
+    """
+    core = padded.shape[0] - 2 * pad
+    if pad:
+        idx = np.indices((core,) * 3, dtype=np.int32).reshape(3, -1).T + pad
+        eig = tweb_eigenvalues(padded, sigma_cells, slab=slab, at=idx, mean=mean).reshape(core, core, core, 3)
+    else:
+        eig = tweb_eigenvalues(padded, sigma_cells, slab=slab, mean=mean)
+    if add_mean:
+        eig += np.float32((float(padded.mean()) / mean - 1.0) / 3.0)
+    return eig
+
+
 def tweb_labels(density: Volume, sigma_eff: float = 1.0, threshold: float = 0.65,
                 sigma_cells: float | None = None, shift=(0.0, 0.0, 0.0)) -> Volume:
     """T-web class labels (uint8) for a density volume.
