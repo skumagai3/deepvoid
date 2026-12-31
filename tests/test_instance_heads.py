@@ -130,6 +130,14 @@ def _run_cfg(tmp_path, catalog, name, instances, **training):
             "evaluate": {"crop": 16, "margin": 4, "batch_size": 2}}
 
 
+def _assert_same_class_model(a, b):
+    """Same weights up to float32 rounding. The scores get a looser tolerance: TensorFlow's default TF32
+    convolutions on newer GPUs moved them by up to 3e-5 between two models with the same weights."""
+    for x, y in zip(a.model.get_weights(), b.model.get_weights(), strict=True):
+        np.testing.assert_allclose(x, y, rtol=0, atol=1e-6)
+    np.testing.assert_allclose(a.predict(output="classes"), b.predict(output="classes"), rtol=0, atol=1e-3)
+
+
 def test_tiny_runs_with_heads(tmp_path):
     """One short epoch with the heads, then one with the heads alone on a frozen copy;
     predict the heads and group them into voids."""
@@ -159,7 +167,7 @@ def test_tiny_runs_with_heads(tmp_path):
                           early_stopping={"monitor": "val_offset_epe", "patience": 3, "min_delta": 0.0}))
     a, b = Run(out, Catalog(catalog)), Run(frozen, Catalog(catalog))
     # the class output is the init_from model's: frozen layers, copied weights
-    assert np.allclose(a.predict(output="classes"), b.predict(output="classes"), atol=1e-5)
+    _assert_same_class_model(a, b)
 
 
 def test_tiny_runs_with_flow(tmp_path):
@@ -186,4 +194,4 @@ def test_tiny_runs_with_flow(tmp_path):
                           init_from=str(out),
                           early_stopping={"monitor": "val_flow_error", "patience": 3, "min_delta": 0.0}))
     b = Run(frozen, Catalog(catalog))
-    assert np.allclose(r.predict(output="classes"), b.predict(output="classes"), atol=1e-5)
+    _assert_same_class_model(r, b)
