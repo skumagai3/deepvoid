@@ -294,6 +294,34 @@ def fetch_file(url: str, path: str | os.PathLike, token: str, chunk_bytes: int =
     return path
 
 
+class RangeNotSupported(RuntimeError):
+    """The server answered a byte-range request with the whole file."""
+
+
+def fetch_range(url: str, token: str, start: int, stop: int, timeout: float = 120.0) -> bytes:
+    """Bytes ``start`` to ``stop - 1`` of a file in CosmoSim's file area, without the rest.
+
+    Uses an HTTP range request. If the server ignores the range and starts
+    sending the whole file, the connection is closed at once and
+    RangeNotSupported is raised.
+    """
+    import requests
+
+    if not token:
+        raise ValueError("no CosmoSim token given")
+    headers = {"Authorization": f"Token {token}", "Range": f"bytes={int(start)}-{int(stop) - 1}"}
+    with requests.get(url, headers=headers, stream=True, timeout=timeout) as r:
+        r.raise_for_status()
+        if "text/html" in r.headers.get("Content-Type", ""):
+            raise PermissionError(f"{url}: the server sent an HTML page (probably its login page), not the file")
+        if r.status_code != 206:
+            raise RangeNotSupported(f"{url}: status {r.status_code} to a range request, not 206")
+        data = r.content
+    if len(data) != stop - start:
+        raise ValueError(f"{url}: asked for {stop - start} bytes from {start}, got {len(data)}")
+    return data
+
+
 def fetch_top_halos(tap, language: str, table: str, snapnum: int, n_keep: int,
                     columns: str, path: str | os.PathLike, mass: str = "mvir",
                     queue: str = "1h", log=print) -> Path:

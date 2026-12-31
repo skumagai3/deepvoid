@@ -34,6 +34,8 @@ PARTICLE_SNAPSHOT_Z0 = 130   # the same snapshot in the particle file names
 PARTICLE_URL = "https://www.cosmosim.org/data/catalogs/NewMD_3840_Planck1/SNAPS/snapdir_130/"
 PARTICLE_MASS = 1.51e9       # h^-1 Msun per particle
 N_PARTICLES = 3840 ** 3
+N_PARTICLE_FILES = 1920      # files in the z = 0 snapshot (header num_files, read 2026-12-31)
+HIGH_WORD = "next_slot"      # where the files keep the upper 32 bits of the total (sources.gadget)
 
 FILES_PER_SNAPSHOT = 1000    # file numbers within a snapshot, as the dbid packs them
 ROWS_PER_FILE = 10 ** 7      # rows within a file, as the dbid packs them
@@ -93,6 +95,37 @@ def sag_ranges(first_dbid: int, last_dbid: int, files_per_query: int) -> list[tu
 def particle_file(n: int) -> str:
     """Name of the n-th z = 0 particle file (Gadget-1, read with ``sources.gadget``)."""
     return f"snap_{PARTICLE_SNAPSHOT_Z0}.{int(n)}"
+
+
+def particle_header(path: str | os.PathLike) -> dict:
+    """Header of one z = 0 particle file, with the total read the way MDPL2 writes it."""
+    from . import gadget
+
+    return gadget.read_header(path, high_word=HIGH_WORD)
+
+
+def probe_particle_file(url: str, token: str, chunks: int = 8, points_per_chunk: int = 128) -> dict:
+    """Header and a sample of particle positions of one particle file, without downloading it.
+
+    Reads the header and ``points_per_chunk`` consecutive positions at
+    ``chunks`` evenly spaced places in the file's position record, with HTTP
+    range requests (``cosmosim.fetch_range``). About 12 kB per file at the
+    defaults. Returns the header and the positions (float32, h^-1 Mpc).
+    """
+    from . import cosmosim, gadget
+
+    first = cosmosim.fetch_range(url, token, 0, gadget.HEADER_BYTES + 12)
+    header = gadget.header_from_bytes(first, high_word=HIGH_WORD)
+    endian, n = header["endian"], header["n_file"]
+    marker = int(np.frombuffer(first[gadget.HEADER_BYTES + 8:], dtype=endian + "i4")[0])
+    if marker != 12 * n:
+        raise ValueError(f"{url}: position record has {marker} bytes, expected {12 * n} for {n} particles")
+    offset = gadget.HEADER_BYTES + 12              # first byte of the positions
+    m = min(points_per_chunk, n)
+    starts = np.unique(np.linspace(0, n - m, chunks).astype(np.int64))
+    pos = [np.frombuffer(cosmosim.fetch_range(url, token, offset + 12 * int(i), offset + 12 * (int(i) + m)),
+                         dtype=endian + "f4").reshape(m, 3) for i in starts]
+    return {"header": header, "pos": np.concatenate(pos).astype(np.float32)}
 
 
 def read_sag(paths: list[str | os.PathLike]):

@@ -277,3 +277,24 @@ def test_run_job_does_not_retry_other_errors():
         cosmosim.run_job(OneJobTap(BadJob(None)), "SELECT x FROM t", "pg", poll=0, retry_waits=(0, 0),
                          log=lambda *a: None)
     assert BadJob.calls == 1
+
+
+def test_fetch_range(monkeypatch):
+    import requests
+    body = bytes(range(100))
+
+    class RangeResponse(FakeResponse):
+        def __init__(self, body, status):
+            super().__init__(body, "application/octet-stream")
+            self.status_code, self.content = status, body
+
+    def get(url, headers=None, **k):
+        a, b = map(int, headers["Range"][len("bytes="):].split("-"))
+        if url.endswith("norange"):
+            return RangeResponse(body, 200)
+        return RangeResponse(body[a:b + 1], 206)
+
+    monkeypatch.setattr(requests, "get", get)
+    assert cosmosim.fetch_range("https://example.org/f", "tok", 10, 20) == body[10:20]
+    with pytest.raises(cosmosim.RangeNotSupported):
+        cosmosim.fetch_range("https://example.org/norange", "tok", 10, 20)

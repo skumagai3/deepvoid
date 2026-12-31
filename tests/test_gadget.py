@@ -43,3 +43,19 @@ def test_truncated_file_is_refused(tmp_path):
     (tmp_path / "html").write_bytes(b"<html>log in</html>" + b" " * 300)
     with pytest.raises(ValueError, match="header"):
         gadget.read_header(tmp_path / "html")
+
+
+def test_mdpl2_high_word_layout(tmp_path):
+    # MDPL2 keeps the upper word of the dark-matter total in npart_total[2]
+    pos, vel, ids = particles()
+    total = 3840 ** 3
+    path = gadget.write_file(tmp_path / "snap", pos, vel, ids, box_size=1000.0, mass=0.151, total=total,
+                             high_word="next_slot", extra=(b"\0" * 8, b"\1" * 768))
+    head = gadget.read_header(path, high_word="next_slot")
+    assert head["total"][1] == total and head["total"][2] == 0 and head["npart_total"][2] == 13
+    assert gadget.read_header(path)["total"][1] != total          # the standard reading gets it wrong
+    assert [n for _, n in gadget.records(path)][-2:] == [8, 768]
+    np.testing.assert_array_equal(gadget.read_file(path)["pos"], pos)
+    assert gadget.header_from_bytes(path.read_bytes()[:300], "next_slot")["total"] == head["total"]
+    with pytest.raises(ValueError, match="high_word"):
+        gadget.read_header(path, high_word="other")

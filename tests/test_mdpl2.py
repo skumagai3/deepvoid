@@ -41,3 +41,28 @@ def test_read_sag(tmp_path):
     np.testing.assert_allclose(df["mstar"].to_numpy()[:2], [2e9, 2e9])
     with pytest.raises(ValueError, match="repeated"):
         mdpl2.read_sag([tmp_path / "a.parquet", tmp_path / "a.parquet"])
+
+
+def test_probe_particle_file(tmp_path, monkeypatch):
+    from deepvoid.sources import cosmosim, gadget
+
+    rng = np.random.default_rng(1)
+    n = 1000
+    pos = rng.uniform(0, 1000, (n, 3)).astype(np.float32)
+    path = gadget.write_file(tmp_path / "snap_130.5", pos, np.zeros_like(pos), np.arange(n, dtype=np.int64),
+                             box_size=1000.0, mass=0.151, total=mdpl2.N_PARTICLES, high_word=mdpl2.HIGH_WORD,
+                             extra=(b"\0" * 8,))
+    raw = path.read_bytes()
+    calls = []
+
+    def fetch_range(url, token, start, stop, timeout=120.0):
+        calls.append((start, stop))
+        return raw[start:stop]
+
+    monkeypatch.setattr(cosmosim, "fetch_range", fetch_range)
+    out = mdpl2.probe_particle_file("u", "tok", chunks=4, points_per_chunk=10)
+    assert out["header"]["total"][1] == mdpl2.N_PARTICLES and len(calls) == 5
+    starts = np.linspace(0, n - 10, 4).astype(int)
+    want = np.concatenate([pos[s:s + 10] for s in starts])
+    np.testing.assert_array_equal(out["pos"], want)
+    assert mdpl2.particle_header(path)["total"][1] == mdpl2.N_PARTICLES

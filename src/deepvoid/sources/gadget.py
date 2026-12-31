@@ -6,11 +6,15 @@ is the 256-byte header; the next three are positions (3 float32 per
 particle), velocities (3 float32) and IDs (4- or 8-byte integers), followed
 by a mass block only when some particle type has no fixed mass in the header.
 Snapshots split over several files carry the particles of that file in
-``npart`` and the totals of the whole snapshot in ``npart_total`` (with
-``npart_total_high`` holding the upper 32 bits when a total passes 2^32).
+``npart`` and the totals of the whole snapshot in ``npart_total``. A total
+above 2^32 needs a second 32-bit word. Standard Gadget keeps it in
+``npart_total_high``; MDPL2 keeps the dark matter's in the next slot of
+``npart_total`` (``high_word="next_slot"``, as its read_gadget_header.f reads
+it: npartot1(3) * 2^32 + npartot1(2)).
 
-Used for the MDPL2 particle files (``sources.mdpl2``), whose README describes
-them as Gadget-1 with the high-word field; their lengths are in h^-1 Mpc.
+Used for the MDPL2 particle files (``sources.mdpl2``); their lengths are in
+h^-1 Mpc. Those files end with two short records after the IDs (8 bytes and
+a few hundred bytes) that the README doesn't describe; the reader skips them.
 """
 
 from __future__ import annotations
@@ -72,23 +76,46 @@ def records(path: str | os.PathLike) -> list[tuple[int, int]]:
     return out
 
 
-def read_header(path: str | os.PathLike) -> dict:
-    """The header as a dict of plain Python values, plus ``total``, ``endian`` and ``n_file``.
-
-    ``total`` is the number of particles of each type in the whole snapshot
-    (``npart_total`` plus ``npart_total_high`` times 2^32); ``n_file`` the
-    number in this file, all types together.
-    """
-    path = Path(path)
-    endian = _endian(path)
-    raw = np.fromfile(path, dtype=_header_dtype(endian), count=1, offset=4)[0]
+def header_from_bytes(buf: bytes, high_word: str = "standard") -> dict:
+    """The header of a Gadget-1 file from its first 264 bytes (or more), as ``read_header`` gives it."""
+    if len(buf) < HEADER_BYTES + 8:
+        raise ValueError(f"{len(buf)} bytes, need at least {HEADER_BYTES + 8} for a Gadget-1 header")
+    head = np.frombuffer(buf[:4], dtype=np.uint8)
+    endian = next((e for e in ("<", ">") if int(head.view(e + "i4")[0]) == HEADER_BYTES), None)
+    if endian is None:
+        raise ValueError("first record is not a 256-byte Gadget-1 header")
+    raw = np.frombuffer(buf[4:4 + HEADER_BYTES], dtype=_header_dtype(endian), count=1)[0]
     header = {name: (raw[name].tolist() if np.ndim(raw[name]) else raw[name].item())
               for name in raw.dtype.names}
-    header["total"] = [int(lo) + (int(hi) << 32)
-                       for lo, hi in zip(header["npart_total"], header["npart_total_high"])]
+    low, high = [int(v) for v in header["npart_total"]], [int(v) for v in header["npart_total_high"]]
+    if high_word == "standard":
+        total = [lo + (hi << 32) for lo, hi in zip(low, high)]
+    elif high_word == "next_slot":
+        # dark matter (type 1) only: its upper word is npart_total[2]
+        total = low[:]
+        total[1], total[2] = low[1] + (low[2] << 32), 0
+    else:
+        raise ValueError(f"high_word must be 'standard' or 'next_slot', not {high_word!r}")
+    header["total"] = total
     header["n_file"] = int(sum(header["npart"]))
     header["endian"] = endian
     return header
+
+
+def read_header(path: str | os.PathLike, high_word: str = "standard") -> dict:
+    """The header as a dict of plain Python values, plus ``total``, ``endian`` and ``n_file``.
+
+    ``total`` is the number of particles of each type in the whole snapshot,
+    with the upper 32 bits taken from where ``high_word`` says (see the module
+    docstring); ``n_file`` the number in this file, all types together.
+    """
+    path = Path(path)
+    with open(path, "rb") as f:
+        buf = f.read(HEADER_BYTES + 8)
+    try:
+        return header_from_bytes(buf, high_word)
+    except ValueError as err:
+        raise ValueError(f"{path}: {err}") from None
 
 
 def read_file(path: str | os.PathLike, fields=("pos", "vel", "ids")) -> dict[str, np.ndarray]:
@@ -127,8 +154,11 @@ def read_file(path: str | os.PathLike, fields=("pos", "vel", "ids")) -> dict[str
 def write_file(path: str | os.PathLike, pos: np.ndarray, vel: np.ndarray, ids: np.ndarray,
                box_size: float, mass: float, num_files: int = 1, total: int | None = None,
                redshift: float = 0.0, omega0: float = 0.3, omega_lambda: float = 0.7, hubble: float = 0.7,
-               endian: str = "<") -> Path:
-    """Write dark-matter particles (type 1) as a Gadget-1 file. Used to test the reader."""
+               endian: str = "<", high_word: str = "standard", extra: tuple[bytes, ...] = ()) -> Path:
+    """Write dark-matter particles (type 1) as a Gadget-1 file. Used to test the reader.
+
+    ``extra`` records are written after the IDs, as in the MDPL2 files.
+    """
     path = Path(path)
     n = len(pos)
     total = n if total is None else total
@@ -138,13 +168,17 @@ def write_file(path: str | os.PathLike, pos: np.ndarray, vel: np.ndarray, ids: n
     header["time"] = 1.0 / (1.0 + redshift)
     header["redshift"] = redshift
     header["npart_total"][0][1] = total & 0xFFFFFFFF
-    header["npart_total_high"][0][1] = total >> 32
+    if high_word == "next_slot":
+        header["npart_total"][0][2] = total >> 32
+    else:
+        header["npart_total_high"][0][1] = total >> 32
     header["num_files"] = num_files
     header["box_size"] = box_size
     header["omega0"], header["omega_lambda"], header["hubble"] = omega0, omega_lambda, hubble
     raw = header.tobytes() + b"\0" * (HEADER_BYTES - header.itemsize)
     blocks = [raw, np.asarray(pos, endian + "f4").tobytes(), np.asarray(vel, endian + "f4").tobytes(),
-              np.asarray(ids).astype(endian + ("i8" if np.asarray(ids).dtype.itemsize == 8 else "i4")).tobytes()]
+              np.asarray(ids).astype(endian + ("i8" if np.asarray(ids).dtype.itemsize == 8 else "i4")).tobytes(),
+              *extra]
     with open(path, "wb") as f:
         for block in blocks:
             marker = np.array([len(block)], dtype=endian + "i4").tobytes()
