@@ -32,6 +32,8 @@ COSMOLOGY = Cosmology(omega_m=0.307115, h=0.6777)  # Planck 2013, as SMDPL
 SNAPSHOT_Z0 = 125            # database snapshot number of z = 0
 PARTICLE_SNAPSHOT_Z0 = 130   # the same snapshot in the particle file names
 PARTICLE_URL = "https://www.cosmosim.org/data/catalogs/NewMD_3840_Planck1/SNAPS/snapdir_130/"
+PARTICLE_MASS = 1.51e9       # h^-1 Msun per particle
+N_PARTICLES = 3840 ** 3
 
 FILES_PER_SNAPSHOT = 1000    # file numbers within a snapshot, as the dbid packs them
 ROWS_PER_FILE = 10 ** 7      # rows within a file, as the dbid packs them
@@ -86,6 +88,11 @@ def sag_ranges(first_dbid: int, last_dbid: int, files_per_query: int) -> list[tu
         hi = (snap * FILES_PER_SNAPSHOT + end) * ROWS_PER_FILE
         ranges.append((sag_dbid(snap, f), hi))
     return ranges
+
+
+def particle_file(n: int) -> str:
+    """Name of the n-th z = 0 particle file (Gadget-1, read with ``sources.gadget``)."""
+    return f"snap_{PARTICLE_SNAPSHOT_Z0}.{int(n)}"
 
 
 def read_sag(paths: list[str | os.PathLike]):
