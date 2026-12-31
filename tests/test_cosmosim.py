@@ -298,3 +298,22 @@ def test_fetch_range(monkeypatch):
     assert cosmosim.fetch_range("https://example.org/f", "tok", 10, 20) == body[10:20]
     with pytest.raises(cosmosim.RangeNotSupported):
         cosmosim.fetch_range("https://example.org/norange", "tok", 10, 20)
+
+
+def test_rate_limit_is_waited_out(monkeypatch):
+    import requests
+    answers, waits = [429, 429, 206], []
+
+    class RangeResponse(FakeResponse):
+        def __init__(self, status):
+            super().__init__(b"abc", "application/octet-stream")
+            self.status_code, self.content = status, b"abc"
+            self.headers["Retry-After"] = "90"
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(requests, "get", lambda url, headers=None, **k: RangeResponse(answers.pop(0)))
+    monkeypatch.setattr(cosmosim.time, "sleep", waits.append)
+    assert cosmosim.fetch_range("https://example.org/f", "tok", 0, 3) == b"abc"
+    assert waits == [90.0, 120.0]

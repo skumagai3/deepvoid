@@ -264,6 +264,29 @@ def fetch_id_ranges(tap, language: str, table: str, columns: str, id_column: str
     return paths
 
 
+RATE_LIMIT_WAITS = (60.0, 120.0, 300.0, 600.0)
+
+
+def _get(url: str, headers: dict, timeout: float, waits=RATE_LIMIT_WAITS, log=print):
+    """A streamed GET that waits and asks again while the server answers 429 (Too Many Requests).
+
+    Each wait is the longer of the next value in ``waits`` and the server's
+    Retry-After, if it gives one in seconds. After the last wait the 429 is
+    raised as an HTTPError.
+    """
+    import requests
+
+    for wait in (*waits, None):
+        r = requests.get(url, headers=headers, stream=True, timeout=timeout)
+        if getattr(r, "status_code", 200) != 429 or wait is None:
+            return r
+        after = r.headers.get("Retry-After", "")
+        r.close()
+        wait = max(wait, float(after)) if after.strip().isdigit() else wait
+        log(f"{url.rsplit('/', 1)[-1]}: too many requests (429); asking again in {wait:.0f} s")
+        time.sleep(wait)
+
+
 def fetch_file(url: str, path: str | os.PathLike, token: str, chunk_bytes: int = 2 ** 22,
                timeout: float = 600.0) -> Path:
     """Download one file from CosmoSim's file area with the API token, unless ``path`` exists.
@@ -272,9 +295,8 @@ def fetch_file(url: str, path: str | os.PathLike, token: str, chunk_bytes: int =
     when complete, so a broken download never looks finished. If the server
     answers with an HTML page instead of the file (its login page, when the
     token isn't accepted for files), nothing is kept and a PermissionError is
-    raised.
+    raised. A 429 (too many requests) is waited out as in ``_get``.
     """
-    import requests
 
     path = Path(path)
     if path.exists():
@@ -283,7 +305,7 @@ def fetch_file(url: str, path: str | os.PathLike, token: str, chunk_bytes: int =
         raise ValueError("no CosmoSim token given")
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + ".part")
-    with requests.get(url, headers={"Authorization": f"Token {token}"}, stream=True, timeout=timeout) as r:
+    with _get(url, {"Authorization": f"Token {token}"}, timeout) as r:
         r.raise_for_status()
         if "text/html" in r.headers.get("Content-Type", "") and not url.lower().endswith((".html", ".htm")):
             raise PermissionError(f"{url}: the server sent an HTML page (probably its login page), not the file")
@@ -303,14 +325,13 @@ def fetch_range(url: str, token: str, start: int, stop: int, timeout: float = 12
 
     Uses an HTTP range request. If the server ignores the range and starts
     sending the whole file, the connection is closed at once and
-    RangeNotSupported is raised.
+    RangeNotSupported is raised. A 429 (too many requests) is waited out as
+    in ``_get``.
     """
-    import requests
-
     if not token:
         raise ValueError("no CosmoSim token given")
     headers = {"Authorization": f"Token {token}", "Range": f"bytes={int(start)}-{int(stop) - 1}"}
-    with requests.get(url, headers=headers, stream=True, timeout=timeout) as r:
+    with _get(url, headers, timeout) as r:
         r.raise_for_status()
         if "text/html" in r.headers.get("Content-Type", ""):
             raise PermissionError(f"{url}: the server sent an HTML page (probably its login page), not the file")

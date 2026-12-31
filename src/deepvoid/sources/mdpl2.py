@@ -104,27 +104,34 @@ def particle_header(path: str | os.PathLike) -> dict:
     return gadget.read_header(path, high_word=HIGH_WORD)
 
 
-def probe_particle_file(url: str, token: str, chunks: int = 8, points_per_chunk: int = 128) -> dict:
+def probe_particle_file(url: str, token: str, chunks: int = 4, points_per_chunk: int = 128) -> dict:
     """Header and a sample of particle positions of one particle file, without downloading it.
 
     Reads the header and ``points_per_chunk`` consecutive positions at
-    ``chunks`` evenly spaced places in the file's position record, with HTTP
-    range requests (``cosmosim.fetch_range``). About 12 kB per file at the
-    defaults. Returns the header and the positions (float32, h^-1 Mpc).
+    ``chunks`` evenly spaced places in the file's position record, with one
+    HTTP range request per place (``cosmosim.fetch_range``; the first one
+    also carries the header). About 6 kB per file at the defaults. Returns
+    the header and the positions (float32, h^-1 Mpc).
     """
     from . import cosmosim, gadget
 
-    first = cosmosim.fetch_range(url, token, 0, gadget.HEADER_BYTES + 12)
+    offset = gadget.HEADER_BYTES + 12              # first byte of the positions
+    first = cosmosim.fetch_range(url, token, 0, offset + 12 * points_per_chunk)
     header = gadget.header_from_bytes(first, high_word=HIGH_WORD)
     endian, n = header["endian"], header["n_file"]
-    marker = int(np.frombuffer(first[gadget.HEADER_BYTES + 8:], dtype=endian + "i4")[0])
+    marker = int(np.frombuffer(first[gadget.HEADER_BYTES + 8:offset], dtype=endian + "i4")[0])
     if marker != 12 * n:
         raise ValueError(f"{url}: position record has {marker} bytes, expected {12 * n} for {n} particles")
-    offset = gadget.HEADER_BYTES + 12              # first byte of the positions
     m = min(points_per_chunk, n)
     starts = np.unique(np.linspace(0, n - m, chunks).astype(np.int64))
-    pos = [np.frombuffer(cosmosim.fetch_range(url, token, offset + 12 * int(i), offset + 12 * (int(i) + m)),
-                         dtype=endian + "f4").reshape(m, 3) for i in starts]
+    pos = []
+    for i in starts:
+        i = int(i)
+        if i == 0:
+            buf = first[offset:offset + 12 * m]
+        else:
+            buf = cosmosim.fetch_range(url, token, offset + 12 * i, offset + 12 * (i + m))
+        pos.append(np.frombuffer(buf, dtype=endian + "f4").reshape(m, 3))
     return {"header": header, "pos": np.concatenate(pos).astype(np.float32)}
 
 

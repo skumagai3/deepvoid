@@ -61,7 +61,7 @@ def test_probe_particle_file(tmp_path, monkeypatch):
 
     monkeypatch.setattr(cosmosim, "fetch_range", fetch_range)
     out = mdpl2.probe_particle_file("u", "tok", chunks=4, points_per_chunk=10)
-    assert out["header"]["total"][1] == mdpl2.N_PARTICLES and len(calls) == 5
+    assert out["header"]["total"][1] == mdpl2.N_PARTICLES and len(calls) == 4
     starts = np.linspace(0, n - 10, 4).astype(int)
     want = np.concatenate([pos[s:s + 10] for s in starts])
     np.testing.assert_array_equal(out["pos"], want)
