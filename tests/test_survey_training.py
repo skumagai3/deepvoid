@@ -320,7 +320,7 @@ def test_tiny_survey_run_end_to_end(tmp_path, variant):
     assert set(scores) == {"t/L3/rad", "t/L3/rad-shift"}
     first = json.loads((out / "class_curves.json").read_text())
     (out / "class_curves.json").unlink()
-    from deepvoid.survey_run import survey_curves
+    from deepvoid.survey_run import BOUNDARY_KINDS, EDGE_BANDS, survey_curves
     assert set(survey_curves(out)) == set(first) == set(scores)
     for name, by_split in first.items():
         for cls, curve in by_split["test"].items():
@@ -333,8 +333,13 @@ def test_tiny_survey_run_end_to_end(tmp_path, variant):
             if k == "all views":
                 continue
             assert v["observed_share_of_region"] > 0
-            bands = sum(np.array(b["confusion_matrix"]) for b in v["subsets"].values())
-            np.testing.assert_array_equal(bands, np.array(v["confusion_matrix"]))
+            # the outer-edge bands split the scored voxels; the boundary kinds split each band; the gap bands overlap both
+            cms = {key: np.array(b["confusion_matrix"]) for key, b in v["subsets"].items()}
+            bands = [key for key in cms if key.startswith("outer_edge_") and not key.endswith(BOUNDARY_KINDS)]
+            assert len(bands) == len(EDGE_BANDS)
+            np.testing.assert_array_equal(sum(cms[key] for key in bands), np.array(v["confusion_matrix"]))
+            for key in bands:
+                np.testing.assert_array_equal(sum(cms[f"{key}_{kind}"] for kind in BOUNDARY_KINDS), cms[key])
     import keras
     model = keras.models.load_model(out / "best.keras")
     density = 2 + (0 if "no coverage" in variant else 1) + variant.startswith("wide")
