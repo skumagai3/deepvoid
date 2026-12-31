@@ -1388,7 +1388,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L3/rsd-radial/tracers
-    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L3/rsd-radial, color: tng300-3/n256/galaxies/lum-light-color/L3/rsd-radial, red: tng300-3/n256/galaxies/lum-light-red/L3/rsd-radial}
+    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L3/rsd-radial, color: tng300-3/n256/galaxies/lum-light-color/L3/rsd-radial, red: tng300-3/n256/galaxies/lum-light-red/L3/rsd-radial, tidal1: tng300-3/n256/galaxies/lum-light-tidal1/L3/rsd-radial, tidal2: tng300-3/n256/galaxies/lum-light-tidal2/L3/rsd-radial, tidal3: tng300-3/n256/galaxies/lum-light-tidal3/L3/rsd-radial}
   tng300-3/galaxies/lum-light/L3/rsd-radial-shift/tracers:
     file: TNG/galaxies/rsd/lum_light_L3_rsd_radial_shift_tracers.npz
     sim: tng300-3
@@ -1412,7 +1412,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L3/rsd-radial-shift/tracers
-    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L3/rsd-radial-shift, color: tng300-3/n256/galaxies/lum-light-color/L3/rsd-radial-shift, red: tng300-3/n256/galaxies/lum-light-red/L3/rsd-radial-shift}
+    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L3/rsd-radial-shift, color: tng300-3/n256/galaxies/lum-light-color/L3/rsd-radial-shift, red: tng300-3/n256/galaxies/lum-light-red/L3/rsd-radial-shift, tidal1: tng300-3/n256/galaxies/lum-light-tidal1/L3/rsd-radial-shift, tidal2: tng300-3/n256/galaxies/lum-light-tidal2/L3/rsd-radial-shift, tidal3: tng300-3/n256/galaxies/lum-light-tidal3/L3/rsd-radial-shift}
     grid_shift_cells: [0, 128, 128]
   tng300-3/galaxies/lum-light/L5/rsd-radial/tracers:
     file: TNG/galaxies/rsd/lum_light_L5_rsd_radial_tracers.npz
@@ -1436,7 +1436,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L5/rsd-radial/tracers
-    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L5/rsd-radial, color: tng300-3/n256/galaxies/lum-light-color/L5/rsd-radial, red: tng300-3/n256/galaxies/lum-light-red/L5/rsd-radial}
+    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L5/rsd-radial, color: tng300-3/n256/galaxies/lum-light-color/L5/rsd-radial, red: tng300-3/n256/galaxies/lum-light-red/L5/rsd-radial, tidal1: tng300-3/n256/galaxies/lum-light-tidal1/L5/rsd-radial, tidal2: tng300-3/n256/galaxies/lum-light-tidal2/L5/rsd-radial, tidal3: tng300-3/n256/galaxies/lum-light-tidal3/L5/rsd-radial}
   tng300-3/galaxies/lum-light/L5/rsd-radial-shift/tracers:
     file: TNG/galaxies/rsd/lum_light_L5_rsd_radial_shift_tracers.npz
     sim: tng300-3
@@ -1460,7 +1460,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L5/rsd-radial-shift/tracers
-    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L5/rsd-radial-shift, color: tng300-3/n256/galaxies/lum-light-color/L5/rsd-radial-shift, red: tng300-3/n256/galaxies/lum-light-red/L5/rsd-radial-shift}
+    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L5/rsd-radial-shift, color: tng300-3/n256/galaxies/lum-light-color/L5/rsd-radial-shift, red: tng300-3/n256/galaxies/lum-light-red/L5/rsd-radial-shift, tidal1: tng300-3/n256/galaxies/lum-light-tidal1/L5/rsd-radial-shift, tidal2: tng300-3/n256/galaxies/lum-light-tidal2/L5/rsd-radial-shift, tidal3: tng300-3/n256/galaxies/lum-light-tidal3/L5/rsd-radial-shift}
     grid_shift_cells: [0, 128, 128]
   tng300-3/galaxies/lum-light/L7/rsd-radial/tracers:
     file: TNG/galaxies/rsd/lum_light_L7_rsd_radial_tracers.npz
@@ -1484,7 +1484,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L7/rsd-radial/tracers
-    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L7/rsd-radial, color: tng300-3/n256/galaxies/lum-light-color/L7/rsd-radial, red: tng300-3/n256/galaxies/lum-light-red/L7/rsd-radial}
+    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L7/rsd-radial, color: tng300-3/n256/galaxies/lum-light-color/L7/rsd-radial, red: tng300-3/n256/galaxies/lum-light-red/L7/rsd-radial, tidal1: tng300-3/n256/galaxies/lum-light-tidal1/L7/rsd-radial, tidal2: tng300-3/n256/galaxies/lum-light-tidal2/L7/rsd-radial, tidal3: tng300-3/n256/galaxies/lum-light-tidal3/L7/rsd-radial}
   tng300-3/galaxies/lum-light/L7/rsd-radial-shift/tracers:
     file: TNG/galaxies/rsd/lum_light_L7_rsd_radial_shift_tracers.npz
     sim: tng300-3
@@ -1508,7 +1508,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L7/rsd-radial-shift/tracers
-    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L7/rsd-radial-shift, color: tng300-3/n256/galaxies/lum-light-color/L7/rsd-radial-shift, red: tng300-3/n256/galaxies/lum-light-red/L7/rsd-radial-shift}
+    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L7/rsd-radial-shift, color: tng300-3/n256/galaxies/lum-light-color/L7/rsd-radial-shift, red: tng300-3/n256/galaxies/lum-light-red/L7/rsd-radial-shift, tidal1: tng300-3/n256/galaxies/lum-light-tidal1/L7/rsd-radial-shift, tidal2: tng300-3/n256/galaxies/lum-light-tidal2/L7/rsd-radial-shift, tidal3: tng300-3/n256/galaxies/lum-light-tidal3/L7/rsd-radial-shift}
     grid_shift_cells: [0, 128, 128]
   tng300-3/galaxies/lum-light/L10/rsd-radial/tracers:
     file: TNG/galaxies/rsd/lum_light_L10_rsd_radial_tracers.npz
@@ -1532,7 +1532,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L10/rsd-radial/tracers
-    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L10/rsd-radial, color: tng300-3/n256/galaxies/lum-light-color/L10/rsd-radial, red: tng300-3/n256/galaxies/lum-light-red/L10/rsd-radial}
+    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L10/rsd-radial, color: tng300-3/n256/galaxies/lum-light-color/L10/rsd-radial, red: tng300-3/n256/galaxies/lum-light-red/L10/rsd-radial, tidal1: tng300-3/n256/galaxies/lum-light-tidal1/L10/rsd-radial, tidal2: tng300-3/n256/galaxies/lum-light-tidal2/L10/rsd-radial, tidal3: tng300-3/n256/galaxies/lum-light-tidal3/L10/rsd-radial}
   tng300-3/galaxies/lum-light/L10/rsd-radial-shift/tracers:
     file: TNG/galaxies/rsd/lum_light_L10_rsd_radial_shift_tracers.npz
     sim: tng300-3
@@ -1556,11 +1556,11 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L10/rsd-radial-shift/tracers
-    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L10/rsd-radial-shift, color: tng300-3/n256/galaxies/lum-light-color/L10/rsd-radial-shift, red: tng300-3/n256/galaxies/lum-light-red/L10/rsd-radial-shift}
+    extra: {counts: tng300-3/n256/galaxies/lum-flag-count/L10/rsd-radial-shift, color: tng300-3/n256/galaxies/lum-light-color/L10/rsd-radial-shift, red: tng300-3/n256/galaxies/lum-light-red/L10/rsd-radial-shift, tidal1: tng300-3/n256/galaxies/lum-light-tidal1/L10/rsd-radial-shift, tidal2: tng300-3/n256/galaxies/lum-light-tidal2/L10/rsd-radial-shift, tidal3: tng300-3/n256/galaxies/lum-light-tidal3/L10/rsd-radial-shift}
     grid_shift_cells: [0, 128, 128]
   # Sparser lum-light samples (notebook 25 section 6g, 256^3 grids from notebook 32 section 7a,
   # 512^3 grids from notebook 25 section 6h). Only the
-  # luminosity weights were made at these spacings, so there are no extra grids (no counts, color or red).
+  # luminosity weights were made at these spacings, so there are no counts, color or red grids.
   tng300-3/galaxies/lum-light/L12/rsd-radial/tracers:
     file: TNG/galaxies/rsd/lum_light_L12_rsd_radial_tracers.npz
     sim: tng300-3
@@ -1583,6 +1583,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L12/rsd-radial/tracers
+    extra: {tidal1: tng300-3/n256/galaxies/lum-light-tidal1/L12/rsd-radial, tidal2: tng300-3/n256/galaxies/lum-light-tidal2/L12/rsd-radial, tidal3: tng300-3/n256/galaxies/lum-light-tidal3/L12/rsd-radial}
   tng300-3/galaxies/lum-light/L12/rsd-radial-shift/tracers:
     file: TNG/galaxies/rsd/lum_light_L12_rsd_radial_shift_tracers.npz
     sim: tng300-3
@@ -1606,6 +1607,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L12/rsd-radial-shift/tracers
+    extra: {tidal1: tng300-3/n256/galaxies/lum-light-tidal1/L12/rsd-radial-shift, tidal2: tng300-3/n256/galaxies/lum-light-tidal2/L12/rsd-radial-shift, tidal3: tng300-3/n256/galaxies/lum-light-tidal3/L12/rsd-radial-shift}
     grid_shift_cells: [0, 128, 128]
   tng300-3/galaxies/lum-light/L15/rsd-radial/tracers:
     file: TNG/galaxies/rsd/lum_light_L15_rsd_radial_tracers.npz
@@ -1629,6 +1631,7 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L15/rsd-radial/tracers
+    extra: {tidal1: tng300-3/n256/galaxies/lum-light-tidal1/L15/rsd-radial, tidal2: tng300-3/n256/galaxies/lum-light-tidal2/L15/rsd-radial, tidal3: tng300-3/n256/galaxies/lum-light-tidal3/L15/rsd-radial}
   tng300-3/galaxies/lum-light/L15/rsd-radial-shift/tracers:
     file: TNG/galaxies/rsd/lum_light_L15_rsd_radial_shift_tracers.npz
     sim: tng300-3
@@ -1652,6 +1655,459 @@ datasets:
     rsd: radial
     observer: [0.0, 0.0, 0.0]
     tracers: tng300-3/galaxies/lum-light/L15/rsd-radial-shift/tracers
+    extra: {tidal1: tng300-3/n256/galaxies/lum-light-tidal1/L15/rsd-radial-shift, tidal2: tng300-3/n256/galaxies/lum-light-tidal2/L15/rsd-radial-shift, tidal3: tng300-3/n256/galaxies/lum-light-tidal3/L15/rsd-radial-shift}
+    grid_shift_cells: [0, 128, 128]
+  # Tidal tensor eigenvalues of the lum-light galaxies (notebook 25 section 6i), smallest first: smoothed with a
+  # Gaussian of sigma_mpc, pad_mpc of mean density around the box. The extra channels "tidal" and "tidal_rolled".
+  tng300-3/n256/galaxies/lum-light-tidal1/L3/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal1_L3_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 1 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 3.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L3/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal2/L3/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal2_L3_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 2 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 3.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L3/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal3/L3/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal3_L3_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 3 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 3.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L3/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal1/L3/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal1_L3_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 1 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 3.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L3/rsd-radial-shift
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/n256/galaxies/lum-light-tidal2/L3/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal2_L3_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 2 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 3.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L3/rsd-radial-shift
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/n256/galaxies/lum-light-tidal3/L3/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal3_L3_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 3 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 3.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L3/rsd-radial-shift
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/n256/galaxies/lum-light-tidal1/L5/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal1_L5_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 1 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 5.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L5/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal2/L5/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal2_L5_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 2 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 5.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L5/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal3/L5/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal3_L5_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 3 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 5.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L5/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal1/L5/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal1_L5_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 1 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 5.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L5/rsd-radial-shift
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/n256/galaxies/lum-light-tidal2/L5/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal2_L5_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 2 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 5.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L5/rsd-radial-shift
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/n256/galaxies/lum-light-tidal3/L5/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal3_L5_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 3 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 5.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L5/rsd-radial-shift
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/n256/galaxies/lum-light-tidal1/L7/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal1_L7_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 1 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 7.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L7/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal2/L7/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal2_L7_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 2 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 7.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L7/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal3/L7/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal3_L7_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 3 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 7.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L7/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal1/L7/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal1_L7_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 1 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 7.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L7/rsd-radial-shift
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/n256/galaxies/lum-light-tidal2/L7/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal2_L7_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 2 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 7.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L7/rsd-radial-shift
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/n256/galaxies/lum-light-tidal3/L7/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal3_L7_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 3 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 7.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L7/rsd-radial-shift
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/n256/galaxies/lum-light-tidal1/L10/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal1_L10_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 1 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 10.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L10/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal2/L10/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal2_L10_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 2 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 10.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L10/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal3/L10/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal3_L10_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 3 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 10.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L10/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal1/L10/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal1_L10_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 1 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 10.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L10/rsd-radial-shift
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/n256/galaxies/lum-light-tidal2/L10/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal2_L10_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 2 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 10.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L10/rsd-radial-shift
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/n256/galaxies/lum-light-tidal3/L10/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal3_L10_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 3 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 10.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L10/rsd-radial-shift
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/n256/galaxies/lum-light-tidal1/L12/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal1_L12_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 1 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 12.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L12/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal2/L12/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal2_L12_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 2 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 12.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L12/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal3/L12/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal3_L12_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 3 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 12.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L12/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal1/L12/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal1_L12_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 1 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 12.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L12/rsd-radial-shift
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/n256/galaxies/lum-light-tidal2/L12/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal2_L12_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 2 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 12.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L12/rsd-radial-shift
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/n256/galaxies/lum-light-tidal3/L12/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal3_L12_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 3 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 12.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L12/rsd-radial-shift
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/n256/galaxies/lum-light-tidal1/L15/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal1_L15_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 1 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 15.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L15/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal2/L15/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal2_L15_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 2 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 15.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L15/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal3/L15/rsd-radial:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal3_L15_rsd_radial_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 3 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 15.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L15/rsd-radial
+  tng300-3/n256/galaxies/lum-light-tidal1/L15/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal1_L15_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 1 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 15.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L15/rsd-radial-shift
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/n256/galaxies/lum-light-tidal2/L15/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal2_L15_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 2 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 15.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L15/rsd-radial-shift
+    grid_shift_cells: [0, 128, 128]
+  tng300-3/n256/galaxies/lum-light-tidal3/L15/rsd-radial-shift:
+    file: TNG/n256/galaxies/rsd/lum_light_tidal3_L15_rsd_radial_shift_n256.npz
+    sim: tng300-3
+    field: tidal eigenvalue 3 of 3
+    tracer: galaxies
+    weights: luminosity
+    spacing: 15.0
+    sigma_mpc: 1.5
+    pad_mpc: 50.0
+    rsd: radial
+    observer: [0.0, 0.0, 0.0]
+    source: tng300-3/n256/galaxies/lum-light/L15/rsd-radial-shift
     grid_shift_cells: [0, 128, 128]
   tng300-3/galaxies/lum-light/L12/rsd-radial:
     file: TNG/galaxies/rsd/lum_light_L12_rsd_radial.npz

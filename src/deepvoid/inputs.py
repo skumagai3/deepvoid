@@ -51,17 +51,26 @@ galaxies next to an input, named in the input's catalog entry under ``extra``:
   input's galaxies weighted by luminosity if red, else 0; red by
   ``observe.photometry.zehavi_red``), handled like the input (raw and smoothed
   channels, log-standardized).
+- ``tidal``: the three eigenvalues of the tidal tensor of the input's own
+  galaxies, smallest first, from three saved grids (catalog links ``tidal1``,
+  ``tidal2``, ``tidal3``; :func:`tidal_eigenvalues`, notebook 25 section 6i).
+  Scaled with arcsinh, then standardized (``preprocess.Arcsinh``).
+- ``tidal_rolled``: the same three grids moved by half the box along every
+  axis (``np.roll``). It is the control for ``tidal``: channels with the same
+  values and texture that say nothing about the voxel they are attached to.
 """
 
 from __future__ import annotations
 
 import numpy as np
+import scipy.fft as sfft
 from scipy import ndimage
 
 from .catalog import Catalog
 from .config import los_swap, n_los_channels
+from .labels import tweb_eigenvalues
 from .observe import los_to_z
-from .preprocess import MinMax, Normalizer, Standard, normalizer
+from .preprocess import Arcsinh, MinMax, Normalizer, Standard, normalizer
 
 
 def smoothing_cells(smoothing: dict, spacing: float | None, cell_size: float) -> float:
@@ -104,12 +113,42 @@ def smoothing_edges(meta: dict) -> str:
     return "normalized" if meta.get("rsd") == "radial" else "wrap"
 
 
-EXTRA_CHANNELS = ("counts", "color", "color_wide", "wide", "red")
+EXTRA_CHANNELS = ("counts", "color", "color_wide", "wide", "red", "tidal", "tidal_rolled")
 # kinds handled like the input (raw and smoothed channels), each with its own catalog grid
 DENSITY_EXTRAS = ("counts", "red")
 # kinds standardized without a logarithm
 RATIO_EXTRAS = ("color", "color_wide")
+# three channels each, from the catalog links in TIDAL_LINKS (smallest eigenvalue first)
+TIDAL_EXTRAS = ("tidal", "tidal_rolled")
+TIDAL_LINKS = ("tidal1", "tidal2", "tidal3")
 WIDE_FACTOR = 2.0       # color_wide and wide: this many times the data.smoothing sigma
+
+
+def tidal_eigenvalues(density: np.ndarray, sigma_cells: float, edges: str = "wrap",
+                      pad_cells: float = 0.0) -> np.ndarray:
+    """Eigenvalues of the tidal tensor of a smoothed tracer field, ascending, (n, n, n, 3).
+
+    The steps are those of the T-web labels, on tracers instead of the dark
+    matter: smooth with a Gaussian, divide by the mean, solve the Poisson
+    equation, take the eigenvalues of the second derivatives of the potential.
+
+    ``edges="wrap"``: a periodic box. ``edges="normalized"`` (radial redshift
+    space): smoothed as in :func:`smooth_field`, then surrounded by at least
+    ``pad_cells`` cells at the mean density, so the Fourier transform doesn't
+    connect opposite faces.
+    """
+    density = np.asarray(density, np.float32)
+    mean = float(density.mean(dtype=np.float64))
+    if not mean > 0:
+        raise ValueError("the density grid is empty")
+    smooth = smooth_field(density, sigma_cells, edges)
+    if edges == "wrap":
+        return tweb_eigenvalues(smooth, 0.0, mean=mean)
+    n = density.shape[0]
+    side = sfft.next_fast_len(n + int(np.ceil(pad_cells)), real=True)
+    padded = np.full((side,) * 3, mean, np.float32)
+    padded[:n, :n, :n] = smooth
+    return tweb_eigenvalues(padded, 0.0, mean=mean)[:n, :n, :n].copy()
 
 
 def _density_channels(key: str, data: np.ndarray, smoothing: dict | None, sigma, edges) -> dict:
@@ -127,8 +166,9 @@ def channels(catalog: Catalog, name: str, smoothing: dict | None,
 
     ``extra``: extra channels from ``data.extra_channels`` (see the module
     docstring), in the order given; keys ``<name>#counts`` and ``<name>#red``
-    (each with ``#smooth``), ``<name>#color``, ``<name>#color_wide`` and
-    ``<name>#wide``.
+    (each with ``#smooth``), ``<name>#color``, ``<name>#color_wide``,
+    ``<name>#wide``, and ``<name>#tidal#1`` to ``#3`` (or ``#tidal_rolled#1``
+    to ``#3``).
     """
     vol = catalog.load(name)
     sigma, edges = None, smoothing_edges(vol.meta)
@@ -145,6 +185,17 @@ def channels(catalog: Catalog, name: str, smoothing: dict | None,
     for kind in extra:
         if kind not in EXTRA_CHANNELS:
             raise ValueError(f"unknown extra channel {kind!r}; known: {EXTRA_CHANNELS}")
+        if kind in TIDAL_EXTRAS:
+            for i, link in enumerate(TIDAL_LINKS, start=1):
+                if link not in links:
+                    raise KeyError(f"{name} has no extra grid {link!r} in the catalog (its 'extra' entry)")
+                grid = catalog.load(links[link]).data
+                if grid.shape != vol.data.shape:
+                    raise ValueError(f"{links[link]} has shape {grid.shape}, {name} has {vol.data.shape}")
+                if kind == "tidal_rolled":
+                    grid = np.roll(grid, [size // 2 for size in grid.shape], axis=(0, 1, 2))
+                out[f"{name}#{kind}#{i}"] = grid
+            continue
         if kind != "wide" and not smoothing and kind not in DENSITY_EXTRAS:
             raise ValueError(f"the {kind} channel needs data.smoothing")
         if kind == "wide":
@@ -198,7 +249,8 @@ def build(catalog: Catalog, name: str, smoothing: dict | None, norms: dict,
     dicts); a channel missing from it is fit on ``train_mask`` and added.
     ``kind`` chooses what is fit: ``"log_standard"`` (:class:`Normalizer`) or
     ``"minmax"`` (:class:`MinMax`, the first paper's scaling). A color
-    or color_wide channel (``extra``) is always fit with :class:`Standard`.
+    or color_wide channel (``extra``) is always fit with :class:`Standard`,
+    and tidal channels with :class:`Arcsinh`.
     """
     if kind not in ("log_standard", "minmax"):
         raise ValueError("data.normalization must be 'log_standard' or 'minmax'")
@@ -209,6 +261,8 @@ def build(catalog: Catalog, name: str, smoothing: dict | None, norms: dict,
                 raise ValueError(f"no saved normalization for {key!r}")
             if key.rsplit("#", 1)[-1] in RATIO_EXTRAS:
                 fit = Standard.fit
+            elif key.split("#")[1:2] and key.split("#")[1] in TIDAL_EXTRAS:
+                fit = Arcsinh.fit
             else:
                 fit = MinMax.fit if kind == "minmax" else Normalizer.fit
             norms[key] = fit(data, train_mask).to_dict()
@@ -224,10 +278,12 @@ def n_channels(smoothing: dict | None, line_of_sight: dict | None = None, survey
     3 with ``distance: false``, none with ``channels: false``. ``survey`` is
     ``data.survey``: one coverage channel with ``coverage_channel: true``.
     ``extra`` is ``data.extra_channels``: ``counts`` and ``red`` add as many
-    channels as the density, the others one each.
+    channels as the density, ``tidal`` and ``tidal_rolled`` three, the others
+    one each.
     """
     density = 1 if not smoothing else (2 if smoothing.get("keep_raw", True) else 1)
-    extras = sum(density if k in DENSITY_EXTRAS else 1 for k in (extra or ()))
+    extras = sum(density if k in DENSITY_EXTRAS else len(TIDAL_LINKS) if k in TIDAL_EXTRAS else 1
+                 for k in (extra or ()))
     coverage = 1 if survey and survey.get("coverage_channel", True) else 0
     return density + extras + coverage + n_los_channels(line_of_sight)
 

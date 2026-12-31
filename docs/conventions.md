@@ -27,9 +27,14 @@ record the change in a dataset's metadata.
   smoothing (σ = λ for `sigma_spacing: 0.5`); `wide` the input itself smoothed
   with twice the smoothing (log-standardized), the scale control for
   `color_wide`; `red` the luminosity of red galaxies only (Zehavi et al. 2011
-  eq. 13, `observe.photometry.zehavi_red`; raw and smoothed, log-standardized).
+  eq. 13, `observe.photometry.zehavi_red`; raw and smoothed, log-standardized);
+  `tidal` the three eigenvalues of the tidal tensor of the input's own galaxies,
+  smoothed with a Gaussian of σ = 1.5 $h^{-1}$ Mpc (arcsinh, then standardized);
+  `tidal_rolled` the same grids moved by half the box along every axis, the
+  control for `tidal`.
   Channel order: input (raw, smoothed), the extra channels in the order listed
-  (`counts` and `red` each raw then smoothed), then coverage and line-of-sight
+  (`counts` and `red` each raw then smoothed, `tidal` smallest eigenvalue
+  first), then coverage and line-of-sight
   channels.
 
 ## Classes

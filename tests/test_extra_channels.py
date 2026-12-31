@@ -6,9 +6,12 @@ import yaml
 
 from deepvoid import Catalog
 from deepvoid.config import DEFAULTS, check_extra_channels
-from deepvoid.inputs import WIDE_FACTOR, build, channels, n_channels, smoothing_cells, smooth_field, weighted_mean
+from deepvoid.inputs import (WIDE_FACTOR, build, channels, n_channels, smoothing_cells, smooth_field, tidal_eigenvalues,
+                             weighted_mean)
+from deepvoid.labels import tweb_eigenvalues
 from deepvoid.observe.photometry import zehavi_red
 from deepvoid.io import save_volume
+from deepvoid.preprocess import Arcsinh, normalizer
 from deepvoid.volume import Volume
 
 N = 16
@@ -112,6 +115,55 @@ def test_new_kinds(tmp_path):
     for radial in (False, True):                                    # uniform color stays uniform when wide
         c, _ = _catalog(tmp_path, color=0.7, radial=radial)
         assert np.allclose(channels(c, "light", SMOOTH, ["color_wide"])["light#color_wide"], 0.7, atol=1e-5)
+
+
+def test_tidal_eigenvalues():
+    """Periodic: the T-web's own. Not periodic: nothing crosses the faces, and they add up to the density contrast."""
+    rng = np.random.default_rng(2)
+    d = rng.poisson(0.5, (N, N, N)).astype(np.float32)
+    assert np.allclose(tidal_eigenvalues(d, 1.2), tweb_eigenvalues(smooth_field(d, 1.2), 0.0), atol=1e-5)
+    eig = tidal_eigenvalues(d, 1.2, "normalized", 12)
+    assert eig.shape == (N, N, N, 3) and np.all(np.diff(eig, axis=-1) >= -1e-5)
+    contrast = smooth_field(d, 1.2, "normalized") / d.mean() - 1
+    offset = eig.sum(-1) - contrast                                 # the box's average contrast, dropped at k = 0
+    assert np.ptp(offset) < 1e-3 * contrast.std()
+    spike = np.full((N, N, N), 0.01, np.float32)
+    spike[0, 8, 8] = 50.0                                           # next to one face
+    wrapped, open_box = tidal_eigenvalues(spike, 1.2), tidal_eigenvalues(spike, 1.2, "normalized", 3 * N)
+    assert abs(wrapped[-1, 8, 8]).max() > 5 * abs(open_box[-1, 8, 8]).max()
+    with pytest.raises(ValueError):
+        tidal_eigenvalues(np.zeros((N, N, N), np.float32), 1.2)
+
+
+def test_tidal_channels(tmp_path):
+    """tidal and tidal_rolled: three channels each, the second moved by half the box."""
+    c, grids = _catalog(tmp_path)
+    eig = tidal_eigenvalues(grids["light"], 1.0)
+    links = {}
+    for i in (1, 2, 3):
+        save_volume(Volume(eig[..., i - 1], 64.0, {}), tmp_path / f"t{i}.npz", dtype="float32")
+        c.entries[f"t{i}"] = {"file": f"t{i}.npz", "field": "tidal eigenvalue"}
+        links[f"tidal{i}"] = f"t{i}"
+    c.entries["light"]["extra"].update(links)
+    for kind in ("tidal", "tidal_rolled"):
+        ch = channels(c, "light", SMOOTH, ["wide", kind])
+        assert list(ch) == ["light", "light#smooth", "light#wide"] + [f"light#{kind}#{i}" for i in (1, 2, 3)]
+        want = eig if kind == "tidal" else np.roll(eig, (N // 2,) * 3, axis=(0, 1, 2))
+        assert np.array_equal(np.stack([ch[f"light#{kind}#{i}"] for i in (1, 2, 3)], -1), want)
+        assert n_channels(SMOOTH, extra=["wide", kind]) == 6
+        norms, train = {}, np.zeros((N, N, N), bool)
+        train[:10] = True
+        x = build(c, "light", SMOOTH, norms, train, extra=["wide", kind])
+        assert x.shape == (N, N, N, 6) and norms[f"light#{kind}#3"]["kind"] == "arcsinh"
+        assert np.allclose(x[train][:, 3:].mean(0), 0, atol=1e-4) and np.allclose(x[train][:, 3:].std(0), 1, atol=1e-4)
+        assert np.array_equal(x, build(c, "light", SMOOTH, norms, None, extra=["wide", kind]))
+        check_extra_channels(_cfg(extra_channels=["wide", kind], smoothing=SMOOTH))
+        with pytest.raises(ValueError):
+            check_extra_channels(_cfg(extra_channels=["wide", kind], smoothing=SMOOTH, survey={"fill": "empty"}))
+        with pytest.raises(KeyError):
+            channels(c, "plain", SMOOTH, [kind])
+    fit = Arcsinh.fit(eig[..., 2])
+    assert np.array_equal(normalizer(fit.to_dict())(eig[..., 2]), fit(eig[..., 2]))
 
 
 def test_zehavi_red_cut():

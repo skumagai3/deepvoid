@@ -36,7 +36,8 @@ DEFAULTS: dict[str, Any] = {
                   "subcubes": None},
         "smoothing": None,
         # Extra channels from grids of the same galaxies, named in each input's
-        # catalog entry under "extra": a list of "counts", "color", "color_wide", "wide", "red" (see inputs.py).
+        # catalog entry under "extra": a list of "counts", "color", "color_wide", "wide", "red",
+        # "tidal", "tidal_rolled" (see inputs.py).
         "extra_channels": None,
         "normalization": "log_standard",
         "subcubes": None,
@@ -341,7 +342,7 @@ def check_extra_channels(cfg: dict) -> None:
         return
     if not isinstance(extra, (list, tuple)) or not extra:
         raise ValueError("data.extra_channels must be null or a non-empty list")
-    known = ("counts", "color", "color_wide", "wide", "red")      # inputs.EXTRA_CHANNELS
+    known = ("counts", "color", "color_wide", "wide", "red", "tidal", "tidal_rolled")   # inputs.EXTRA_CHANNELS
     bad = [k for k in extra if k not in known]
     if bad:
         raise ValueError(f"unknown data.extra_channels {bad}; known: {list(known)}")

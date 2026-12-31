@@ -102,12 +102,41 @@ class Standard:
         return asdict(self)
 
 
+@dataclass
+class Arcsinh:
+    """arcsinh(x), then standardized: x -> (arcsinh(x) - mean) / std.
+
+    For channels that take both signs and have long tails, such as the
+    eigenvalues of a tidal tensor (``inputs`` extra channel ``tidal``):
+    arcsinh is close to x below 1 and grows like a logarithm above it.
+    Fit on the training region.
+    """
+
+    mean: float
+    std: float
+    kind: str = "arcsinh"
+
+    @classmethod
+    def fit(cls, values: np.ndarray, region_mask: np.ndarray | None = None) -> "Arcsinh":
+        sample = np.arcsinh(values if region_mask is None else values[region_mask])
+        std = float(sample.std())
+        return cls(mean=float(sample.mean()), std=std if std > 0 else 1.0)
+
+    def __call__(self, values: np.ndarray) -> np.ndarray:
+        return ((np.arcsinh(values) - self.mean) / self.std).astype(np.float32)
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+
 def normalizer(settings: dict):
     """The normalizer saved as ``settings`` (a ``to_dict()`` result)."""
     if settings.get("kind") == "minmax":
         return MinMax(**settings)
     if settings.get("kind") == "standard":
         return Standard(**settings)
+    if settings.get("kind") == "arcsinh":
+        return Arcsinh(**settings)
     return Normalizer(**settings)
 
 
