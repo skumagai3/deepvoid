@@ -78,7 +78,7 @@ def test_options_off_leave_the_model_unchanged():
     """With the three options off, layer names and weight shapes are those of the plain U-Net."""
     pytest.importorskip("tensorflow")
     from deepvoid.models import unet3d
-    kw = dict(depth=3, base_filters=4, in_channels=5, los_conditioning={"blocks": "all", "units": 4}, n_los=3)
+    kw = dict(depth=3, base_filters=4, in_channels=5, los_conditioning={"blocks": ["enc0", "enc1", "bottom", "dec0", "dec1"], "units": 4}, n_los=3)
     a = unet3d(**kw)
     b = unet3d(**kw, residual=False, attention_gates=None, bottleneck_attention=None)
     assert [l.name for l in a.layers] == [l.name for l in b.layers]
