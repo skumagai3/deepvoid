@@ -51,6 +51,42 @@ def test_incomplete_cell_is_refused(tmp_path):
     assert grid.read_block((0, 0, 0), strict=False).sum() > 0
 
 
+def test_file_stopped_partway_can_be_added_again(tmp_path, monkeypatch):
+    import deepvoid.blockgrid as bg
+    rng = np.random.default_rng(4)
+    box, n_cells, block = 8.0, 4, 4
+    pos = rng.uniform(0, box, (3000, 3))
+    files = files_by_cell(pos, box, n_cells, rng)
+    big = max(range(len(files)), key=lambda i: len(np.unique(np.floor(files[i] / 2), axis=0)))
+    grid = BlockGrid(tmp_path, box, n_cells, block)
+    real_save, calls = bg._save, []
+
+    def failing_save(path, array):
+        calls.append(path)
+        if len(calls) > 1:
+            raise OSError("session ended")
+        real_save(path, array)
+
+    monkeypatch.setattr(bg, "_save", failing_save)
+    with pytest.raises(OSError):
+        grid.add_file(f"f{big}", files[big])
+    monkeypatch.setattr(bg, "_save", real_save)
+    assert not grid.is_done(f"f{big}")
+    for i in range(len(files)):
+        grid.add_file(f"f{i}", files[i])
+    assert not list((tmp_path / "done").glob("*.started"))
+    ref = cic(Tracers(pos=pos, mass=np.ones(len(pos)), box_size=box, meta={}), n_cells * block, weights=None).data
+    np.testing.assert_allclose(grid.read((0, 0, 0), n_cells * block), ref, rtol=1e-5, atol=1e-5)
+
+
+def test_cell_of_two_files_is_refused(tmp_path):
+    grid = BlockGrid(tmp_path, 8.0, 4, 4)
+    pos = np.random.default_rng(5).uniform(0, 2, (100, 3))
+    grid.add_file("a", pos)
+    with pytest.raises(RuntimeError):
+        grid.add_file("b", pos)
+
+
 def test_tile_covering_the_box_matches_the_full_fft():
     rng = np.random.default_rng(3)
     dens = rng.gamma(2.0, 1.0, (32, 32, 32)).astype(np.float32)

@@ -12,7 +12,11 @@ is added there directly; otherwise it is saved as a separate piece for that
 cell, and added when the cell is read. So each cell's own block is written
 once, by the file that holds it, and every file can be added in any order,
 in any session, without double counting: a file counts as added only once
-its record in ``done/`` exists, and that's written last.
+its record in ``done/`` exists, and that's written last. Before any of a
+file's blocks is written, a ``done/<file>.started`` note lists its cells, so
+a session that stops partway through a file can add it again: those cells'
+blocks are then overwritten, and any other cell that already has a block is
+an error (two files would hold the same cell).
 
 Layout under ``root``:
     blocks/c_<i>_<j>_<k>.npy      the cell's own particles, float32 (block^3)
@@ -57,7 +61,8 @@ class BlockGrid:
         return self.root / "blocks" / f"{self._name(cell)}.npy"
 
     def done(self) -> dict[str, dict]:
-        return {p.stem: json.loads(p.read_text()) for p in (self.root / "done").glob("*.json")}
+        return {p.stem: json.loads(p.read_text()) for p in (self.root / "done").glob("*.json")
+                if not p.name.endswith(".tmp")}
 
     def is_done(self, name: str) -> bool:
         return (self.root / "done" / f"{name}.json").exists()
@@ -127,9 +132,14 @@ class BlockGrid:
                     own[t][:part.shape[0], :part.shape[1], :part.shape[2]] += part
                 else:
                     pieces[(t, (dx, dy, dz))] = part
-        if any(self.has_block(c) for c in own):
-            raise RuntimeError(f"{name}: a cell of this file already has a block from another file: "
-                               f"{[c for c in own if self.has_block(c)]}")
+        started = self.root / "done" / f"{name}.started"
+        redo = {tuple(c) for c in json.loads(started.read_text())} if started.exists() else set()
+        clash = [c for c in own if self.has_block(c) and c not in redo]
+        if clash:
+            raise RuntimeError(f"{name}: a cell of this file already has a block from another file: {clash}")
+        tmp = started.with_suffix(".started.tmp")
+        tmp.write_text(json.dumps(sorted(list(c) for c in own)))
+        os.replace(tmp, started)
         for (t, d), part in pieces.items():
             folder = self.root / "halo" / self._name(t)
             folder.mkdir(exist_ok=True)
@@ -141,6 +151,7 @@ class BlockGrid:
         tmp = rec_path.with_suffix(".tmp")
         tmp.write_text(json.dumps(rec))
         os.replace(tmp, rec_path)
+        started.unlink()
         return rec
 
     # ---- reading
