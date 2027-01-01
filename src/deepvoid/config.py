@@ -64,6 +64,14 @@ DEFAULTS: dict[str, Any] = {
         "los_conditioning": None,
         "deep_supervision": False,
         "strip_pool": None,    # e.g. {axes: [z], length: 5}; see models.unet._strip_context
+        # Shortcut around the two convolutions of every block; see models.unet._conv_block.
+        "residual": False,
+        # Attention gates on skip connections: null, or {levels, gates_per_skip, output_transform},
+        # filled from ATTENTION_GATE_DEFAULTS; see models.unet._attention_gate and check_architecture.
+        "attention_gates": None,
+        # Transformer blocks after the bottleneck: null, or {blocks, heads, mlp_ratio}, filled from
+        # BOTTLENECK_ATTENTION_DEFAULTS; see models.unet.unet3d and check_architecture.
+        "bottleneck_attention": None,
         # Read only when arch is "unetr"; depth is then set by the patch size.
         "vit": {"patch": 8, "dim": 240, "blocks": 9, "heads": 8, "mlp_ratio": 4,
                 "stem": "patch"},       # "patch" or "conv" (stride-2 convolutions)
@@ -149,6 +157,7 @@ def load_config(source: str | Path | dict) -> dict[str, Any]:
     if cfg["training"]["data_device"] not in ("auto", "gpu", "cpu"):
         raise ValueError("training.data_device must be 'auto', 'gpu' or 'cpu'")
     check_arch(cfg)
+    check_architecture(cfg)
     check_distill(cfg)
     check_line_of_sight_setting(cfg)
     check_los_conditioning(cfg)
@@ -633,9 +642,11 @@ def check_arch(cfg: dict) -> None:
         raise ValueError("model.arch must be 'unet' or 'unetr'")
     if arch == "unet":
         return
-    for key in ("conditioning", "strip_pool", "los_conditioning"):
+    for key in ("conditioning", "strip_pool", "los_conditioning", "attention_gates", "bottleneck_attention"):
         if model[key] is not None:
             raise ValueError(f"model.{key} is not available with model.arch: unetr")
+    if model["residual"]:
+        raise ValueError("model.residual is not available with model.arch: unetr")
     if model["deep_supervision"]:
         raise ValueError("model.deep_supervision is not available with model.arch: unetr")
     patch = model["vit"]["patch"]
@@ -647,6 +658,62 @@ def check_arch(cfg: dict) -> None:
     if ev["crop"] > tr["crop"]:
         raise ValueError(f"evaluate.crop ({ev['crop']}) must not exceed training.crop "
                          f"({tr['crop']}) with model.arch: unetr")
+
+
+ATTENTION_GATE_DEFAULTS = {"gates_per_skip": 1, "output_transform": False}
+BOTTLENECK_ATTENTION_DEFAULTS = {"blocks": 1, "heads": 4, "mlp_ratio": 4}
+
+
+def check_architecture(cfg: dict) -> None:
+    """Validate ``model.residual``, ``model.attention_gates`` and ``model.bottleneck_attention``.
+
+    ``attention_gates``: null, or {levels: [...], gates_per_skip: n, output_transform: bool}.
+    ``levels`` is required (skip levels, 0 = full resolution, up to depth - 2); the
+    others are filled from ATTENTION_GATE_DEFAULTS. ``bottleneck_attention``: null,
+    or {blocks, heads, mlp_ratio}, filled from BOTTLENECK_ATTENTION_DEFAULTS; the
+    bottleneck width (base_filters * 2^(depth - 1)) must be divisible by ``heads``.
+    """
+    model = cfg["model"]
+    if not isinstance(model["residual"], bool):
+        raise ValueError("model.residual must be true or false")
+
+    def count(value, what, low):
+        if isinstance(value, bool) or not isinstance(value, int) or value < low:
+            raise ValueError(f"{what} must be a whole number of at least {low}")
+
+    gates = model["attention_gates"]
+    if gates is not None:
+        if not isinstance(gates, dict) or "levels" not in gates:
+            raise ValueError("model.attention_gates must be null or {levels: [...], gates_per_skip: n, "
+                             "output_transform: true | false}")
+        unknown = set(gates) - {"levels", *ATTENTION_GATE_DEFAULTS}
+        if unknown:
+            raise KeyError(f"unknown model.attention_gates setting(s): {sorted(unknown)}")
+        for key, value in ATTENTION_GATE_DEFAULTS.items():
+            gates.setdefault(key, value)
+        levels, top = gates["levels"], model["depth"] - 2
+        if (not isinstance(levels, list) or not levels or len(set(levels)) != len(levels)
+                or any(isinstance(v, bool) or not isinstance(v, int) or not 0 <= v <= top for v in levels)):
+            raise ValueError(f"model.attention_gates.levels must be a list of distinct skip levels from 0 to {top}")
+        count(gates["gates_per_skip"], "model.attention_gates.gates_per_skip", 1)
+        if not isinstance(gates["output_transform"], bool):
+            raise ValueError("model.attention_gates.output_transform must be true or false")
+
+    attn = model["bottleneck_attention"]
+    if attn is not None:
+        if not isinstance(attn, dict):
+            raise ValueError("model.bottleneck_attention must be null or {blocks, heads, mlp_ratio}")
+        unknown = set(attn) - set(BOTTLENECK_ATTENTION_DEFAULTS)
+        if unknown:
+            raise KeyError(f"unknown model.bottleneck_attention setting(s): {sorted(unknown)}")
+        for key, value in BOTTLENECK_ATTENTION_DEFAULTS.items():
+            attn.setdefault(key, value)
+        for key in BOTTLENECK_ATTENTION_DEFAULTS:
+            count(attn[key], f"model.bottleneck_attention.{key}", 1)
+        width = model["base_filters"] * 2 ** (model["depth"] - 1)
+        if width % attn["heads"]:
+            raise ValueError(f"the bottleneck width ({width}) must be divisible by "
+                             f"model.bottleneck_attention.heads ({attn['heads']})")
 
 
 def check_strip_pool(strip: dict | None) -> None:

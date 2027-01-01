@@ -91,23 +91,33 @@ class TransformerBlock(layers.Layer):
     where attention is multi-head self-attention over all tokens in the crop
     and mlp is two dense layers (dim -> mlp_ratio * dim -> dim) with a GELU
     between them. The result is reshaped back to the grid.
+
+    With ``zero_start``, the attention's output projection and the MLP's last
+    layer start at zero, so the block starts as the identity (as Wang et al.
+    2018 do for their non-local block with a zero-initialized normalization
+    after it). Used where a block is added to a convolutional network, so
+    the untrained network computes the same as without it.
     """
 
-    def __init__(self, dim: int, heads: int, mlp_ratio: int = 4, **kwargs):
+    def __init__(self, dim: int, heads: int, mlp_ratio: int = 4, zero_start: bool = False, **kwargs):
         super().__init__(**kwargs)
         if dim % heads:
             raise ValueError(f"dim ({dim}) must be divisible by heads ({heads})")
-        self.dim, self.heads, self.mlp_ratio = dim, heads, mlp_ratio
+        self.dim, self.heads, self.mlp_ratio, self.zero_start = dim, heads, mlp_ratio, zero_start
         self.norm1 = layers.LayerNormalization(epsilon=1e-6, name="norm1")
         self.attention = layers.MultiHeadAttention(heads, dim // heads, name="attention")
         self.norm2 = layers.LayerNormalization(epsilon=1e-6, name="norm2")
         self.mlp_in = layers.Dense(mlp_ratio * dim, activation="gelu", name="mlp_in")
-        self.mlp_out = layers.Dense(dim, name="mlp_out")
+        self.mlp_out = layers.Dense(dim, kernel_initializer="zeros" if zero_start else "glorot_uniform",
+                                    name="mlp_out")
 
     def build(self, input_shape):
         seq = (input_shape[0], None, self.dim)
         self.norm1.build(seq)
         self.attention.build(seq, seq)
+        if self.zero_start:
+            kernel = self.attention.output_dense.kernel
+            kernel.assign(ops.zeros(kernel.shape, dtype=kernel.dtype))
         self.norm2.build(seq)
         self.mlp_in.build(seq)
         self.mlp_out.build((input_shape[0], None, self.mlp_ratio * self.dim))
@@ -121,8 +131,11 @@ class TransformerBlock(layers.Layer):
         return ops.reshape(x, grid)
 
     def get_config(self):
-        return {**super().get_config(), "dim": self.dim, "heads": self.heads,
-                "mlp_ratio": self.mlp_ratio}
+        config = {**super().get_config(), "dim": self.dim, "heads": self.heads,
+                  "mlp_ratio": self.mlp_ratio}
+        if self.zero_start:            # left out when off, so saved UNETR configs stay as they were
+            config["zero_start"] = True
+        return config
 
 
 def _up_block(x, filters: int, batch_norm: bool, bn_momentum: float, name: str):

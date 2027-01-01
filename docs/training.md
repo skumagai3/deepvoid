@@ -36,6 +36,9 @@ as `config.yaml` in the run folder.
 | `model.deep_supervision` | false | Extra training outputs at each coarser level; see below |
 | `model.strip_pool` | null | Strip pooling after the bottleneck, e.g. `{axes: [z], length: 5}`; see below |
 | `model.los_conditioning` | null | Line-of-sight conditioning of chosen blocks, e.g. `{blocks: [enc0, bottom], units: 32}` or `{blocks: all}`; see "Radial line of sight" below |
+| `model.residual` | false | A shortcut around the two convolutions of every block; see below |
+| `model.attention_gates` | null | Attention gates on chosen skip connections, e.g. `{levels: [1, 2]}`; see below |
+| `model.bottleneck_attention` | null | Transformer blocks after the bottleneck, e.g. `{blocks: 1, heads: 4, mlp_ratio: 4}`; see below |
 | `training.crop` | 96 | Training crop side in cells |
 | `training.batch_size` | 8 | Crops per step |
 | `training.steps_per_epoch` | 200 | Steps between validation passes |
@@ -423,6 +426,61 @@ wide, and must be odd so the window is centered. At depth 5 on the
 $0.4\thinspace h^{-1}$ Mpc TNG grid, `length: 5` spans 80 grid cells,
 $32\thinspace h^{-1}$ Mpc.
 
+Residual blocks: With `model.residual: true`, every convolution block
+(encoder, bottleneck and decoder) gets a shortcut from its input to its
+output, added after the second convolution's normalization (and FiLM, if
+any) and before its ReLU: the post-activation block of He et al. (2016,
+[arXiv:1512.03385](https://arxiv.org/abs/1512.03385)). Every block of
+this U-Net changes the number of channels (the first from the input
+channels, each encoder block doubles them, each decoder block halves the
+joined channels), so the shortcut is always a $1\times1\times1$
+convolution with batch normalization, never the identity; they call this a
+projection shortcut. The number of blocks, max pooling and batch
+normalization stay as they are. nnU-Net's residual encoder (Isensee et al.
+2024, [arXiv:2404.09556](https://arxiv.org/abs/2404.09556)) differs: it
+has residual blocks in the encoder only, more of them at coarser levels,
+strided-convolution downsampling and instance normalization.
+
+Attention gates: With `model.attention_gates: {levels: [...]}`, the skip
+connection at each listed level (0 is full resolution, the coarsest skip
+is depth - 2) is scaled before it is joined to the upsampled decoder
+features, as in Attention U-Net (Oktay et al. 2018,
+[arXiv:1804.03999](https://arxiv.org/abs/1804.03999)). With $x$ the skip
+features and $g$ the decoder features on the grid twice as coarse (the
+ones about to be upsampled to this level),
+
+$$\alpha = \sigma\big(\psi(\mathrm{ReLU}(W_x x + W_g g + b_g)) + b_\psi\big),$$
+
+where $W_x$ is a $2\times2\times2$ convolution with stride 2 and no bias,
+bringing $x$ to $g$'s grid, $W_g$ and $\psi$ are $1\times1\times1$
+convolutions, $\psi$ to a single channel, and $\sigma$ is the sigmoid.
+$\alpha$, one number between 0 and 1 per voxel, is brought to $x$'s grid
+by trilinear interpolation and multiplies every channel of $x$. $\psi$
+starts at zero, so every gate starts at $\alpha = 0.5$ everywhere. The
+paper leaves the finest skip ungated. `gates_per_skip: 2` and
+`output_transform: true` add what the paper's code has beyond its
+equations: several gates on one skip, joined by a $1\times1\times1$
+convolution, batch normalization and ReLU, and a $1\times1\times1$
+convolution and batch normalization after each gate. The layers
+`gate{level}_alpha` hold the coefficients.
+
+Bottleneck attention: With `model.bottleneck_attention: {blocks, heads,
+mlp_ratio}`, transformer blocks follow the bottleneck's convolution
+block, so every bottleneck cell of the crop can draw on every other
+(multi-head self-attention, then two dense layers, each with layer
+normalization before it and added to its input, as in the UNETR blocks
+below). There is no position embedding, as in the non-local blocks of
+Wang et al. (2018, [arXiv:1711.07971](https://arxiv.org/abs/1711.07971)),
+so the block works on any crop size. Each block's attention output and
+last dense layer start at zero, so the block starts as the identity and
+the untrained model computes what the plain U-Net computes. The
+bottleneck width, `base_filters` $\times 2^{\mathrm{depth}-1}$, must be
+divisible by `heads`.
+
+With none of the three, the model and its layer names are exactly those of
+the plain U-Net, so models trained before they existed load and predict
+unchanged.
+
 Redshift-space inputs: Inputs marked `rsd: true` in the catalog have
 their tracers moved along one axis, the line of sight (`los_axis`), by
 their peculiar velocities; the labels stay the real-space T-web. Rotating
@@ -572,7 +630,8 @@ $2^m$, the decoder has $m + 1$ levels, and level $j$ ($1/2^j$ resolution)
 takes block $\mathrm{round}(j \cdot \mathrm{blocks}/m)$; the last block is the
 bottleneck. With 16-cell patches and 12 blocks this picks blocks 3, 6, 9
 and 12, as in the paper. `model.depth`, `conditioning`,
-`deep_supervision` and `strip_pool` do not apply.
+`deep_supervision`, `strip_pool`, `residual`, `attention_gates` and
+`bottleneck_attention` do not apply.
 
 Differences from the paper:
 
