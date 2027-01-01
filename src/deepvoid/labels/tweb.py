@@ -165,16 +165,8 @@ def _wavenumbers(n: int):
     return k[:, None, None], k[None, :, None], (sfft.rfftfreq(n) * n).astype(np.float32)[None, None, :]
 
 
-def long_range_tidal(coarse: np.ndarray, factor: int, sigma_cells: float, r_s: float, mean: float) -> dict:
-    """Large-scale part of the tidal tensor, from a coarse grid of the whole periodic box.
-
-    ``coarse`` holds the sums of ``factor``^3 fine voxels (n_c^3 cells);
-    ``mean`` is the mean density of a fine voxel; ``sigma_cells`` (the T-web
-    smoothing) and ``r_s`` are in fine voxels. The window of the block sum is
-    divided out, the Gaussian smoothing and exp(-k^2 r_s^2) applied, and the
-    result moved by half a block so that coarse point i sits on fine voxel
-    factor * i. Returns the six components, (n_c^3) float32 each, keyed (i, j).
-    """
+def _long_range_spectrum(coarse: np.ndarray, factor: int, sigma_cells: float, r_s: float, mean: float):
+    # smoothed, window-corrected, shifted large-scale density of the coarse grid in Fourier space
     n, f = coarse.shape[0], int(factor)
     d = (coarse / (mean * f ** 3) - 1.0).astype(np.float32)
     d_k = sfft.rfftn(d, workers=-1)
@@ -189,9 +181,40 @@ def long_range_tidal(coarse: np.ndarray, factor: int, sigma_cells: float, r_s: f
     d_k *= np.exp(2j * np.pi * (kx + ky + kz) * s / n).astype(np.complex64)
     k2 = kx ** 2 + ky ** 2 + kz ** 2
     k2[0, 0, 0] = 1.0
-    ks = (kx, ky, kz)
+    return d_k, (kx, ky, kz), k2
+
+
+def long_range_tidal(coarse: np.ndarray, factor: int, sigma_cells: float, r_s: float, mean: float) -> dict:
+    """Large-scale part of the tidal tensor, from a coarse grid of the whole periodic box.
+
+    ``coarse`` holds the sums of ``factor``^3 fine voxels (n_c^3 cells);
+    ``mean`` is the mean density of a fine voxel; ``sigma_cells`` (the T-web
+    smoothing) and ``r_s`` are in fine voxels. The window of the block sum is
+    divided out, the Gaussian smoothing and exp(-k^2 r_s^2) applied, and the
+    result moved by half a block so that coarse point i sits on fine voxel
+    factor * i. Returns the six components, (n_c^3) float32 each, keyed (i, j).
+    """
+    n = coarse.shape[0]
+    d_k, ks, k2 = _long_range_spectrum(coarse, factor, sigma_cells, r_s, mean)
     return {(i, j): sfft.irfftn(d_k * (ks[i] * ks[j] / k2), s=(n, n, n), workers=-1).astype(np.float32)
             for i, j in _PAIRS}
+
+
+def long_range_coefficients_from_coarse(coarse: np.ndarray, factor: int, sigma_cells: float, r_s: float,
+                                        mean: float) -> dict:
+    """``long_range_coefficients(long_range_tidal(...))``, one component at a time to keep memory low.
+
+    Peak memory about 3 component arrays plus the six results (for a 640^3
+    coarse grid: about 9 GB).
+    """
+    n = coarse.shape[0]
+    d_k, ks, k2 = _long_range_spectrum(coarse, factor, sigma_cells, r_s, mean)
+    out = {}
+    for i, j in _PAIRS:
+        c = sfft.irfftn(d_k * (ks[i] * ks[j] / k2), s=(n, n, n), workers=-1).astype(np.float32)
+        out[(i, j)] = ndimage.spline_filter(c, order=3, mode="grid-wrap", output=np.float32)
+        del c
+    return out
 
 
 def long_range_coefficients(components: dict) -> dict:
@@ -260,3 +283,37 @@ def block_sums(density: np.ndarray, factor: int) -> np.ndarray:
     """Sums of factor^3 blocks of a grid whose side is a multiple of ``factor``."""
     n = density.shape[0] // factor
     return density.reshape(n, factor, n, factor, n, factor).sum(axis=(1, 3, 5), dtype=np.float64).astype(np.float32)
+
+
+def split_tile_labels(padded: np.ndarray, pad: int, lo, sigma_cells: float, r_s: float, mean: float,
+                      coefficients: dict, factor: int, threshold: float = 0.65) -> np.ndarray:
+    """T-web classes (uint8, number of eigenvalues above ``threshold``) in the core of a padded tile."""
+    eig = split_tile_eigenvalues(padded, pad, lo, sigma_cells, r_s, mean, coefficients, factor)
+    return (eig > threshold).sum(axis=-1).astype(np.uint8)
+
+
+def split_tweb_labels(density: np.ndarray, sigma_cells: float, r_s: float, pad: int, core: int, factor: int,
+                      threshold: float = 0.65, mean: float | None = None, log=None) -> np.ndarray:
+    """T-web classes of a whole periodic grid held in memory, computed tile by tile with the split.
+
+    The same steps a grid too large for one FFT goes through (doc 30 section
+    12), for comparison with ``tweb_labels`` on grids where one FFT works.
+    ``core`` and ``factor`` must divide the grid side; ``r_s`` and ``pad`` are
+    in voxels. ``log``, if given, is called with a line per tile.
+    """
+    n = density.shape[0]
+    if n % core or n % factor:
+        raise ValueError(f"core {core} and factor {factor} must divide the grid side {n}")
+    mean = float(density.mean()) if mean is None else float(mean)
+    coefficients = long_range_coefficients_from_coarse(block_sums(density, factor), factor, sigma_cells, r_s, mean)
+    out = np.empty(density.shape, np.uint8)
+    starts = range(0, n, core)
+    for x in starts:
+        for y in starts:
+            for z in starts:
+                padded = periodic_window(density, (x - pad, y - pad, z - pad), core + 2 * pad)
+                out[x:x + core, y:y + core, z:z + core] = split_tile_labels(
+                    padded, pad, (x, y, z), sigma_cells, r_s, mean, coefficients, factor, threshold)
+                if log:
+                    log(f"tile ({x}, {y}, {z}) done")
+    return out

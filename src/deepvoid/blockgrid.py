@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections import OrderedDict
 from pathlib import Path
 
 import numpy as np
@@ -44,8 +45,12 @@ def _save(path: Path, array: np.ndarray) -> None:
 
 
 class BlockGrid:
-    def __init__(self, root: str | os.PathLike, box_size: float, n_cells: int, block: int):
+    def __init__(self, root: str | os.PathLike, box_size: float, n_cells: int, block: int, cache_blocks: int = 0):
+        """``cache_blocks``: how many blocks ``read_block`` keeps in memory (least recently used dropped
+        first), so reading overlapping tiles doesn't read the same blocks from disk again. 0: none."""
         self.root = Path(root)
+        self.cache_blocks = int(cache_blocks)
+        self._cache: OrderedDict = OrderedDict()
         self.box_size, self.n_cells, self.block = float(box_size), int(n_cells), int(block)
         self.n = self.n_cells * self.block
         self.voxel = self.box_size / self.n
@@ -164,6 +169,9 @@ class BlockGrid:
         layer on those faces.
         """
         cell = tuple(int(v) % self.n_cells for v in cell)
+        if (cell, strict) in self._cache:
+            self._cache.move_to_end((cell, strict))
+            return self._cache[(cell, strict)]
         if not self.has_block(cell) or (strict and not self.complete(cell)):
             raise KeyError(f"cell {cell} isn't complete: its block or a lower neighbour's is missing")
         a = np.load(self.block_path(cell))
@@ -174,7 +182,26 @@ class BlockGrid:
                     continue
                 part = np.load(p)
                 a[:part.shape[0], :part.shape[1], :part.shape[2]] += part
+        if self.cache_blocks:
+            a.flags.writeable = False                      # shared by later reads
+            self._cache[(cell, strict)] = a
+            while len(self._cache) > self.cache_blocks:
+                self._cache.popitem(last=False)
         return a
+
+    def block_sums(self, factor: int) -> np.ndarray:
+        """The whole grid as sums of ``factor``^3 voxels, (n / factor)^3 float32; every cell must be complete."""
+        if self.block % factor:
+            raise ValueError(f"factor {factor} must divide the block side {self.block}")
+        m = self.block // factor
+        out = np.empty((self.n // factor,) * 3, np.float32)
+        for i in range(self.n_cells):
+            for j in range(self.n_cells):
+                for k in range(self.n_cells):
+                    a = self.read_block((i, j, k))
+                    out[i * m:(i + 1) * m, j * m:(j + 1) * m, k * m:(k + 1) * m] = (
+                        a.reshape(m, factor, m, factor, m, factor).sum(axis=(1, 3, 5), dtype=np.float64))
+        return out
 
     def read(self, lo, size: int, strict: bool = True) -> np.ndarray:
         """The periodic cube of ``size`` voxels starting at voxel ``lo``, from the blocks it touches.

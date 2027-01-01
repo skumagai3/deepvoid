@@ -114,3 +114,36 @@ def test_split_tidal_matches_the_full_fft():
     got = split_tile_eigenvalues(periodic_window(dens, lo - pad, core + 2 * pad), pad, lo, sig, 6.0, mean, coeffs, 4)
     want = periodic_window(full, lo, core)
     assert np.sqrt(np.mean((got - want) ** 2)) < 0.02 * np.sqrt(np.mean(want ** 2))
+
+
+def test_split_labels_of_whole_grid_match_one_fft():
+    from deepvoid.labels import split_tweb_labels, tweb_eigenvalues
+    from scipy import ndimage
+    rng = np.random.default_rng(6)
+    g = ndimage.gaussian_filter(rng.normal(0, 1, (64, 64, 64)), 1.5, mode="wrap")
+    dens = np.exp(1.5 * g / g.std()).astype(np.float32)
+    ref = (tweb_eigenvalues(dens, 1.5) > 0.65).sum(axis=-1)
+    assert np.mean(ref > 0) > 0.05                                  # structure, not all void
+    split = split_tweb_labels(dens, 1.5, r_s=4, pad=16, core=32, factor=4)
+    assert np.mean(split != ref) < 0.005
+
+
+def test_labels_from_block_grid_match_in_memory(tmp_path):
+    from deepvoid.labels import long_range_coefficients_from_coarse, split_tile_labels, split_tweb_labels
+    rng = np.random.default_rng(7)
+    box, n_cells, block = 16.0, 4, 8
+    pos = rng.uniform(0, box, (40000, 3))
+    grid = BlockGrid(tmp_path, box, n_cells, block, cache_blocks=30)
+    for i, f in enumerate(files_by_cell(pos, box, n_cells, rng)):
+        grid.add_file(f"f{i}", f)
+    dens = grid.read((0, 0, 0), grid.n)
+    mean, pad, r_s, factor, sigma = len(pos) / grid.n ** 3, 8, 2.0, 2, 1.0
+    ref = split_tweb_labels(dens, sigma, r_s, pad, block, factor, mean=mean)
+    np.testing.assert_allclose(grid.block_sums(factor), dens.reshape(16, 2, 16, 2, 16, 2).sum(axis=(1, 3, 5)),
+                               rtol=1e-5)
+    coeff = long_range_coefficients_from_coarse(grid.block_sums(factor), factor, sigma, r_s, mean)
+    for cell in [(0, 0, 0), (3, 1, 2)]:
+        lo = [c * block for c in cell]
+        padded = grid.read([l - pad for l in lo], block + 2 * pad)
+        lab = split_tile_labels(padded, pad, lo, sigma, r_s, mean, coeff, factor)
+        np.testing.assert_array_equal(lab, ref[lo[0]:lo[0] + block, lo[1]:lo[1] + block, lo[2]:lo[2] + block])
