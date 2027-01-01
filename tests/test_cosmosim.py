@@ -317,3 +317,33 @@ def test_rate_limit_is_waited_out(monkeypatch):
     monkeypatch.setattr(cosmosim.time, "sleep", waits.append)
     assert cosmosim.fetch_range("https://example.org/f", "tok", 0, 3) == b"abc"
     assert waits == [90.0, 120.0]
+
+
+def test_fetch_file_retries_server_errors_and_dropped_connections(tmp_path, monkeypatch):
+    import requests
+
+    class Status(FakeResponse):
+        def __init__(self, code):
+            super().__init__(b"", "text/html")
+            self.status_code = code
+
+        def raise_for_status(self):
+            raise requests.HTTPError(f"{self.status_code} Server Error")
+
+    class Dropped(FakeResponse):
+        def iter_content(self, n):
+            yield self.body[:3]
+            raise requests.exceptions.ChunkedEncodingError("connection broken")
+
+    answers = [Status(504), Dropped(b"y" * 10, "application/octet-stream"), Status(502),
+               FakeResponse(b"x" * 10, "application/octet-stream")]
+    monkeypatch.setattr(requests, "get", lambda url, **k: answers.pop(0))
+    log = []
+    path = cosmosim.fetch_file("https://example.org/snap_130.5", tmp_path / "snap_130.5", "tok",
+                               waits=(0, 0, 0), log=log.append)
+    assert path.read_bytes() == b"x" * 10 and len(log) == 3 and not list(tmp_path.glob("*.part"))
+    answers[:] = [Status(504), Status(504)]
+    with pytest.raises(requests.HTTPError, match="504"):
+        cosmosim.fetch_file("https://example.org/snap_130.6", tmp_path / "snap_130.6", "tok",
+                            waits=(0,), log=log.append)
+    assert not list(tmp_path.glob("snap_130.6*"))

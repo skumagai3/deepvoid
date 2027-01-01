@@ -288,19 +288,27 @@ def _get(url: str, headers: dict, timeout: float, waits=RATE_LIMIT_WAITS, log=pr
         time.sleep(wait)
 
 
+SERVER_ERROR_WAITS = (30.0, 60.0, 120.0, 300.0, 600.0)
+SERVER_ERRORS = (500, 502, 503, 504)
+
+
 def fetch_file(url: str, path: str | os.PathLike, token: str, chunk_bytes: int = 2 ** 22,
-               timeout: float = 600.0) -> Path:
+               timeout: float = 600.0, waits=SERVER_ERROR_WAITS, log=print) -> Path:
     """Download one file from CosmoSim's file area with the API token, unless ``path`` exists.
 
     The file is written to ``path`` with a ``.part`` suffix first and renamed
     when complete, so a broken download never looks finished. The ``.part``
     name carries the process and thread, so two downloads of the same file at
     once (a background download left over from a stopped run, say) don't write
-    into one file; whichever finishes last replaces the other's identical copy. If the server
-    answers with an HTML page instead of the file (its login page, when the
-    token isn't accepted for files), nothing is kept and a PermissionError is
-    raised. A 429 (too many requests) is waited out as in ``_get``.
+    into one file; whichever finishes last replaces the other's identical copy.
+    If the server answers with an HTML page instead of the file (its login
+    page, when the token isn't accepted for files), nothing is kept and a
+    PermissionError is raised. A 429 (too many requests) is waited out as in
+    ``_get``. A server error (500, 502, 503, 504) or a connection that drops
+    or times out is retried from the start after each wait in ``waits``; after
+    the last one the error is raised.
     """
+    import requests
 
     path = Path(path)
     if path.exists():
@@ -309,15 +317,30 @@ def fetch_file(url: str, path: str | os.PathLike, token: str, chunk_bytes: int =
         raise ValueError("no CosmoSim token given")
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(f"{path.name}.{os.getpid()}-{threading.get_ident()}.part")
-    with _get(url, {"Authorization": f"Token {token}"}, timeout) as r:
-        r.raise_for_status()
-        if "text/html" in r.headers.get("Content-Type", "") and not url.lower().endswith((".html", ".htm")):
-            raise PermissionError(f"{url}: the server sent an HTML page (probably its login page), not the file")
-        with open(part, "wb") as f:
-            for block in r.iter_content(chunk_bytes):
-                f.write(block)
-    os.replace(part, path)
-    return path
+    transient = (requests.exceptions.ConnectionError, requests.exceptions.ChunkedEncodingError,
+                 requests.exceptions.Timeout)
+    for wait in (*waits, None):
+        try:
+            with _get(url, {"Authorization": f"Token {token}"}, timeout) as r:
+                if getattr(r, "status_code", 200) in SERVER_ERRORS and wait is not None:
+                    reason = f"server error {r.status_code}"
+                else:
+                    r.raise_for_status()
+                    if "text/html" in r.headers.get("Content-Type", "") and not url.lower().endswith((".html", ".htm")):
+                        raise PermissionError(f"{url}: the server sent an HTML page (probably its login page), "
+                                              "not the file")
+                    with open(part, "wb") as f:
+                        for block in r.iter_content(chunk_bytes):
+                            f.write(block)
+                    os.replace(part, path)
+                    return path
+        except transient as e:
+            if wait is None:
+                raise
+            reason = f"{type(e).__name__}"
+        part.unlink(missing_ok=True)
+        log(f"{path.name}: {reason}; trying again in {wait:.0f} s")
+        time.sleep(wait)
 
 
 class RangeNotSupported(RuntimeError):
