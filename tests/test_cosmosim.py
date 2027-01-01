@@ -222,7 +222,7 @@ def test_fetch_file(tmp_path, monkeypatch):
     assert len(seen) == 1                                  # existing file: no request
     with pytest.raises(PermissionError, match="HTML"):
         cosmosim.fetch_file("https://example.org/login", tmp_path / "README.txt", "tok")
-    assert not (tmp_path / "README.txt").exists() and not (tmp_path / "README.txt.part").exists()
+    assert not (tmp_path / "README.txt").exists() and not list(tmp_path.glob("README.txt*.part"))
 
 
 class FlakyJob(FakeJob):

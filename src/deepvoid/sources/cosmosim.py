@@ -21,6 +21,7 @@ Used by notebook ``research/27_data``.
 from __future__ import annotations
 
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -292,7 +293,10 @@ def fetch_file(url: str, path: str | os.PathLike, token: str, chunk_bytes: int =
     """Download one file from CosmoSim's file area with the API token, unless ``path`` exists.
 
     The file is written to ``path`` with a ``.part`` suffix first and renamed
-    when complete, so a broken download never looks finished. If the server
+    when complete, so a broken download never looks finished. The ``.part``
+    name carries the process and thread, so two downloads of the same file at
+    once (a background download left over from a stopped run, say) don't write
+    into one file; whichever finishes last replaces the other's identical copy. If the server
     answers with an HTML page instead of the file (its login page, when the
     token isn't accepted for files), nothing is kept and a PermissionError is
     raised. A 429 (too many requests) is waited out as in ``_get``.
@@ -304,7 +308,7 @@ def fetch_file(url: str, path: str | os.PathLike, token: str, chunk_bytes: int =
     if not token:
         raise ValueError("no CosmoSim token given")
     path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_name(path.name + ".part")
+    part = path.with_name(f"{path.name}.{os.getpid()}-{threading.get_ident()}.part")
     with _get(url, {"Authorization": f"Token {token}"}, timeout) as r:
         r.raise_for_status()
         if "text/html" in r.headers.get("Content-Type", "") and not url.lower().endswith((".html", ".htm")):
@@ -312,7 +316,7 @@ def fetch_file(url: str, path: str | os.PathLike, token: str, chunk_bytes: int =
         with open(part, "wb") as f:
             for block in r.iter_content(chunk_bytes):
                 f.write(block)
-    part.rename(path)
+    os.replace(part, path)
     return path
 
 
