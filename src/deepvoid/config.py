@@ -94,6 +94,9 @@ DEFAULTS: dict[str, Any] = {
                  # distance: null, or {weight, scale_mpc, delta}: a second output predicting the
                  # signed distance to the void boundary (see check_distance).
                  "distance": None,
+                 # eigenvalues: null, or {weight, delta}: a second output predicting the three tidal
+                 # eigenvalues of the matter that the labels are made from (see check_eigenvalues).
+                 "eigenvalues": None,
                  # instances: null, or {head: flow | offset, weight, ...}: outputs that split
                  # the void into voids (instances.py, check_instances).
                  "instances": None,
@@ -153,6 +156,7 @@ def load_config(source: str | Path | dict) -> dict[str, Any]:
     check_extra_channels(cfg)
     check_thin_wall(cfg)
     check_distance(cfg)
+    check_eigenvalues(cfg)
     check_instances(cfg)
     check_cldice(cfg)
     return cfg
@@ -161,6 +165,8 @@ def load_config(source: str | Path | dict) -> dict[str, Any]:
 THIN_WALL_DEFAULTS = {"weight": 3.0, "classes": ["wall", "filament"]}
 DISTANCE_DEFAULTS = {"scale_mpc": 2.4, "delta": 1.0}
 DISTANCE_SUFFIX = "/signed-distance"     # catalog name of the target: data.labels + this
+EIGENVALUE_DEFAULTS = {"delta": 1.0}
+EIGENVALUE_SUFFIXES = ("/eigenvalue1", "/eigenvalue2", "/eigenvalue3")   # data.labels + these, smallest first
 CLDICE_DEFAULTS = {"iterations": 5}
 INSTANCE_DEFAULTS = {"head": "flow", "min_radius_mpc": 3.0, "smooth_cells": 1.0, "sigma_mpc": 2.0,
                      "scale_mpc": 5.0, "freeze_backbone": False}
@@ -297,6 +303,40 @@ def check_distance(cfg: dict) -> None:
                        (cfg["data"].get("subcubes"), "data.subcubes")):
         if flag:
             raise ValueError(f"training.loss.distance does not work with {what} yet")
+
+
+def check_eigenvalues(cfg: dict) -> None:
+    """Validate ``training.loss.eigenvalues`` and fill in its defaults.
+
+    None, or {weight: a, delta: d}: the model gets a second output trained with
+    ``a`` times a Huber loss (switch at ``d``) on arcsinh of the three tidal
+    eigenvalues of the matter field (``losses.EigenvalueLoss``). The targets are
+    the catalog entries ``data.labels`` + ``EIGENVALUE_SUFFIXES`` (notebook 33
+    section 12), smallest eigenvalue first. ``weight`` has no default.
+    """
+    eg = cfg["training"]["loss"].get("eigenvalues")
+    if eg is None:
+        return
+    if not isinstance(eg, dict) or set(eg) - {"weight", "delta"}:
+        raise ValueError("training.loss.eigenvalues must be null or {weight: a, delta: d}")
+    for key, value in EIGENVALUE_DEFAULTS.items():
+        eg.setdefault(key, value)
+    for key in ("weight", "delta"):
+        v = eg.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not v > 0:
+            raise ValueError(f"training.loss.eigenvalues.{key} must be a positive number"
+                             + ("; it has no default" if key == "weight" else ""))
+    if cfg["model"].get("arch", "unet") != "unet":
+        raise ValueError("training.loss.eigenvalues needs model.arch 'unet'")
+    for flag, what in ((cfg["model"]["deep_supervision"], "model.deep_supervision"),
+                       (cfg["training"]["loss"].get("distance"), "training.loss.distance"),
+                       (cfg["training"]["loss"].get("instances"), "training.loss.instances"),
+                       (cfg["training"]["distill"], "training.distill"),
+                       (cfg["data"].get("survey"), "data.survey"),
+                       (cfg["data"].get("subcubes"), "data.subcubes")):
+        if flag:
+            raise ValueError(f"training.loss.eigenvalues does not work with {what} yet")
+
 
 def check_thin_wall(cfg: dict) -> None:
     """Validate ``training.loss.thin_wall`` and fill in its defaults.

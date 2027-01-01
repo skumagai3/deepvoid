@@ -15,6 +15,9 @@ seeds are given), holding:
 - ``best.keras``: the model at the best validation score
 - ``best_distance.keras``: with ``training.loss.distance``, the distance output of
   the same model (saved together with ``best.keras``)
+- ``best_eigenvalues.keras``: with ``training.loss.eigenvalues``, both outputs of the
+  same model as one 7-channel output: the four class scores, then arcsinh of the
+  three tidal eigenvalues
 - ``best_instances.keras``: with ``training.loss.instances``, the instance outputs
   of the same model, saved together with ``best.keras``: the flow (3 channels), or
   for offset heads the heatmap and offset / scale_mpc as one 4-channel output;
@@ -43,10 +46,11 @@ import numpy as np
 
 from .callbacks import EMA, RunState, TimeLeft, Validation, read_log
 from .catalog import Catalog
-from .config import check_line_of_sight, check_unique_labels, load_config, los_swap, n_los_channels, save_config
+from .config import (EIGENVALUE_SUFFIXES, check_line_of_sight, check_unique_labels, load_config, los_swap,
+                     n_los_channels, save_config)
 from .inputs import n_channels
 from .labels import CLASS_NAMES, IGNORE
-from .losses import (CenterLoss, DeepSupervisionLoss, DistanceLoss, DistillLoss, OffsetLoss, build_loss,
+from .losses import (CenterLoss, DeepSupervisionLoss, DistanceLoss, DistillLoss, EigenvalueLoss, OffsetLoss, build_loss,
                      deep_supervision_weights, label_accuracy, observed_accuracy)
 from .models import build_model, copy_weights, is_conditioned, load_model, main_output
 from .pipeline import CropSampler
@@ -101,6 +105,7 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                                                  setup.n_outputs)
     distance, dist_cfg = setup.distance, setup.dist_cfg
     instances, ins_cfg = setup.instances, setup.ins_cfg
+    eigenvalues, eig_cfg = setup.eigenvalues, setup.eig_cfg
     del setup
     soft = None
     if tr["distill"]:
@@ -123,7 +128,7 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                                  curriculum=tr["curriculum"], label_copies=n_outputs, soft=soft,
                                  line_of_sight=los, shifts=[_shift(catalog, n) for n in names],
                                  data_device=tr["data_device"], thin_wall=thin_wall, distance=distance,
-                                 instances=instances,
+                                 instances=instances, eigenvalues=eigenvalues,
                                  instance_head=ins_cfg["head"] if ins_cfg else "offset")
         del soft
         # Fixed validation crops, the same number for each input, scored per input.
@@ -139,6 +144,7 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                                  data_device=tr["data_device"],
                                  distance=[distance[i]] if distance is not None else None,
                                  instances=[instances[i]] if instances is not None else None,
+                                 eigenvalues=[eigenvalues[i]] if eigenvalues is not None else None,
                                  instance_head=ins_cfg["head"] if ins_cfg else "offset")
             if instances is not None and ins_cfg["head"] == "flow":   # targets (y, flow and mask)
                 val_batches[_label(name)] = [(_to_numpy(x), np.asarray(t[0], np.uint8),
@@ -149,6 +155,10 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                                               np.asarray(t[1], np.float16)[..., 0],
                                               np.asarray(t[2], np.float16))
                                              for x, t in (source[j] for j in range(len(source)))]
+            elif eigenvalues is not None:   # targets (y, arcsinh of the eigenvalues)
+                val_batches[_label(name)] = [(_to_numpy(x), np.asarray(t[0], np.uint8),
+                                              np.asarray(t[1], np.float16))
+                                             for x, t in (source[j] for j in range(len(source)))]
             elif distance is None:
                 val_batches[_label(name)] = [(_to_numpy(x), np.asarray(t, np.uint8))
                                              for x, t in (source[j] for j in range(len(source)))]
@@ -157,7 +167,7 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                                               np.asarray(t[1], np.float16)[..., 0])
                                              for x, t in (source[j] for j in range(len(source)))]
             del source
-        del distance, instances
+        del distance, instances, eigenvalues
     if thin_wall is not None:
         (out / "thin_wall.json").write_text(json.dumps({
             **tr["loss"]["thin_wall"], "cell_mpc": cell,
@@ -181,7 +191,7 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                                                                  cfg["data"]["line_of_sight"], survey,
                                                                  cfg["data"].get("extra_channels")),
                             n_los=n_los_channels(cfg["data"]["line_of_sight"]),
-                            distance_head=bool(dist_cfg),
+                            distance_head=bool(dist_cfg), eigenvalue_head=bool(eig_cfg),
                             instance_heads=ins_cfg["head"] if ins_cfg else None)
         if tr["init_from"]:
             _init_from(model, tr["init_from"], cfg["output"])
@@ -204,6 +214,12 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                       loss=[loss, CenterLoss(), OffsetLoss(ins_cfg["scale_mpc"])],
                       loss_weights=[1.0, float(ins_cfg["center_weight"]), float(ins_cfg["weight"])],
                       metrics=[["sparse_categorical_accuracy"], [], []], jit_compile=tr["xla"])
+    elif eig_cfg:
+        # Class loss plus the eigenvalue loss on the second output (thin-wall weights, if
+        # any, act on the class loss only: pipeline.CropSampler).
+        model.compile(optimizer=optimizer, loss=[loss, EigenvalueLoss(eig_cfg["delta"])],
+                      loss_weights=[1.0, float(eig_cfg["weight"])],
+                      metrics=[["sparse_categorical_accuracy"], []], jit_compile=tr["xla"])
     elif dist_cfg:
         # Class loss plus the distance loss on the second output (thin-wall weights, if
         # any, act on the class loss only: pipeline.CropSampler).
@@ -250,7 +266,8 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                    distance_scale=float(dist_cfg["scale_mpc"]) if dist_cfg else None,
                    instance_scale=(1.0 if ins_cfg["head"] == "flow" else float(ins_cfg["scale_mpc"]))
                    if ins_cfg else None,
-                   instance_head=ins_cfg["head"] if ins_cfg else None),
+                   instance_head=ins_cfg["head"] if ins_cfg else None,
+                   eigenvalue_threshold=_label_threshold(catalog, cfg["data"]["labels"]) if eig_cfg else None),
         keras.callbacks.TensorBoard(str(tb_local), write_graph=False),
         RunState(out, train_data, monitor=tr["early_stopping"]["monitor"], patience=patience,
                  min_delta=tr["early_stopping"]["min_delta"],
@@ -259,6 +276,11 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
                  also_best=({"best_distance.keras": keras.Model(model.input, model.outputs[1],
                                                                  name="distance")}
                             if dist_cfg else
+                            {"best_eigenvalues.keras": keras.Model(
+                                model.input, keras.layers.Concatenate(name="scores_and_eigenvalues",
+                                                                      dtype="float32")(model.outputs),
+                                name="eigenvalues")}
+                            if eig_cfg else
                             {"best_instances.keras": keras.Model(
                                 model.input, model.outputs[1] if ins_cfg["head"] == "flow" else
                                 keras.layers.Concatenate(name="heads", dtype="float32")(model.outputs[1:]),
@@ -278,6 +300,11 @@ def run(config, seed: int | None = None, catalog: Catalog | None = None) -> Path
 
     evaluate_run(out, catalog)
     return out
+
+
+def _label_threshold(catalog, labels: str) -> float:
+    """The T-web threshold of a run's labels (0.65 unless the eigenvalue grids say otherwise)."""
+    return float(catalog.info(labels + EIGENVALUE_SUFFIXES[0]).get("threshold", 0.65))
 
 
 def evaluate_run(out: str | Path, catalog: Catalog | None = None, **overrides) -> dict:

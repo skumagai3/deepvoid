@@ -6,7 +6,7 @@ from .unetr import SinePosition3D, TransformerBlock, unetr3d
 
 
 def build_model(model_cfg: dict, in_channels: int = 1, n_los: int = 4, distance_head: bool = False,
-                instance_heads: str | None = None):
+                instance_heads: str | None = None, eigenvalue_head: bool = False):
     """Build the network described by a config's ``model`` section.
 
     ``n_los``: how many of the last input channels are line-of-sight channels
@@ -15,6 +15,8 @@ def build_model(model_cfg: dict, in_channels: int = 1, n_los: int = 4, distance_
     ``training.loss.distance``).
     ``instance_heads``: None, ``"flow"`` or ``"offset"``: add the flow output or
     the center and offset outputs (U-Net only; ``training.loss.instances``).
+    ``eigenvalue_head``: add the tidal-eigenvalue output (U-Net only;
+    ``training.loss.eigenvalues``).
     """
     cfg = dict(model_cfg)
     arch, vit = cfg.pop("arch", "unet"), cfg.pop("vit", None)
@@ -22,10 +24,11 @@ def build_model(model_cfg: dict, in_channels: int = 1, n_los: int = 4, distance_
         if cfg.get("los_conditioning") is not None:
             cfg["n_los"] = n_los
         return unet3d(**cfg, in_channels=in_channels, distance_head=distance_head,
-                      instance_heads=instance_heads)
+                      instance_heads=instance_heads, eigenvalue_head=eigenvalue_head)
     if arch == "unetr":
-        if distance_head or instance_heads:
-            raise ValueError("training.loss.distance and training.loss.instances need model.arch 'unet'")
+        if distance_head or instance_heads or eigenvalue_head:
+            raise ValueError("training.loss.distance, training.loss.instances and training.loss.eigenvalues "
+                             "need model.arch 'unet'")
         return unetr3d(**vit, base_filters=cfg["base_filters"], batch_norm=cfg["batch_norm"],
                        bn_momentum=cfg["bn_momentum"], dropout=cfg["dropout"],
                        in_channels=in_channels)

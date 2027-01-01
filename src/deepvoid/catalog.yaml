@@ -109,6 +109,29 @@ datasets:
     sim: tng300-3
     field: signed-distance
     labels: tng300-3/n256/mask
+  # The tidal eigenvalues those labels count, smallest first (notebook 33 section 12): the target of
+  # training.loss.eigenvalues. Dark matter in real space, smoothed as the labels (sigma_eff = 1 h^-1 Mpc).
+  tng300-3/n256/mask/eigenvalue1:
+    file: TNG/n256/mask_n256_th0.65_seff1_eigenvalue1.npz
+    sim: tng300-3
+    field: tidal eigenvalue 1 of 3
+    labels: tng300-3/n256/mask
+    threshold: 0.65
+    sigma_eff: 1.0
+  tng300-3/n256/mask/eigenvalue2:
+    file: TNG/n256/mask_n256_th0.65_seff1_eigenvalue2.npz
+    sim: tng300-3
+    field: tidal eigenvalue 2 of 3
+    labels: tng300-3/n256/mask
+    threshold: 0.65
+    sigma_eff: 1.0
+  tng300-3/n256/mask/eigenvalue3:
+    file: TNG/n256/mask_n256_th0.65_seff1_eigenvalue3.npz
+    sim: tng300-3
+    field: tidal eigenvalue 3 of 3
+    labels: tng300-3/n256/mask
+    threshold: 0.65
+    sigma_eff: 1.0
   tng300-3/n256/subhalos/L3:
     file: TNG/n256/subhalos_L3_n256.npz
     sim: tng300-3

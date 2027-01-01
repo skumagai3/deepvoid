@@ -17,7 +17,7 @@ from typing import Any
 import numpy as np
 
 from .catalog import Catalog
-from .config import DISTANCE_SUFFIX, input_label, load_config, los_swap
+from .config import DISTANCE_SUFFIX, EIGENVALUE_SUFFIXES, input_label, load_config, los_swap
 from .geometry import distance_stats, face_distance_masks, line_of_sight_channels
 from .inputs import align_line_of_sight, shifted_labels, smoothing_edges
 from .inputs import build as build_input
@@ -45,6 +45,8 @@ class Setup:
     dist_cfg: dict | None       # training.loss.distance
     instances: list | None      # instance targets per input
     ins_cfg: dict | None        # training.loss.instances
+    eigenvalues: list | None = None   # arcsinh of the tidal eigenvalues per input, (n, n, n, 3)
+    eig_cfg: dict | None = None       # training.loss.eigenvalues
 
 
 def prepare(cfg: dict, catalog: Catalog, out: Path, resuming: bool) -> Setup:
@@ -53,7 +55,7 @@ def prepare(cfg: dict, catalog: Catalog, out: Path, resuming: bool) -> Setup:
     Loads the labels, makes the split and the normalized inputs (normalization
     fit on the training slab or wedge only), resolves the class weights, the
     thin-wall settings, the spacings of a conditioned model, the line of
-    sight, and the distance and instance targets if the loss asks for them.
+    sight, and the distance, eigenvalue and instance targets if the loss asks for them.
     Writes ``split.json``, ``normalization.json``, ``class_weights.json`` and,
     with instance targets, ``instances.json`` to the run folder ``out``.
     Framework-free: the Keras and PyTorch training loops both start here.
@@ -101,6 +103,15 @@ def prepare(cfg: dict, catalog: Catalog, out: Path, resuming: bool) -> Setup:
             raise ValueError("the signed distance does not match the labels (its sign must be the void mask)")
         distance = shifted_labels(catalog, names, [target] * len(names))
         del target
+    eigenvalues, eig_cfg = None, tr["loss"].get("eigenvalues")
+    if eig_cfg:
+        # Tidal eigenvalues of the matter that these labels count (notebook 33 section 12),
+        # shifted with them for shifted views; scalars, so they do not change under a shift.
+        if any(los_swap(cfg, catalog, n) is not None for n in names):
+            raise ValueError("training.loss.eigenvalues does not handle inputs turned onto z yet")
+        target = eigenvalue_targets(catalog, cfg["data"]["labels"], labels.data)
+        eigenvalues = shifted_labels(catalog, names, [target] * len(names))
+        del target
     instances, ins_cfg = None, tr["loss"].get("instances")
     if ins_cfg:
         # Center and offset targets made from the void class of these labels
@@ -125,7 +136,26 @@ def prepare(cfg: dict, catalog: Catalog, out: Path, resuming: bool) -> Setup:
     return Setup(labels=labels, regions=regions, inputs=inputs, y=y, los=los, names=names,
                  conditioned=conditioned, spacings=spacings, class_weights=class_weights,
                  thin_wall=thin_wall, cell=cell, n_outputs=n_outputs, distance=distance,
-                 dist_cfg=dist_cfg, instances=instances, ins_cfg=ins_cfg)
+                 dist_cfg=dist_cfg, instances=instances, ins_cfg=ins_cfg,
+                 eigenvalues=eigenvalues, eig_cfg=eig_cfg)
+
+
+def eigenvalue_targets(catalog: Catalog, labels_name: str, labels: np.ndarray) -> np.ndarray:
+    """arcsinh of the three tidal eigenvalues behind the T-web ``labels``, (n, n, n, 3), smallest first.
+
+    Refuses grids that don't belong to the labels: counting the eigenvalues
+    above the labels' threshold has to give back the classes (on at least
+    99.99% of the voxels, to allow for rounding at the threshold).
+    """
+    grids = [catalog.load(labels_name + suffix) for suffix in EIGENVALUE_SUFFIXES]
+    if any(g.data.shape != labels.shape for g in grids):
+        raise ValueError("the eigenvalue grids and the labels have different shapes")
+    threshold = float(grids[0].meta.get("threshold", 0.65))
+    agree = np.mean(sum((g.data > threshold).astype(np.uint8) for g in grids) == labels)
+    if agree < 0.9999:
+        raise ValueError(f"the eigenvalues do not match the labels: cut at {threshold} they give the same "
+                         f"class on {agree:.2%} of the voxels")
+    return np.arcsinh(np.stack([g.data for g in grids], axis=-1)).astype(np.float32)
 
 
 def _normalized_inputs(cfg, catalog, train_mask, out, resuming, train_region=None,

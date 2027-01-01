@@ -61,7 +61,7 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
            in_channels: int = 1, batch_norm: bool = True, bn_momentum: float = 0.99,
            dropout: float = 0.0, conditioning: dict | None = None,
            deep_supervision: bool = False, strip_pool: dict | None = None, distance_head: bool = False,
-           instance_heads: str | None = None,
+           instance_heads: str | None = None, eigenvalue_head: bool = False,
            los_conditioning: dict | None = None, n_los: int = 4,
            name: str = "unet3d") -> keras.Model:
     """Build a 3D U-Net.
@@ -83,6 +83,12 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
     linear 1x1x1 convolution on the same last decoder features as the class
     logits, predicting the signed distance to the void boundary divided by a
     fixed length (``losses.DistanceLoss``). Not with deep supervision.
+
+    With ``eigenvalue_head``, the model has a second output, ``eigenvalues``:
+    a linear 1x1x1 convolution with 3 channels on the same last decoder
+    features as the class logits, predicting arcsinh of the three tidal
+    eigenvalues of the matter, smallest first (``losses.EigenvalueLoss``). Not
+    with deep supervision or the other extra outputs.
 
     With ``instance_heads="flow"``, the model has two outputs: the class
     scores and ``flow`` (3 channels, linear: the direction in which a void
@@ -170,6 +176,12 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
 
     logits = layers.Conv3D(n_classes, 1, name="logits")(x)
     probs = layers.Activation("softmax", dtype="float32", name="probs")(logits)
+    if eigenvalue_head:
+        if deep_supervision or distance_head or instance_heads:
+            raise ValueError("eigenvalue_head does not work with deep_supervision, distance_head or instance_heads")
+        e = layers.Conv3D(3, 1, name="eigenvalues_conv")(x)
+        eig = layers.Activation("linear", dtype="float32", name="eigenvalues")(e)
+        return keras.Model(model_inputs, [probs, eig], name=name)
     if instance_heads:
         if deep_supervision or distance_head:
             raise ValueError("instance_heads does not work with deep_supervision or distance_head")

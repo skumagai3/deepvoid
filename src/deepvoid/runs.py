@@ -94,6 +94,15 @@ class Run:
         return load_model(path)
 
     @cached_property
+    def eigenvalue_model(self):
+        """Class scores and eigenvalue output of the best model (runs with ``training.loss.eigenvalues``)."""
+        from .models import load_model
+        path = self.path / "best_eigenvalues.keras"
+        if not path.exists():
+            raise FileNotFoundError(f"{self.name} has no eigenvalue output (best_eigenvalues.keras)")
+        return load_model(path)
+
+    @cached_property
     def instance_model(self):
         """The center and offset outputs of the best model (runs with ``training.loss.instances``)."""
         from .models import load_model
@@ -129,6 +138,10 @@ class Run:
         boundary, (n, n, n), in h^-1 Mpc (the output times ``scale_mpc``), for a
         run trained with ``training.loss.distance``.
 
+        ``output="eigenvalues"``: (n, n, n, 7), the four class scores and then
+        arcsinh of the three predicted tidal eigenvalues of the matter, smallest
+        first, from one pass, for a run trained with ``training.loss.eigenvalues``.
+
         ``output="heads"``: the instance outputs of a run trained with
         ``training.loss.instances``. Flow heads: (n, n, n, 3), the predicted
         flow; group with ``instances.group_flow``. Offset heads: (n, n, n, 4),
@@ -149,12 +162,13 @@ class Run:
         los = norms.get("#line_of_sight")
         los = los if los is not None and los.get("channels", True) else None
         name = name or self.config["data"]["inputs"][0]
-        if output not in ("classes", "distance", "heads"):
-            raise ValueError(f"output must be 'classes', 'distance' or 'heads', not {output!r}")
+        if output not in ("classes", "distance", "eigenvalues", "heads"):
+            raise ValueError(f"output must be 'classes', 'distance', 'eigenvalues' or 'heads', not {output!r}")
         if output == "heads" and ev["tta"] != "none":
             raise ValueError("test-time augmentation would have to turn the flow or offset vectors back; "
                              "use tta='none' for the heads")
         model = {"classes": lambda: self.model, "distance": lambda: self.distance_model,
+                 "eigenvalues": lambda: self.eigenvalue_model,
                  "heads": lambda: self.instance_model}[output]()
         if is_conditioned(model):
             spacing = float(self.catalog.info(name)["spacing"])
@@ -166,7 +180,7 @@ class Run:
             fn = model.predict_on_batch
         out = predict_volume(fn, self.input(name), crop=ev["crop"], margin=ev["margin"],
                              batch_size=ev["batch_size"], tta=ev["tta"], out_dtype=out_dtype,
-                             n_classes={"classes": 4, "distance": 1,
+                             n_classes={"classes": 4, "distance": 1, "eigenvalues": 7,
                                         "heads": 3 if self._instance_head == "flow" else 4}[output],
                              extra_channels=_extra_channels(los),
                              periodic=smoothing_edges(self.catalog.info(name)) == "wrap")

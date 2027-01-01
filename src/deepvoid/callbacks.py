@@ -114,6 +114,13 @@ class Validation(keras.callbacks.Callback):
     ``val_distance_sign`` (share of voxels whose predicted sign matches the true void mask), pooled
     over all inputs, and with more than one input ``val_distance_mae_<label>`` for each.
 
+    With ``eigenvalue_threshold`` set (a model with an eigenvalue output, ``training.loss.eigenvalues``),
+    the batches are (x, y, e) with e arcsinh of the true tidal eigenvalues, and the logs also get
+    ``val_eigenvalue_mae`` (mean absolute error of arcsinh of the largest eigenvalue, the one that
+    decides void against wall) and ``val_eigenvalue_mcc`` (four-class MCC of the classes from counting
+    the predicted eigenvalues above the threshold), pooled over all inputs, and with more than one
+    input ``val_eigenvalue_mcc_<label>`` for each.
+
     With ``instance_head`` set (``training.loss.instances``): for ``"flow"`` the batches are
     (x, y, o) with o the true flow (unit vectors) and mask, and the logs also get ``val_flow_error``
     (mean length of predicted minus true flow over the voxels with a target) and
@@ -127,11 +134,13 @@ class Validation(keras.callbacks.Callback):
 
     def __init__(self, batches: dict[str, list], log_dir: Path, ema: EMA | None = None,
                  predictor=None, distance_scale: float | None = None,
-                 instance_scale: float | None = None, instance_head: str | None = None):
+                 instance_scale: float | None = None, instance_head: str | None = None,
+                 eigenvalue_threshold: float | None = None):
         super().__init__()
         self.batches, self.ema, self.predictor = batches, ema, predictor
         self.distance_scale = distance_scale
         self.instance_scale = instance_scale
+        self.eigenvalue_cut = None if eigenvalue_threshold is None else float(np.arcsinh(eigenvalue_threshold))
         self.instance_head = instance_head
         self.writer = tf.summary.create_file_writer(str(log_dir / "validation"))
 
@@ -141,11 +150,13 @@ class Validation(keras.callbacks.Callback):
         dist_in = {}
         inst = {"epe": 0.0, "n": 0, "c_se": 0.0, "c_n": 0, "cos": 0.0}
         inst_in = {}
+        eig, eig_total, eig_in = {"abs": 0.0, "n": 0}, 0, {}
         with self.ema.swapped() if self.ema else contextlib.nullcontext():
             for label, batches in self.batches.items():
                 cm = 0
                 d_abs, d_n = 0.0, 0
                 e_sum, e_n = 0.0, 0
+                eig_cm = 0
                 for batch in batches:
                     x, y = batch[0], np.asarray(batch[1])
                     if self.instance_head == "flow":
@@ -174,6 +185,13 @@ class Validation(keras.callbacks.Callback):
                         e_sum += float(err.sum()); e_n += err.size
                         inst["c_se"] += float(((np.asarray(cp, np.float32)[..., 0] - ct) ** 2).sum())
                         inst["c_n"] += ct.size
+                    elif self.eigenvalue_cut is not None:
+                        # both outputs: class scores, arcsinh of the eigenvalues
+                        p, ep = self.model.predict_on_batch(x)
+                        p, ep = np.asarray(p, dtype=np.float32), np.asarray(ep, dtype=np.float32)
+                        err = np.abs(ep[..., 2] - np.asarray(batch[2], dtype=np.float32)[..., 2])
+                        eig["abs"] += float(err.sum()); eig["n"] += err.size
+                        eig_cm = eig_cm + confusion_matrix(y, (ep > self.eigenvalue_cut).sum(-1))
                     elif self.distance_scale is not None:
                         # both outputs of the full model: class scores, distance / scale
                         p, dp = self.model.predict_on_batch(x)
@@ -201,6 +219,9 @@ class Validation(keras.callbacks.Callback):
                 per_input[label] = scores(cm)
                 if d_n:
                     dist_in[label] = d_abs / d_n
+                if self.eigenvalue_cut is not None:
+                    eig_in[label] = scores(eig_cm)["mcc"]
+                    eig_total = eig_total + eig_cm
                 if e_n:
                     inst_in[label] = e_sum / e_n
                 total = total + cm
@@ -218,6 +239,10 @@ class Validation(keras.callbacks.Callback):
                             val_distance_sign=dist["sign"] / dist["n"])
                 if len(dist_in) > 1:
                     logs.update({f"val_distance_mae_{k}": v for k, v in dist_in.items()})
+            if eig["n"]:
+                logs.update(val_eigenvalue_mae=eig["abs"] / eig["n"], val_eigenvalue_mcc=scores(eig_total)["mcc"])
+                if len(eig_in) > 1:
+                    logs.update({f"val_eigenvalue_mcc_{k}": v for k, v in eig_in.items()})
             if self.instance_head == "flow":
                 logs.update(val_flow_error=inst["epe"] / max(inst["n"], 1),
                             val_flow_cosine=inst["cos"] / max(inst["n"], 1))

@@ -19,6 +19,8 @@ models reload without extra bookkeeping.
   full-resolution labels (see ``models.unet``).
 - :class:`DistanceLoss`: Huber loss for the signed-distance output, on the
   distance divided by a fixed length (see ``models.unet``, ``distance_head``).
+- :class:`EigenvalueLoss`: Huber loss for the output that predicts the tidal
+  eigenvalues, on their arcsinh (see ``models.unet``, ``eigenvalue_head``).
 - :class:`CenterLoss` and :class:`OffsetLoss`: mean squared error of the
   center heatmap, and L1 error of a vector output (the flow, or the offset
   to the void's center) over the voxels that have a target (see
@@ -240,6 +242,29 @@ class DistanceLoss(keras.losses.Loss):
 
     def get_config(self):
         return {**super().get_config(), "scale": self.scale, "delta": self.delta}
+
+
+@keras.saving.register_keras_serializable(package="deepvoid")
+class EigenvalueLoss(keras.losses.Loss):
+    """Huber loss of the eigenvalue output, averaged over the three eigenvalues.
+
+    Target and output are arcsinh(eigenvalue), shape (..., 3). arcsinh is close
+    to the eigenvalue itself near the T-web threshold (arcsinh 0.65 = 0.61) and
+    grows like a logarithm above it, so the large values in halos do not
+    dominate. Errors above ``delta`` are penalized linearly.
+    """
+
+    def __init__(self, delta: float = 1.0, name="eigenvalues", **kwargs):
+        super().__init__(name=name, **kwargs)
+        self.delta = float(delta)
+
+    def call(self, y_true, y_pred):
+        err = ops.abs(ops.cast(y_pred, "float32") - ops.cast(y_true, "float32"))
+        quad = ops.minimum(err, self.delta)
+        return ops.mean(0.5 * quad ** 2 + self.delta * (err - quad), axis=-1)
+
+    def get_config(self):
+        return {**super().get_config(), "delta": self.delta}
 
 
 @keras.saving.register_keras_serializable(package="deepvoid")

@@ -201,6 +201,13 @@ training:
     #   distance: {weight: 0.3, scale_mpc: 2.4, delta: 1.0}
     # weight has no default; scale_mpc and delta default as shown.
     distance: null
+    # A second output predicting the three eigenvalues of the tidal tensor of the
+    # matter, which the T-web labels count: weight times a Huber loss (switch at
+    # delta) on their arcsinh. Needs the grids <data.labels>/eigenvalue1 to 3
+    # (notebook 33 section 12); not together with distance or instances:
+    #
+    #   eigenvalues: {weight: 0.3, delta: 1.0}
+    eigenvalues: null
     # Outputs that say which void each void voxel belongs to, for splitting the
     # void class into separate voids (instances.py). The targets are made from
     # the void class of data.labels at the start of training, for the connected

@@ -55,6 +55,7 @@ as `config.yaml` in the run folder.
 | `training.loss.void_weight` | 0 | Weight of an added void-vs-rest term; see below |
 | `training.loss.thin_wall` | null | Weight thin walls and filaments more: `{thickness_mpc: T, weight: 3.0, classes: [wall, filament]}`; see below |
 | `training.loss.distance` | null | A second output predicting the signed distance to the void boundary: `{weight: α, scale_mpc: 2.4, delta: 1.0}`; see below |
+| `training.loss.eigenvalues` | null | A second output predicting the three tidal eigenvalues of the matter: `{weight: α, delta: 1.0}`; see below |
 | `training.loss.instances` | null | Outputs that say which void each void voxel belongs to: `{head: flow, weight: w, min_radius_mpc: 3.0, smooth_cells: 1.0}` or `{head: offset, weight: w, center_weight: c, ...}`; see "Instance outputs" below |
 | `training.early_stopping` | `val_void_mcc`, patience 15, min_delta 0.002 | Score to track (`val_void_mcc`: void against everything else; `val_mcc`: all four classes), and epochs to wait without a gain of at least `min_delta` |
 | `training.mixed_precision` | true | float16 compute, float32 weights |
@@ -296,6 +297,25 @@ only. Validation, early stopping and `best.keras` stay on the class output;
 `runs.Run.predict(output="distance")` predicts it in h⁻¹ Mpc. Each epoch the validation crops also log `val_distance_mae` (mean absolute error, h⁻¹ Mpc), `val_distance_mae_boundary` (within L of the true boundary) and `val_distance_sign` (share of voxels whose predicted sign matches the true void mask), and `val_distance_mae_<input>` per input; they are logged only, not used for model selection. Not available with
 deep supervision, distillation, survey masks, subcubes, UNETR or inputs whose line
 of sight is turned onto z.
+
+Eigenvalue output: With `training.loss.eigenvalues: {weight: α, delta: δ}`, the
+U-Net gets a second output, `eigenvalues`: a linear 1×1×1 convolution with three
+channels on the same last decoder features as the class logits. It is trained to
+predict the three eigenvalues of the tidal tensor of the matter, smallest first, which
+are what the T-web labels count: a voxel's class is the number of eigenvalues above
+λ_th = 0.65. Output and target are arcsinh of the eigenvalue, close to the eigenvalue
+itself near the threshold and logarithmic above it, so halos do not dominate; the loss
+is α times a Huber loss on that (`losses.EigenvalueLoss`), averaged over the three and
+added to the class loss. The targets are the catalog entries
+`<data.labels>/eigenvalue1` to `3` (notebook 33 section 12), rolled with the labels for
+shifted views, and refused if counting them above the threshold does not give back the
+labels. Validation, early stopping and `best.keras` stay on the class output;
+`best_eigenvalues.keras` holds both outputs of the same epoch as one 7-channel output,
+which `runs.Run.predict(output="eigenvalues")` predicts. Each epoch also logs
+`val_eigenvalue_mae` (mean absolute error of arcsinh of the largest eigenvalue) and
+`val_eigenvalue_mcc` (four-class MCC of the classes counted from the predicted
+eigenvalues), not used for model selection. The same settings as for the distance
+output are not supported, nor is combining it with the distance or instance outputs.
 
 Instance outputs: With `training.loss.instances`, the U-Net gets outputs for
 splitting the void class into separate voids (`instances.py`). The targets are made
