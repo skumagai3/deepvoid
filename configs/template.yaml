@@ -127,6 +127,15 @@ model:
   # line-of-sight channels scale and shift the features of those blocks per voxel.
   # Needs data.line_of_sight with channels. Default null (off).
   los_conditioning: null
+  # Residual blocks: each conv block gets a 1x1x1 conv + BN shortcut added
+  # before its last ReLU. Default false. Being tested in the architecture screen.
+  residual: false
+  # Attention gates on skip connections, e.g. {levels: [1, 2]} (optional
+  # gates_per_skip: 2, output_transform: true). Default null (off).
+  attention_gates: null
+  # Transformer blocks at the bottleneck, e.g. {blocks: 1, heads: 4,
+  # mlp_ratio: 4}; each starts as the identity. Default null (off).
+  bottleneck_attention: null
   # Network: unet, or unetr (a vision transformer encoder with a convolutional
   # decoder; experimental, see docs/training.md). With unetr, depth,
   # conditioning, deep_supervision and strip_pool are not used, every crop
