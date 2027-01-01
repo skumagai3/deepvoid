@@ -35,11 +35,11 @@ def _toy(tmp_path):
     for i, suffix in enumerate(EIGENVALUE_SUFFIXES):
         save_volume(Volume(eig[..., i], BOX, {}), tmp_path / f"e{i}.npz", dtype="float32")
         datasets["m" + suffix] = {"file": f"e{i}.npz", "sim": "toy", "threshold": 0.65}
-    for view, shift in (("d", (0, 0, 0)), ("d-shift", (0, 16, 16))):
+    for view, file, shift in (("d/L3", "d.npz", (0, 0, 0)), ("d/L3/shift", "d_shift.npz", (0, 16, 16))):
         grid = np.roll(rng.poisson(density), shift, axis=(0, 1, 2)).astype(np.float32)
-        save_volume(Volume(grid, BOX, {}), tmp_path / f"{view}.npz", dtype="float32")
-        datasets[f"{view}/L3"] = {"file": f"{view}.npz", "sim": "toy", "spacing": 3.0, "rsd": "radial",
-                                  "observer": [0, 0, 0], "grid_shift_cells": list(shift)}
+        save_volume(Volume(grid, BOX, {}), tmp_path / file, dtype="float32")
+        datasets[view] = {"file": file, "sim": "toy", "spacing": 3.0, "rsd": "radial",
+                          "observer": [0, 0, 0], "grid_shift_cells": list(shift)}
     (tmp_path / "catalog.yaml").write_text(yaml.safe_dump({"simulations": {"toy": {"box_size": BOX}},
                                                            "datasets": datasets}))
     return Catalog(tmp_path / "catalog.yaml"), labels, eig
@@ -99,7 +99,7 @@ def test_tiny_run_with_eigenvalues(tmp_path):
     from deepvoid.train import run
     catalog, _, _ = _toy(tmp_path)
     cfg = {"name": "toy_eigenvalues", "output": str(tmp_path / "runs"), "catalog": str(tmp_path / "catalog.yaml"),
-           "data": {"inputs": ["d/L3", "d-shift/L3"], "labels": "m",
+           "data": {"inputs": ["d/L3", "d/L3/shift"], "labels": "m",
                     "split": {"buffer": 0, "fractions": [0.66, 0.17, 0.17], "method": "wedges"},
                     "smoothing": {"sigma_spacing": 0.5, "keep_raw": True}, "extra_channels": ["wide"],
                     "line_of_sight": {"observer": [0, 0, 0], "distance": False}},
