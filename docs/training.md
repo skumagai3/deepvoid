@@ -39,6 +39,7 @@ as `config.yaml` in the run folder.
 | `model.residual` | false | A shortcut around the two convolutions of every block; see below |
 | `model.attention_gates` | null | Attention gates on chosen skip connections, e.g. `{levels: [1, 2]}`; see below |
 | `model.bottleneck_attention` | null | Transformer blocks after the bottleneck, e.g. `{blocks: 1, heads: 4, mlp_ratio: 4}`; see below |
+| `model.external_attention` | null | External attention after the bottleneck, e.g. `{memory: 64}`; see below |
 | `training.crop` | 96 | Training crop side in cells |
 | `training.batch_size` | 8 | Crops per step |
 | `training.steps_per_epoch` | 200 | Steps between validation passes |
@@ -477,7 +478,23 @@ the untrained model computes what the plain U-Net computes. The
 bottleneck width, `base_filters` $\times 2^{\mathrm{depth}-1}$, must be
 divisible by `heads`.
 
-With none of the three, the model and its layer names are exactly those of
+External attention: With `model.external_attention: {memory}`, an
+external attention block (Guo et al. 2022,
+[arXiv:2105.02358](https://arxiv.org/abs/2105.02358)) follows the
+bottleneck, after any transformer blocks. Instead of comparing every
+bottleneck cell with every other, it compares each cell with `memory`
+learned rows that are shared by all crops, and builds its output from a
+second set of learned rows: a $1\times1\times1$ convolution, a dense layer
+to the memory rows, a softmax over all cells of the crop for each row,
+division by the sum over the rows at each cell, a dense layer back to the
+channels, a $1\times1\times1$ convolution and batch normalization, added to
+the input, then ReLU, as in the authors' code. The cost is about that of
+a $1\times1\times1$ convolution. Because of the softmax over the crop, the
+output at a cell depends on the whole crop, as with self-attention. The
+last batch normalization's scale starts at zero, so the block starts as
+the identity.
+
+With none of the four, the model and its layer names are exactly those of
 the plain U-Net, so models trained before they existed load and predict
 unchanged.
 
@@ -630,8 +647,8 @@ $2^m$, the decoder has $m + 1$ levels, and level $j$ ($1/2^j$ resolution)
 takes block $\mathrm{round}(j \cdot \mathrm{blocks}/m)$; the last block is the
 bottleneck. With 16-cell patches and 12 blocks this picks blocks 3, 6, 9
 and 12, as in the paper. `model.depth`, `conditioning`,
-`deep_supervision`, `strip_pool`, `residual`, `attention_gates` and
-`bottleneck_attention` do not apply.
+`deep_supervision`, `strip_pool`, `residual`, `attention_gates`,
+`bottleneck_attention` and `external_attention` do not apply.
 
 Differences from the paper:
 

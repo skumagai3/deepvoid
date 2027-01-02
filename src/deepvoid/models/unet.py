@@ -81,6 +81,54 @@ class GateApply(layers.Layer):
         return input_shape[0]
 
 
+@keras.saving.register_keras_serializable(package="deepvoid")
+class MemoryNorm(layers.Layer):
+    """The double normalization of external attention (Guo et al. 2022, eqs. 9 to 11).
+
+    Input of shape (batch, n1, n2, n3, S): the similarity of every position
+    to each of S memory rows. A softmax over all positions of the crop for
+    each memory row, then, at each position, division by the sum over the S
+    rows. Computed in float32.
+    """
+
+    def call(self, a):
+        dtype = a.dtype
+        a = ops.cast(a, "float32")
+        a = ops.exp(a - ops.max(a, axis=(1, 2, 3), keepdims=True))
+        a = a / ops.sum(a, axis=(1, 2, 3), keepdims=True)
+        a = a / (1e-9 + ops.sum(a, axis=-1, keepdims=True))
+        return ops.cast(a, dtype)
+
+
+def _external_attention(x, memory: int, batch_norm: bool, bn_momentum: float, name: str):
+    """External attention (Guo et al. 2022), as in their EANet code, in 3D.
+
+    A 1x1x1 convolution, then the similarity of every position to ``memory``
+    learned rows (a dense layer without bias, M_k), :class:`MemoryNorm`, a
+    dense layer without bias back to the channels (M_v), a 1x1x1 convolution
+    without bias and batch normalization, added to the input, then ReLU.
+    The memory rows are shared by all crops and all training examples. The
+    softmax runs over every position of the crop, so the output at a voxel
+    depends on the whole crop. The last batch normalization's scale starts at
+    zero (with ``batch_norm`` off, the last convolution's kernel does), so the
+    block starts as ReLU of its input; after the bottleneck block's own ReLU
+    that's the identity. Layers ``{name}_in``, ``_keys``, ``_norm``,
+    ``_values``, ``_out``, ``_bn``, ``_add`` and ``_relu``.
+    """
+    channels = x.shape[-1]
+    y = layers.Conv3D(channels, 1, name=f"{name}_in")(x)
+    y = layers.Dense(memory, use_bias=False, name=f"{name}_keys")(y)
+    y = MemoryNorm(name=f"{name}_norm")(y)
+    y = layers.Dense(channels, use_bias=False, name=f"{name}_values")(y)
+    if batch_norm:
+        y = layers.Conv3D(channels, 1, use_bias=False, name=f"{name}_out")(y)
+        y = layers.BatchNormalization(momentum=bn_momentum, gamma_initializer="zeros", name=f"{name}_bn")(y)
+    else:
+        y = layers.Conv3D(channels, 1, use_bias=False, kernel_initializer="zeros", name=f"{name}_out")(y)
+    y = layers.Add(name=f"{name}_add")([x, y])
+    return layers.ReLU(name=f"{name}_relu")(y)
+
+
 def _attention_gate(x, g, batch_norm: bool, bn_momentum: float, name: str,
                     gates_per_skip: int = 1, output_transform: bool = False):
     """An additive attention gate on a skip connection (Oktay et al. 2018).
@@ -174,7 +222,7 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
            instance_heads: str | None = None, eigenvalue_head: bool = False,
            los_conditioning: dict | None = None, n_los: int = 4,
            residual: bool = False, attention_gates: dict | None = None,
-           bottleneck_attention: dict | None = None,
+           bottleneck_attention: dict | None = None, external_attention: dict | None = None,
            name: str = "unet3d") -> keras.Model:
     """Build a 3D U-Net.
 
@@ -258,7 +306,11 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
     output and last dense layer start at zero), so the untrained model
     computes the same as the plain U-Net.
 
-    With none of these three, the layers and their names are exactly those
+    With ``external_attention`` (``{"memory": 64}``), an external attention
+    block (:func:`_external_attention`, layers ``bottom_ea_...``) follows the
+    bottleneck (after any transformer blocks). It also starts as the identity.
+
+    With none of these four, the layers and their names are exactly those
     of the plain U-Net, so models saved before they existed load unchanged.
     """
     inputs = keras.Input(shape=(None, None, None, in_channels), name="density")
@@ -301,6 +353,8 @@ def unet3d(depth: int = 4, base_filters: int = 16, n_classes: int = 4,
         for i in range(1, bottleneck_attention["blocks"] + 1):
             x = TransformerBlock(base_filters * 2 ** (depth - 1), bottleneck_attention["heads"],
                                  bottleneck_attention["mlp_ratio"], zero_start=True, name=f"bottom_attn{i}")(x)
+    if external_attention:
+        x = _external_attention(x, external_attention["memory"], batch_norm, bn_momentum, name="bottom_ea")
     if strip_pool:
         x = _strip_context(x, strip_pool["axes"], strip_pool["length"], name="bottom")
     if dropout:

@@ -1,4 +1,5 @@
-"""Residual blocks, attention gates and bottleneck attention: config checks, model checks and tiny runs."""
+"""Residual blocks, attention gates, bottleneck attention and external attention: config checks,
+model checks and tiny runs."""
 
 import copy
 from pathlib import Path
@@ -19,7 +20,8 @@ BASELINE = "n256_galaxies_lum_light_noweights_wide_L3to15_dense2_cond_all_nodist
 # Trainable weights of each arm at 256^3 (6 input channels, 3 of them line of sight),
 # counted from the layer formulas; the built models must agree.
 ARMS = {"": 1_451_124, "w32": 5_699_652, "res": 1_473_428, "res_w32": 5_787_268, "deepsup": 1_452_032,
-        "gates": 1_502_518, "gatesfull": 1_574_968, "gates_deepsup": 1_503_426, "bottleattn": 1_649_396}
+        "gates": 1_502_518, "gatesfull": 1_574_968, "gates_deepsup": 1_503_426, "bottleattn": 1_649_396,
+        "extattn": 1_500_660}
 
 
 def arm_config(tag):
@@ -33,18 +35,22 @@ def test_config_checks():
                                                           "output_transform": False}
     for bad in ({"attention_gates": {"levels": [3]}}, {"attention_gates": {}}, {"attention_gates": {"levels": [1, 1]}},
                 {"attention_gates": {"levels": [1], "gates_per_skip": 0}}, {"residual": 1},
-                {"bottleneck_attention": {"heads": 3}}, {"bottleneck_attention": {"blocks": 0}}):
+                {"bottleneck_attention": {"heads": 3}}, {"bottleneck_attention": {"blocks": 0}},
+                {"external_attention": {"memory": 0}}, {"external_attention": 64}):
         r = copy.deepcopy(raw)
         r["model"].update(bad)
         with pytest.raises(ValueError):
             load_config(r)
-    for bad in ({"attention_gates": {"levels": [1], "other": 1}}, {"bottleneck_attention": {"other": 1}}):
+    for bad in ({"attention_gates": {"levels": [1], "other": 1}}, {"bottleneck_attention": {"other": 1}},
+                {"external_attention": {"other": 1}}):
         r = copy.deepcopy(raw)
         r["model"].update(bad)
         with pytest.raises(KeyError):
             load_config(r)
     plain = load_config(arm_config(""))["model"]
     assert plain["residual"] is False and plain["attention_gates"] is None and plain["bottleneck_attention"] is None
+    assert plain["external_attention"] is None
+    assert load_config(arm_config("extattn"))["model"]["external_attention"] == {"memory": 64}
 
 
 def test_upsampling_matches_trilinear():
@@ -75,18 +81,18 @@ def test_built_weight_counts():
 
 
 def test_options_off_leave_the_model_unchanged():
-    """With the three options off, layer names and weight shapes are those of the plain U-Net."""
+    """With the four options off, layer names and weight shapes are those of the plain U-Net."""
     pytest.importorskip("tensorflow")
     from deepvoid.models import unet3d
     kw = dict(depth=3, base_filters=4, in_channels=5, los_conditioning={"blocks": ["enc0", "enc1", "bottom", "dec0", "dec1"], "units": 4}, n_los=3)
     a = unet3d(**kw)
-    b = unet3d(**kw, residual=False, attention_gates=None, bottleneck_attention=None)
+    b = unet3d(**kw, residual=False, attention_gates=None, bottleneck_attention=None, external_attention=None)
     assert [l.name for l in a.layers] == [l.name for l in b.layers]
     assert [w.shape for w in a.weights] == [w.shape for w in b.weights]
 
 
 def test_starts():
-    """The bottleneck block starts as the identity; the gates start at 0.5 everywhere."""
+    """The bottleneck blocks start as the identity; the gates start at 0.5 everywhere."""
     pytest.importorskip("tensorflow")
     import keras
     import tensorflow as tf
@@ -98,6 +104,10 @@ def test_starts():
     _, skipped = copy_weights(plain, attn)
     assert skipped == ["bottom_attn1"]
     np.testing.assert_allclose(plain(x), attn(x), atol=1e-5)
+    ext = unet3d(depth=3, base_filters=8, in_channels=2, external_attention={"memory": 16})
+    _, skipped = copy_weights(plain, ext)
+    assert skipped == ["bottom_ea_in", "bottom_ea_keys", "bottom_ea_values", "bottom_ea_out", "bottom_ea_bn"]
+    np.testing.assert_allclose(plain(x), ext(x), atol=1e-5)
 
     gated = unet3d(depth=3, base_filters=8, in_channels=2,
                    attention_gates={"levels": [0, 1], "gates_per_skip": 2, "output_transform": True})
@@ -111,7 +121,7 @@ def test_starts():
 
 
 def test_save_and_load(tmp_path):
-    """Gated and attention models come back from a .keras file with the same outputs."""
+    """A model with all four options comes back from a .keras file with the same outputs."""
     pytest.importorskip("tensorflow")
     import keras
     import tensorflow as tf
@@ -120,7 +130,8 @@ def test_save_and_load(tmp_path):
     x = tf.random.normal((1, 16, 16, 16, 2))
     model = unet3d(depth=3, base_filters=8, in_channels=2, residual=True,
                    attention_gates={"levels": [0, 1], "gates_per_skip": 1, "output_transform": False},
-                   bottleneck_attention={"blocks": 1, "heads": 4, "mlp_ratio": 4})
+                   bottleneck_attention={"blocks": 1, "heads": 4, "mlp_ratio": 4},
+                   external_attention={"memory": 16})
     rng = np.random.default_rng(2)
     for w in model.trainable_weights:               # move every weight off its starting value
         w.assign(w + 0.05 * rng.normal(size=w.shape).astype("float32"))
@@ -154,6 +165,7 @@ def _toy(tmp_path):
     ("gates_deepsup", {"deep_supervision": True, "attention_gates": {"levels": [0]}}),
     ("gatesfull_res", {"residual": True, "attention_gates": {"levels": [0], "gates_per_skip": 2, "output_transform": True}}),
     ("bottleattn", {"bottleneck_attention": {"blocks": 1, "heads": 4, "mlp_ratio": 4}}),
+    ("extattn", {"external_attention": {"memory": 8}}),
 ])
 def test_tiny_runs(tmp_path, tag, model):
     """One short epoch on two views in radial redshift space with line-of-sight FiLM, as the screen trains."""

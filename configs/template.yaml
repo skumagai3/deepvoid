@@ -136,6 +136,10 @@ model:
   # Transformer blocks at the bottleneck, e.g. {blocks: 1, heads: 4,
   # mlp_ratio: 4}; each starts as the identity. Default null (off).
   bottleneck_attention: null
+  # External attention after the bottleneck, e.g. {memory: 64}: every position is
+  # compared with 64 learned rows instead of with every other position; starts as
+  # the identity. Default null (off).
+  external_attention: null
   # Network: unet, or unetr (a vision transformer encoder with a convolutional
   # decoder; experimental, see docs/training.md). With unetr, depth,
   # conditioning, deep_supervision and strip_pool are not used, every crop

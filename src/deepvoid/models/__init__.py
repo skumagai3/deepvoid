@@ -1,7 +1,7 @@
 """Network architectures. Requires TensorFlow / Keras 3."""
 
 from .film import FiLM, LastChannels, LineOfSightEmbedding, SpacingEmbedding
-from .unet import GateApply, copy_weights, is_conditioned, main_output, unet3d
+from .unet import GateApply, MemoryNorm, copy_weights, is_conditioned, main_output, unet3d
 from .unetr import SinePosition3D, TransformerBlock, unetr3d
 
 

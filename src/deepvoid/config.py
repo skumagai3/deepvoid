@@ -72,6 +72,9 @@ DEFAULTS: dict[str, Any] = {
         # Transformer blocks after the bottleneck: null, or {blocks, heads, mlp_ratio}, filled from
         # BOTTLENECK_ATTENTION_DEFAULTS; see models.unet.unet3d and check_architecture.
         "bottleneck_attention": None,
+        # External attention after the bottleneck: null, or {memory}, filled from
+        # EXTERNAL_ATTENTION_DEFAULTS; see models.unet._external_attention and check_architecture.
+        "external_attention": None,
         # Read only when arch is "unetr"; depth is then set by the patch size.
         "vit": {"patch": 8, "dim": 240, "blocks": 9, "heads": 8, "mlp_ratio": 4,
                 "stem": "patch"},       # "patch" or "conv" (stride-2 convolutions)
@@ -642,7 +645,8 @@ def check_arch(cfg: dict) -> None:
         raise ValueError("model.arch must be 'unet' or 'unetr'")
     if arch == "unet":
         return
-    for key in ("conditioning", "strip_pool", "los_conditioning", "attention_gates", "bottleneck_attention"):
+    for key in ("conditioning", "strip_pool", "los_conditioning", "attention_gates", "bottleneck_attention",
+                "external_attention"):
         if model[key] is not None:
             raise ValueError(f"model.{key} is not available with model.arch: unetr")
     if model["residual"]:
@@ -662,16 +666,19 @@ def check_arch(cfg: dict) -> None:
 
 ATTENTION_GATE_DEFAULTS = {"gates_per_skip": 1, "output_transform": False}
 BOTTLENECK_ATTENTION_DEFAULTS = {"blocks": 1, "heads": 4, "mlp_ratio": 4}
+EXTERNAL_ATTENTION_DEFAULTS = {"memory": 64}
 
 
 def check_architecture(cfg: dict) -> None:
-    """Validate ``model.residual``, ``model.attention_gates`` and ``model.bottleneck_attention``.
+    """Validate ``model.residual``, ``model.attention_gates``, ``model.bottleneck_attention``
+    and ``model.external_attention``.
 
     ``attention_gates``: null, or {levels: [...], gates_per_skip: n, output_transform: bool}.
     ``levels`` is required (skip levels, 0 = full resolution, up to depth - 2); the
     others are filled from ATTENTION_GATE_DEFAULTS. ``bottleneck_attention``: null,
     or {blocks, heads, mlp_ratio}, filled from BOTTLENECK_ATTENTION_DEFAULTS; the
     bottleneck width (base_filters * 2^(depth - 1)) must be divisible by ``heads``.
+    ``external_attention``: null, or {memory: n}, filled from EXTERNAL_ATTENTION_DEFAULTS.
     """
     model = cfg["model"]
     if not isinstance(model["residual"], bool):
@@ -714,6 +721,17 @@ def check_architecture(cfg: dict) -> None:
         if width % attn["heads"]:
             raise ValueError(f"the bottleneck width ({width}) must be divisible by "
                              f"model.bottleneck_attention.heads ({attn['heads']})")
+
+    ext = model["external_attention"]
+    if ext is not None:
+        if not isinstance(ext, dict):
+            raise ValueError("model.external_attention must be null or {memory: n}")
+        unknown = set(ext) - set(EXTERNAL_ATTENTION_DEFAULTS)
+        if unknown:
+            raise KeyError(f"unknown model.external_attention setting(s): {sorted(unknown)}")
+        for key, value in EXTERNAL_ATTENTION_DEFAULTS.items():
+            ext.setdefault(key, value)
+        count(ext["memory"], "model.external_attention.memory", 1)
 
 
 def check_strip_pool(strip: dict | None) -> None:
